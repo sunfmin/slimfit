@@ -329,11 +329,15 @@ impl Bound {
         }
     }
 
-    /// The most it may be, whatever the baseline keeps; none for a trend.
-    fn limit(self) -> Option<f64> {
+    /// The most it may be, whatever the baseline keeps, and what to do past
+    /// it; none for a trend, and none for `unrecorded_growth`, held of the
+    /// change as a whole by `growth_violation`.
+    fn limit(self) -> Option<(f64, Fix)> {
         match self {
             Bound::TestSeconds | Bound::UncoveredLines | Bound::UnrecordedGrowth => None,
-            Bound::Failures | Bound::SurvivedMutants | Bound::UnrecordedMutants => Some(0.0),
+            Bound::Failures => Some((0.0, fix_failures)),
+            Bound::SurvivedMutants => Some((0.0, fix_survived)),
+            Bound::UnrecordedMutants => Some((0.0, fix_unrecorded)),
         }
     }
 
@@ -371,38 +375,38 @@ fn list(kind: &str) -> String {
     format!("`slimfit next --all --kind {kind}` lists them")
 }
 
-fn fix(b: Bound, s: &SuiteMeasurement, held: Option<&Held>) -> String {
-    match b {
-        Bound::Failures => {
-            let failing: Vec<&str> = s.tests.iter().filter(|t| !t.passed).map(|t| t.id.as_str()).take(10).collect();
-            format!("make these tests pass: {}; {}", failing.join(", "), list("failing-test"))
-        }
-        Bound::TestSeconds => SLOW_TESTS.into(),
-        Bound::UncoveredLines => UNCOVERED.into(),
-        Bound::SurvivedMutants => format!(
-            "picked mutants of the change survive: assert the behaviour each one changes, or simplify the code until it cannot exist; {}",
-            list("surviving-mutant")
-        ),
-        Bound::UnrecordedMutants => {
-            let h = held.expect("unrecorded_mutants is measured of a landing");
-            let u = &h.unrecorded[&s.suite];
-            let missing = if h.records.is_empty() {
-                "no record of its mutants"
-            } else {
-                "no record of its mutants that names a picker other than its author"
-            };
-            let what = match (u.lines, u.tests) {
-                (n, 0) => format!("adds {n} source line(s)"),
-                (0, t) => format!("removes {t} test(s)"),
-                (n, t) => format!("adds {n} source line(s) and removes {t} test(s)"),
-            };
-            format!(
-                "the change {what} since {} ({}), the first at {}, and {missing}: {PICK_THE_MUTANTS}",
-                h.from, h.target, u.first
-            )
-        }
-        Bound::UnrecordedGrowth => unreachable!("held of the change as a whole: `growth_violation`"),
-    }
+/// What to do about a suite over a bound's limit.
+type Fix = fn(&SuiteMeasurement, Option<&Held>) -> String;
+
+fn fix_failures(s: &SuiteMeasurement, _: Option<&Held>) -> String {
+    let failing: Vec<&str> = s.tests.iter().filter(|t| !t.passed).map(|t| t.id.as_str()).take(10).collect();
+    format!("make these tests pass: {}; {}", failing.join(", "), list("failing-test"))
+}
+
+fn fix_survived(_: &SuiteMeasurement, _: Option<&Held>) -> String {
+    format!(
+        "picked mutants of the change survive: assert the behaviour each one changes, or simplify the code until it cannot exist; {}",
+        list("surviving-mutant")
+    )
+}
+
+fn fix_unrecorded(s: &SuiteMeasurement, held: Option<&Held>) -> String {
+    let h = held.expect("unrecorded_mutants is measured of a landing");
+    let u = &h.unrecorded[&s.suite];
+    let missing = if h.records.is_empty() {
+        "no record of its mutants"
+    } else {
+        "no record of its mutants that names a picker other than its author"
+    };
+    let what = match (u.lines, u.tests) {
+        (n, 0) => format!("adds {n} source line(s)"),
+        (0, t) => format!("removes {t} test(s)"),
+        (n, t) => format!("adds {n} source line(s) and removes {t} test(s)"),
+    };
+    format!(
+        "the change {what} since {} ({}), the first at {}, and {missing}: {PICK_THE_MUTANTS}",
+        h.from, h.target, u.first
+    )
 }
 
 /// What to do about `test_seconds`, which bounds nothing.
@@ -459,7 +463,7 @@ pub fn check(base: &Baseline, m: &Measurement, cfg: &CheckConfig, held: Option<&
                 }
                 _ => {}
             }
-            if let Some(lim) = bound.limit()
+            if let Some((lim, fix)) = bound.limit()
                 && cur > lim + 1e-9
             {
                 v.violations.push(Violation {
@@ -468,7 +472,7 @@ pub fn check(base: &Baseline, m: &Measurement, cfg: &CheckConfig, held: Option<&
                     baseline: was.unwrap_or(0.0),
                     limit: lim,
                     current: cur,
-                    fix: fix(bound, s, held),
+                    fix: fix(s, held),
                 });
             } else if let Some(was) = was.filter(|w| bound.gain(cfg, *w, cur)) {
                 v.improved.push(Change { suite: s.suite.clone(), metric: bound, baseline: was, current: cur });
