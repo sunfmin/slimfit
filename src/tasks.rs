@@ -1339,4 +1339,25 @@ mod t {
         ];
         assert_eq!(pairs(&suite(tests), &[]), [("x::own".to_string(), "y::reads".to_string())]);
     }
+
+    /// With no task left, the list calls the codebase at its fittest only
+    /// when mutants were measured; without them, it says they are what is
+    /// left to show.
+    #[test]
+    fn an_empty_list_is_the_fittest_only_with_mutants_measured() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path();
+        crate::measure::t::git(repo, &["init", "-q"]);
+        crate::measure::t::git(repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        let tree = Tree::read(&git::open(repo).unwrap()).unwrap();
+        let cfg = Config { suites: vec![], check: Default::default() };
+        let next = |with_mutants| {
+            let m = Measurement { tree: String::new(), with_mutants, suites: vec![] };
+            let a = super::next(repo, &tree, &cfg, &m, &Baseline::default(), None, None).unwrap().answer(false);
+            assert!(a["task"].is_null(), "{a:#}");
+            a["next"].as_str().unwrap().to_string()
+        };
+        assert!(next(true).contains("at its fittest"));
+        assert!(!next(false).contains("fittest") && next(false).contains("what mutants would show"));
+    }
 }

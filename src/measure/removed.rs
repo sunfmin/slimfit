@@ -95,15 +95,9 @@ fn before(repo: &Path, cfg: &Config, from: &str) -> Result<Measurement> {
         eprintln!(
             "slimfit: the change removes tests: measuring the tree it starts from, {from}, for the lines they ran"
         );
-        let head = git::run(repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
-        let change = match head.trim() {
-            "HEAD" | "" => {
-                format!("HEAD {}", git::run(repo, &["rev-parse", "--short", "HEAD"]).unwrap_or_default().trim())
-            }
-            b => b.to_string(),
-        };
         let what = format!(
-            "slimfit: the tree {change} starts from, to measure the tests it removes; removed when the measurement is taken"
+            "slimfit: the tree {} starts from, to measure the tests it removes; removed when the measurement is taken",
+            change(repo)
         );
         let commands = cfg.check.before_tree(|v| std::env::var(v).ok());
         in_tree(repo, from, &what, &commands, |dir| {
@@ -111,6 +105,16 @@ fn before(repo: &Path, cfg: &Config, from: &str) -> Result<Measurement> {
             super::current(dir, &tree, cfg, &Options::default())
         })
     })
+}
+
+/// The change `repo`'s HEAD is: its branch, or, detached, `HEAD` and its
+/// short commit.
+fn change(repo: &Path) -> String {
+    let head = git::run(repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    match head.trim() {
+        "HEAD" | "" => format!("HEAD {}", git::run(repo, &["rev-parse", "--short", "HEAD"]).unwrap_or_default().trim()),
+        b => b.to_string(),
+    }
 }
 
 /// What `cache` holds for `key`, or else `make`'s, written there with it.
@@ -317,6 +321,24 @@ mod t {
         let f = crate::fault::of(failed.unwrap_err());
         assert!(f[0].fault.starts_with("the command to make the tree") && f[0].fault.ends_with(": exit 3"));
         assert!(f[0].fix.contains("before_make"));
+        // A remove command that fails is told, and the measurement stands.
+        let unremoved = CheckConfig { before_make: None, before_remove: Some("exit 4".into()), ..failing };
+        let read = in_tree(repo, &one, "w", &unremoved.before_tree(|_| None), |_| Ok(7));
+        assert_eq!(read.unwrap(), 7);
+    }
+
+    /// The change is named by its branch, or, detached, by `HEAD` and its
+    /// short commit.
+    #[test]
+    fn the_change_is_its_branch_or_its_detached_commit() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path();
+        let one = two_commits(repo);
+        crate::measure::t::git(repo, &["checkout", "-qb", "topic"]);
+        assert_eq!(change(repo), "topic");
+        crate::measure::t::git(repo, &["checkout", "-q", "--detach", &one]);
+        let short = git::run(repo, &["rev-parse", "--short", "HEAD"]).unwrap();
+        assert_eq!(change(repo), format!("HEAD {}", short.trim()));
     }
 
     /// The measurement is kept while its key is the same, and taken again
