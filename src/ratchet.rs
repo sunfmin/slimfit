@@ -942,8 +942,13 @@ mod t {
     fn failures_are_held_to_none_and_their_fix_is_a_gain() {
         let cfg = CheckConfig::default();
         let failing = base(Metrics { failures: 2, ..m(10, 10.0) });
-        let v = check(&failing, &measurement(Metrics { failures: 1, ..m(10, 10.0) }, None), &cfg, None);
+        let mut one = measurement(Metrics { failures: 1, ..m(10, 10.0) }, None);
+        let case = |id: &str, passed| crate::model::TestCase { id: id.into(), seconds: 0.0, passed, cpu: 0.0 };
+        one.suites[0].tests = vec![case("a::passes", true), case("a::fails", false)];
+        let v = check(&failing, &one, &cfg, None);
         assert_eq!(v.violations.iter().map(|v| (v.metric, v.limit)).collect::<Vec<_>>(), [(Bound::Failures, 0.0)]);
+        // The fix names the failing tests, and only those.
+        assert!(v.violations[0].fix.starts_with("make these tests pass: a::fails; "), "{:?}", v.violations[0]);
         let fixed = measurement(m(10, 10.0), None);
         let v = check(&failing, &fixed, &cfg, None);
         assert_eq!(v.improved, [Change { suite: "s".into(), metric: Bound::Failures, baseline: 2.0, current: 0.0 }]);
