@@ -1,0 +1,33 @@
+{
+  "tip": "fea1b1bea2472888a6a4872b5105fe5e0e9ddc78",
+  "from": "1f1411431fe3e0751db0ea76f8359fd6b93e185f",
+  "pool": 10,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/tasks.rs:147:5: replace next -> Result<TaskList> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/tasks.rs:190:9: replace TaskList::answer -> Value with Default::default()",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/landing.rs:103:9: replace Record::counts -> bool with true",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/main.rs:56:5: replace run -> Result<(serde_json::Value, i32)> with Ok((Default::default(), 0))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/main.rs:56:5: replace run -> Result<(serde_json::Value, i32)> with Ok((Default::default(), -1))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/landing.rs:103:9: replace Record::counts -> bool with false",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
