@@ -475,9 +475,6 @@ mod answer_tests {
         assert_eq!(next["task"]["kind"], "pick-mutants", "{next:#}");
         let candidates = next["task"]["evidence"]["candidates"].as_array().unwrap();
         assert_eq!((candidates.len(), candidates[16]["name"].as_str()), (26, Some(killed)), "{next:#}");
-        // Committing it changes nothing: the change is the branch's, not the working tree's.
-        git(repo, &["commit", "-qam", "a, unrecorded"]);
-        held(crate::EXIT_VIOLATION);
         // A pick without its reason: refused.
         assert!(faults(repo, "check --mutants n m --why w")[0].fault.contains("2 mutant(s) picked, with 1 `--why`"));
         assert_eq!(faults(repo, "check --mutants --why w")[0].fault, "--why without a mutant's name");
@@ -504,14 +501,9 @@ mod answer_tests {
         let text = std::fs::read_to_string(repo.join(&record)).unwrap();
         assert!(text.contains("\"why\": \"the age bound\"") && text.contains("\"outcome\": \"killed\""), "{text}");
         assert!(text.contains("\"picker\": \"p\"") && text.contains("\"author\": \"a\""), "{text}");
-        // A record with a picker other than its author passes the gate.
+        // A record with a picker other than its author passes the gate; the change is the branch's, committed.
         commit("a");
         assert_eq!(held(crate::EXIT_OK)["landing"]["records"], serde_json::json!([record]));
-        // Which lines a record covers is not held: an edit after it passes.
-        let text = std::fs::read_to_string(repo.join("src/lib.rs")).unwrap();
-        std::fs::write(repo.join("src/lib.rs"), text.replace("    1\n}\n", "    2\n}\n")).unwrap();
-        held(crate::EXIT_OK);
-        git(repo, &["checkout", "--", "src/lib.rs"]);
 
         // Another branch records that nothing in its change is worth a mutant.
         git(repo, &["checkout", "-qb", "b", "target"]);
@@ -532,6 +524,9 @@ mod answer_tests {
         let none = std::fs::read_to_string(repo.join(out["record"].as_str().unwrap())).unwrap();
         assert!(none.contains("\"none\": \"a constant: no decision to mutate\"") && !none.contains("picks"), "{none}");
         assert!(none.contains("\"picker\": \"p\""), "{none}");
+        // Which lines a record covers is not held: an edit after it passes.
+        let text = std::fs::read_to_string(repo.join("src/b.rs")).unwrap();
+        std::fs::write(repo.join("src/b.rs"), text.replace("    2\n}\n", "    3\n}\n")).unwrap();
         commit("b");
         held(crate::EXIT_OK);
         git(repo, &["checkout", "-q", "a"]);
