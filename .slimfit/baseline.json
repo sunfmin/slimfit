@@ -149,12 +149,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
-      "hash": "04da74844ec7a446",
-      "reason": "No assertion maps: it checks the record of mutants (unrecorded_mutants, picks, survivors, picker, merge of records, report's mutants_records, target refusal), the growth test checks unrecorded_growth and growth records. Setups conflict: mutants_tests=All here would make every check of the growth test also owe a record of mutants, and growth_allowance=4 would fail this test's 6-line merge as unrecorded_growth."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit::bin/slimfit::answer_tests::a_landing_recorded_after_mutants_keeps_its_time",
       "hash": "bd2a516880a73055",
       "reason": "No assertion maps: it checks test_seconds kept across a --mutants run and the test_seconds rising-trend, driven by a clock in the test command; the other checks mutants_target at a base. Setups conflict: mutants_target=base removes the per-landing record this test's ratchet makes, and growth_allowance=4 fails its three landings."
@@ -170,6 +164,12 @@
       "test": "slimfit::bin/slimfit::answer_tests::new_uncovered_lines_are_named_not_failed",
       "hash": "243284a356cfe7b1",
       "reason": "No assertion maps: it checks uncovered_lines rising without failing check, new_spans, the ratchet keeping the low bound and refusing to loosen it; the other checks the no-name --mutants listing with mutants_command=true and that nothing is measured. Setups conflict: this one measures (covered_sample, a target lacking unused's body), the other must measure nothing."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
+      "hash": "6822fcbc38662b6f",
+      "reason": "it checks the record of mutants (picks, --why, picker other than author, records merging, report's mutants_records); none of its assertions is in growth_past_the_allowance_passes_only_with_a_reviewed_record, which checks the growth record. The setups conflict: the growth test needs growth_allowance 4, under which this test's merged 6-line landing fails as unrecorded_growth instead of passing"
     }
   ],
   "kept_files": [
