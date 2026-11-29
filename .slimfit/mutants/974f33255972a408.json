@@ -1,0 +1,28 @@
+{
+  "tree": "f6a786c2a7931fc4d7eddbd92ba1f753767ad7f4+d1fba762150c532c",
+  "picker": "codex:01a2257a-17f3-7e12-bad4-fdc02f2d9cea:default",
+  "author": "claude-code:e1445a33-6060-51fb-958a-5c510300d6cb:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/ratchet.rs:382:56: delete ! in fix_failures",
+        "why": "A test can detect the failure violation without checking that its guidance lists failing test IDs and excludes passing ones.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/ratchet.rs:387:5: replace fix_survived -> String with String::new()",
+        "why": "Tests that assert the survived-mutant violation can pass even when its remediation is empty.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/ratchet.rs:394:5: replace fix_unrecorded -> String with String::new()",
+        "why": "Tests can verify that the gate rejects an unrecorded change while leaving the explanation for a missing or ineligible record unchecked.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 39
+}
