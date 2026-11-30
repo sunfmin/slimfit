@@ -1,0 +1,34 @@
+{
+  "tree": "ecf68867dbd3a1480fcd391022695078094eaa91+d1fba762150c532c",
+  "picker": "codex:01a22a9f-9c71-7850-b713-78fb52dfbfdd:default",
+  "author": "claude-code:6db0e14e-1673-5a68-b00b-3f3234d807e2:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/landing.rs:203:65: replace || with && in crate::cli::RecordArgs::records",
+        "why": "A no-mutants record requested without a growth record could still be written while omitting the landing's removed-test information.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/landing.rs:203:45: replace || with && in crate::cli::RecordArgs::records",
+        "why": "A growth-only ratchet could still write a record while treating the landing's growth as zero.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/landing.rs:208:77: replace || with && in crate::cli::RecordArgs::records",
+        "why": "A ratchet that writes both records after running picked mutants could drop the mutants record's author unless it also receives --no-mutants.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/landing.rs:208:57: replace || with && in crate::cli::RecordArgs::records",
+        "why": "Passing --author alone could silently bypass the validation that requires a picker.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 33
+}
