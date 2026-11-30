@@ -174,22 +174,15 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                 code,
             ))
         }
-        Cmd::Ratchet { loosen, reason, fresh, dry_run, no_mutants, picker, author, growth, against, .. } => {
+        Cmd::Ratchet { loosen, reason, fresh, dry_run, records, against, .. } => {
             let s = Session::open(&head)?.against(against.target);
             let old = &s.base;
             // Timed as a gate times it: a test run inside `--mutants` takes the
             // time of one of the same files, or runs again (slimfit#74).
             let m = s.measure(measure::Options { fresh, dry_run, timed: true, ..Default::default() })?;
             let new = ratchet::ratchet(old, &m, &s.cfg.check, &loosen, reason.as_deref())?;
-            // The landing is read only for what is recorded of it: its growth, or the tests it removes.
-            let records = growth.serves.is_some() || picker.is_some() || no_mutants.is_some();
-            let held = if records { landing::hold(&repo, &s.cfg, &s.tree, false)? } else { None };
-            let grown = held.as_ref().map_or(0, |h| h.growth);
-            let growth_record = growth.record(&m.tree, grown, author.as_deref())?;
-            let growth_record = growth_record.map(|r| landing::file_in(growth::DIR, &r)).transpose()?;
-            let author = author.filter(|_| growth_record.is_none() || picker.is_some() || no_mutants.is_some());
-            let record = landing::Record::of(&m, no_mutants, picker, author, held)?;
-            let record = record.map(|r| landing::file_in(landing::DIR, &r.with_firsts(&repo))).transpose()?;
+            let landing::ChangeRecords { mutants: record, growth: growth_record } =
+                records.records(&repo, &s.cfg, &s.tree, &m)?;
             let mut writes = Writes { repo: &repo, dry_run, would: Default::default() };
             let mut changed = false;
             // Nothing to ratchet is an answer, not a failure.
