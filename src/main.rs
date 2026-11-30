@@ -1144,12 +1144,10 @@ mod answer_tests {
         assert!(!drawn.contains(&killed), "{drawn:?}");
         // Every viable one ran in the first round: none is unviable in the fixture.
         assert_eq!(sample.counts(|_, _| false).unviable, 0);
-        // The same tip draws the same, from the cache or not.
+        // The same tip draws the same: the first draw ran fresh, this one reads its cache.
+        assert!(repo.join(".slimfit/out/sample.json").exists());
         let (again, _) = slimfit(repo, "next --all --sample 25").unwrap();
         assert_eq!(again["tasks"], out["tasks"]);
-        std::fs::remove_file(repo.join(".slimfit/out/sample.json")).unwrap();
-        let (fresh, _) = slimfit(repo, "next --all --sample 25").unwrap();
-        assert_eq!(fresh["tasks"], out["tasks"]);
         // Never a bound: `check` passes with the sampled survivors outstanding.
         let (held, code) = slimfit(repo, "check").unwrap();
         assert_eq!((code, held["verdict"]["ok"].as_bool()), (0, Some(true)), "{held:#}");
