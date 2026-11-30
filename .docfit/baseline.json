@@ -1,12 +1,6 @@
 {
-  "docs/adr/0001-coverage-slack.md": {
-    "bytes": 3573,
-    "local_refs": 3,
-    "paragraph": 686
-  },
   "docs/adr/0003-test-seconds-normalised-by-load.md": {
-    "bytes": 7257,
-    "local_refs": 7,
+    "bytes": 7240,
     "pointers": [
       ".config/nextest.toml",
       "load.rs"

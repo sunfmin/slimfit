@@ -24,7 +24,7 @@ thread over that time. Each test's duration is divided by it, so
 The measurement records the ratio as `load_slowdown`.
 
 The probe measures the factor a loaded host puts on a busy thread to within
-3% (evidence: slimfit#40, comment "Evidence of ADR 0003's probe"). The hog
+3% (2026-11-18: a workload 2.3-2.5× slower beside `yes` hogs). The hog
 in `load.rs`'s test has to be other processes, one `yes` per core: threads
 in the test binary share llvm-cov's counters with the workload and fight
 for their cache lines, a contention no host load causes, and the test runs
@@ -65,7 +65,7 @@ once per mutant on a host everyone shares.
   for them: each child, and the parent when it wakes, queues for a core
   (a spawn slowed nearly twice as much as a spin). Such tests stay slower under load once normalised, and
   only `time_slack` absorbs it, so a suite keeps its spawns few. slimfit
-  reads its working tree with three git commands, not nine (slimfit#16).
+  reads its working tree with three git commands, not nine.
 - A test that loads the host itself, like `load.rs`'s CPU-hog test, slows
   the tests that run beside it by more than the probe corrects. It runs
   alone (`.config/nextest.toml`). The Rust preset passes its junit
@@ -74,8 +74,8 @@ once per mutant on a host everyone shares.
 
 ## The gate runs at normal priority
 
-What sets the number besides the tests (evidence: slimfit#40, comment
-"Evidence of slimfit#27"):
+What sets the number besides the tests, measured on 2026-11-19 on 18 cores
+(6 performance, 12 efficiency):
 
 - **The slowdown is averaged over the build.** `cargo llvm-cov nextest`
   builds inside the probed command, so how much of it is build, and how
@@ -100,8 +100,8 @@ the slowdown while it ran, which needs every baseline measured again.
 ## Where the correction stops holding
 
 Under a sustained 1-minute load of 20-30 an unchanged tree read over its
-bound while the probe saw a slowdown of 1.012 (evidence: slimfit#40,
-comment "Evidence of slimfit#41"). Most of that load runs at background
+bound while the probe saw a slowdown of 1.012 (2026-11-19: 11.585 against
+a bound of 10.475 at load 25-29). Most of that load runs at background
 QoS on the efficiency cores; a gate runs at normal priority and the
 spinning probe keeps a fast core, so it sees almost nothing, while the
 tests, many threads that start processes, spill onto busy and slower
@@ -114,8 +114,7 @@ run adds its own) and recorded per suite as `host_load`. Above it:
 - A `test_seconds` within its bound passes, as before. Load only slows
   tests, so a busy run that fits would fit on a quiet host too.
 - One over its bound is neither violated nor passed: `check` lists the
-  suite in `time_unchecked`, as for a test run inside `--mutants`
-  (slimfit#39). The ratchet keeps the baseline's `test_seconds` and refuses
+  suite in `time_unchecked`, as for a test run inside `--mutants`. The ratchet keeps the baseline's `test_seconds` and refuses
   `--loosen test_seconds`.
 - `slimfit doctor`'s `host_busy` uses the same threshold.
 
