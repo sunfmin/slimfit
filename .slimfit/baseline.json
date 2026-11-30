@@ -168,8 +168,8 @@
     {
       "suite": "rust",
       "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
-      "hash": "6822fcbc38662b6f",
-      "reason": "it checks the record of mutants (picks, --why, picker other than author, records merging, report's mutants_records); none of its assertions is in growth_past_the_allowance_passes_only_with_a_reviewed_record, which checks the growth record. The setups conflict: the growth test needs growth_allowance 4, under which this test's merged 6-line landing fails as unrecorded_growth instead of passing"
+      "hash": "c003009fd0fe1eac",
+      "reason": "no assertion maps: it checks the mutants record (ADR 0008), the other the growth record (ADR 0012); the setups conflict, since the other's growth_allowance = 4 would fail this test's merged 6-line landing with unrecorded_growth, and one test would hide which gate failed"
     }
   ],
   "kept_files": [
