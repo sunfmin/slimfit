@@ -185,6 +185,33 @@ pub fn file_in(dir: &str, record: &impl Serialize) -> Result<(String, String)> {
     Ok((format!("{dir}/{}.json", hash(&text)), text))
 }
 
+/// The records one `ratchet` writes of a change beside the baseline, each as
+/// its path in the repo and its text; `None` where its flags ask for none.
+pub struct ChangeRecords {
+    pub mutants: Option<(String, String)>,
+    pub growth: Option<(String, String)>,
+}
+
+impl crate::cli::RecordArgs {
+    /// The records these flags ask for of `m`, the measurement of `tree` in
+    /// `repo`: its mutants record (with each pick's first outcome) and its
+    /// growth record, refused as `Record::of` and `GrowthArgs::record` refuse.
+    /// The landing is read only when a record is asked for; `--author` given
+    /// with only a growth record's flags names no mutants record.
+    pub fn records(self, repo: &Path, cfg: &Config, tree: &Tree, m: &Measurement) -> Result<ChangeRecords> {
+        let crate::cli::RecordArgs { no_mutants, picker, author, growth } = self;
+        let asked = growth.serves.is_some() || picker.is_some() || no_mutants.is_some();
+        let held = if asked { hold(repo, cfg, tree, false)? } else { None };
+        let grown = held.as_ref().map_or(0, |h| h.growth);
+        let growth = growth.record(&m.tree, grown, author.as_deref())?;
+        let growth = growth.map(|r| file_in(crate::growth::DIR, &r)).transpose()?;
+        let author = author.filter(|_| growth.is_none() || picker.is_some() || no_mutants.is_some());
+        let mutants = Record::of(m, no_mutants, picker, author, held)?;
+        let mutants = mutants.map(|r| file_in(DIR, &r.with_firsts(repo))).transpose()?;
+        Ok(ChangeRecords { mutants, growth })
+    }
+}
+
 /// The `.json` files in the working copy's `dir`: (path in the repo, text).
 pub fn json_files(repo: &Path, dir: &str) -> Result<Vec<(String, String)>> {
     let Ok(entries) = std::fs::read_dir(repo.join(dir)) else { return Ok(vec![]) };

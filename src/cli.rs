@@ -295,17 +295,8 @@ pub(crate) enum Cmd {
         /// Measure, and answer what it would write in `would_write`; write nothing (see [dry runs](help:dry-run)).
         #[arg(long, verbatim_doc_comment)]
         dry_run: bool,
-        /// Record that nothing in the change is worth a mutant, and why (one line): the picker's answer when it picks none. No mutant runs.
-        #[arg(long, value_name = "WHY", verbatim_doc_comment)]
-        no_mutants: Option<String>,
-        /// Who picked the mutants this record holds (or said none is worth one): the second agent, by an id its caller gives, such as its session id with harness and model; kept in the record (see [the picker](help:picker)).
-        #[arg(long, value_name = "ID", verbatim_doc_comment)]
-        picker: Option<String>,
-        /// Who made the change, by an id given as `--picker`'s is; kept in the record (and in the growth record). It must differ from `--picker` (and from `--reviewer`).
-        #[arg(long, value_name = "ID", verbatim_doc_comment)]
-        author: Option<String>,
         #[command(flatten)]
-        growth: Box<GrowthArgs>,
+        records: Box<RecordArgs>,
         #[command(flatten)]
         against: Against,
     },
@@ -442,6 +433,23 @@ pub(crate) struct Against {
     /// Take the change against this branch, in place of `[check] target`: all HEAD adds since their merge base. A repo that holds the record of mutants at its base branch (`[check] mutants_target`) lists, runs and records the picks of a promotion with it (see [what the gate holds](help:mutants-scope)).
     #[arg(long, value_name = "REF", verbatim_doc_comment)]
     pub target: Option<String>,
+}
+
+/// The records `ratchet` writes of the change beside the baseline: its
+/// mutants record and its growth record, under one `--author`.
+#[derive(clap::Args, Default)]
+pub(crate) struct RecordArgs {
+    /// Record that nothing in the change is worth a mutant, and why (one line): the picker's answer when it picks none. No mutant runs.
+    #[arg(long, value_name = "WHY", verbatim_doc_comment)]
+    pub no_mutants: Option<String>,
+    /// Who picked the mutants this record holds (or said none is worth one): the second agent, by an id its caller gives, such as its session id with harness and model; kept in the record (see [the picker](help:picker)).
+    #[arg(long, value_name = "ID", verbatim_doc_comment)]
+    pub picker: Option<String>,
+    /// Who made the change, by an id given as `--picker`'s is; kept in the record (and in the growth record). It must differ from `--picker` (and from `--reviewer`).
+    #[arg(long, value_name = "ID", verbatim_doc_comment)]
+    pub author: Option<String>,
+    #[command(flatten)]
+    pub growth: GrowthArgs,
 }
 
 /// The growth record `ratchet` writes: any of these flags asks for one.
