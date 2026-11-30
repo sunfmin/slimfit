@@ -1,11 +1,4 @@
 {
-  "docs/adr/0003-test-seconds-normalised-by-load.md": {
-    "bytes": 7240,
-    "pointers": [
-      ".config/nextest.toml",
-      "load.rs"
-    ]
-  },
   "docs/adr/0006-mutants-only-on-a-change.md": {
     "bytes": 9527,
     "local_refs": 11,

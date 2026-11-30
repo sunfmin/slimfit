@@ -1,0 +1,49 @@
+{
+  "tip": "57b956fd418e7cbba1d9dd12522e3da40584f23a",
+  "from": "fea1b1bea2472888a6a4872b5105fe5e0e9ddc78",
+  "pool": 12,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/measure/removed.rs:93:5: replace before -> Result<Measurement> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/measure/removed.rs:113:5: replace change -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/ratchet.rs:336:9: replace Bound::limit -> Option<(f64, Fix)> with None",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/ratchet.rs:382:5: replace fix_failures -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/ratchet.rs:382:5: replace fix_failures -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/ratchet.rs:336:9: replace Bound::limit -> Option<(f64, Fix)> with Some((0.0, Default::default()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/ratchet.rs:336:9: replace Bound::limit -> Option<(f64, Fix)> with Some((-1.0, Default::default()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/ratchet.rs:437:5: replace check -> Verdict with Default::default()",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/ratchet.rs:336:9: replace Bound::limit -> Option<(f64, Fix)> with Some((1.0, Default::default()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/measure/removed.rs:113:5: replace change -> String with String::new()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
