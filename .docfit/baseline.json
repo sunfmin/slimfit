@@ -1,8 +1,4 @@
 {
-  "docs/adr/0006-mutants-only-on-a-change.md": {
-    "bytes": 9278,
-    "paragraph": 749
-  },
   "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md": {
     "bytes": 7122,
     "local_refs": 6,
