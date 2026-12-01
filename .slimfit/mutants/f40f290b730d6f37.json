@@ -1,0 +1,16 @@
+{
+  "tree": "b20ac8d47687457cda095190063f6bdbb940bb69+d1fba762150c532c",
+  "picker": "codex:01a22fc6-bbd1-7432-b8e6-9a0de693f3e8:default",
+  "author": "claude-code:68848600-9f0a-58a0-9149-d214962af45a:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/main.rs:56:5: replace run -> Result<(serde_json::Value, i32)> with Ok((Default::default(), 0))",
+        "why": "The listing tests call Listing::next directly, so they can pass even if the CLI returns success with null JSON and omits both next and landing.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 19
+}

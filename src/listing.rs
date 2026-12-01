@@ -32,6 +32,9 @@ pub struct Listing<'a> {
     /// Grouped only: every function holding candidates.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub functions: BTreeMap<String, Vec<Function<'a>>>,
+    /// Whether `--function` named the functions listed.
+    #[serde(skip)]
+    pub named: bool,
 }
 
 /// A candidate as listed.
@@ -75,7 +78,7 @@ pub fn of<'a>(
     removed: &BTreeMap<String, Vec<String>>,
     functions: &[String],
 ) -> Listing<'a> {
-    let mut listing = Listing::default();
+    let mut listing = Listing { named: !functions.is_empty(), ..Default::default() };
     let wanted = |c: &&Candidate| functions.is_empty() || functions.iter().any(|f| within(c, f));
     for (suite, listed) in candidates {
         let table = listing.removed_tests.entry(suite.clone()).or_default();
@@ -135,9 +138,24 @@ pub fn of<'a>(
 }
 
 impl Listing<'_> {
-    /// The answer's `next`: `then` as given, after how to read the listing
-    /// when it is grouped.
-    pub fn next(&self, then: &str) -> String {
+    /// The answer's `next`: with no candidate, what that means (in the
+    /// functions named, or in the change); else how to have them picked,
+    /// after how to read the listing when it is grouped.
+    pub fn next(&self) -> String {
+        let none = self.candidates.values().all(Vec::is_empty);
+        let then = if none && self.named {
+            "no candidate in those functions: name each as a grouped listing's `functions` does, `<file>: <function>`"
+        } else if none {
+            "no mutant of the change to pick: when `landing` names source lines or removed tests, a second agent \
+             still says why none is worth one: `slimfit ratchet --no-mutants \"<its why>\" --picker <its id> --author <yours>`, then \
+             commit .slimfit/"
+        } else {
+            "ask a second agent to pick, never yourself: give it the goal (`slimfit help picker`), the change's diff and \
+             this listing (`removed_tests`, `candidates`), nothing else; run its picks at background priority: `factorium worker exclusive \
+             --background -- slimfit check --mutants <name>... --why <why>...` (outside factorium, `nice -n 19 \
+             slimfit check ...`), then `slimfit ratchet --picker <its id> --author <yours>`; or, when it finds \
+             none worth running, `slimfit ratchet --no-mutants \"<its why>\" --picker <its id> --author <yours>`"
+        };
         match self.functions.is_empty() {
             true => then.to_string(),
             false => format!(
@@ -257,9 +275,9 @@ mod tests {
         let deep = BTreeMap::from([("rust".to_string(), deep)]);
         let listing = of(&deep, &BTreeMap::new(), &[]);
         assert_eq!((listing.functions["rust"].len(), listing.candidates["rust"].len()), (3, 3 * EXAMPLES));
-        let then = listing.next("pick");
+        let then = listing.next();
         assert!(then.starts_with(&format!("the listing passes {BUDGET} bytes, so it is grouped")), "{then}");
-        assert!(then.contains(EXPAND) && then.ends_with("Then pick"), "{then}");
+        assert!(then.contains(EXPAND) && then.contains("Then ask a second agent to pick"), "{then}");
         let part = listing.of_suite("rust");
         assert_eq!(
             (part["functions"].as_array().map(Vec::len), part["candidates"].as_array().map(Vec::len)),
@@ -304,7 +322,11 @@ mod tests {
         let candidates = BTreeMap::from([("rust".to_string(), listed)]);
         let listing = of(&candidates, &BTreeMap::from([("rust".to_string(), tests.clone())]), &[]);
         assert!(listing.functions.is_empty());
-        assert_eq!(listing.next("pick"), "pick");
+        assert!(listing.next().starts_with("ask a second agent to pick"));
+        let none = |functions: &[String]| of(&candidates, &BTreeMap::new(), functions).next();
+        assert!(none(&["src/c.rs: h".to_string()]).starts_with("no candidate in those functions"));
+        let empty = BTreeMap::from([("rust".to_string(), vec![])]);
+        assert!(of(&empty, &BTreeMap::new(), &[]).next().starts_with("no mutant of the change to pick"));
         let removed: Vec<&[usize]> = listing.candidates["rust"].iter().map(|e| &e.removed[..]).collect();
         assert_eq!(removed, [&[1][..], &[1], &[]]);
         assert_eq!(listing.removed_tests["rust"], tests);
