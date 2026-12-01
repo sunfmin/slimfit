@@ -4,9 +4,9 @@
 
 A run over every mutant cannot finish on a codebase of any size. On
 factorium a `slimfit check --mutants` that fell back to a full run had 1960
-mutants, each running all 213 tests: hours of work, killed (factorium#93);
+mutants, each running all 213 tests: hours of work, killed;
 building a whole-codebase mutant count in pieces measured 4 of 64 files in
-7 hours (slimfit#26). The owner decided (control session, 2026-11-18 and
+7 hours. The owner decided (control session, 2026-11-18 and
 2026-11-19): slimfit loses the ability to run all mutants, keeps only what
 finishes fast, and finds redundant tests another way, with no mutants.
 
@@ -38,8 +38,7 @@ finishes fast, and finds redundant tests another way, with no mutants.
   `factorium.toml` (gates and `[idle]` steps) or the scripts it names.
 
 A change's mutants take minutes on factorium, not hours (389s and 511s for
-`check --mutants` on two real changes; evidence: slimfit#40, comment
-"Evidence of slimfit#31").
+`check --mutants` on two real changes).
 
 ### No kill matrix
 
@@ -80,8 +79,7 @@ Together they fit: coverage proposes, the review decides.
    shared 80-96% of their lines; 0.5 sits in the gap between the setup
    (run by 60-80% of the tests) and the next band (families of
    scenarios), so the count barely moves with it. With the cut, 71 of 178
-   candidates drop, all overlap, all sharing only setup in a sample of ten
-   (evidence: slimfit#40, comment "Evidence of slimfit#34").
+   candidates drop, all overlap, all sharing only setup in a sample of ten.
 
    The setup is each test binary's, not the suite's: a line is left out of
    a test's lines when more than half the tests of its own binary run it
@@ -91,7 +89,7 @@ Together they fit: coverage proposes, the review decides.
    suite, so the suite-wide cut kept it and most candidates paired two
    tests of one binary; cut per binary, the redundant-test tasks fell from
    1,058 to 644: overlap from 670 to 256, while the same 388 tests stayed
-   subsets (evidence: slimfit#85).
+   subsets.
 
    The subset is of all lines: setup both run cannot make one test a
    subset of another, and leaving it out would drop real subsets in small
@@ -106,7 +104,7 @@ Together they fit: coverage proposes, the review decides.
    guild (about 1,000 candidates, one issue per kind a day), and most
    candidates pair two tests of one binary, often one file (305 in
    guild-scheduler::scheduler): a worker who reads the file once decides
-   every pair in it (slimfit#86).
+   every pair in it.
 2. **Decision** (the agent, by the task's steps). For every assertion of the
    candidate, find the assertion in the other test (or another named test)
    that checks the same outcome on the same setup. Then one of:
@@ -125,7 +123,7 @@ Together they fit: coverage proposes, the review decides.
    new uncovered span and test time not up (and for a merge, down), as
    trends the agent reads, not bounds (ADR 0009). A delete or a merge
    removes a test, so it owes picks over the lines that test ran, run
-   against the tests left (ADR 0008, slimfit#87): the check that the
+   against the tests left (ADR 0008): the check that the
    assertion mapping missed nothing a mutant shows.
 
 **Per-test lines, for Rust.** The Rust preset's test run gives every test
@@ -136,8 +134,7 @@ so a binary the test starts counts), as many tests at once as there are
 cores; only the records that ran are kept. That one record gives the
 functions each test ran (`reach.functions`, ADR 0007) and its source
 lines, test code left out (`reach.lines`), in the same coverage run: no
-second test run, about 1.5s over the plain run on factorium (evidence:
-slimfit#40, comment "Evidence of slimfit#32"). Other presets record
+second test run, about 1.5s over the plain run on factorium. Other presets record
 nothing per test: `next` says so in `notes`, and their suites get no
 redundant-test task.
 
