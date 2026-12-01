@@ -50,12 +50,6 @@
   "kept": [
     {
       "suite": "rust",
-      "test": "slimfit::bin/slimfit::answer_tests::a_sampled_survivor_is_a_task_and_never_a_bound",
-      "hash": "d3eefaa2375efc62",
-      "reason": "No assertion maps: it checks the sample (drawn names, sampled tasks, check green, report's sampled tally); the other checks a pick's first outcome. Setups conflict: the other swaps the mutation tool's outcomes file, which the sample's survivors are read from."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit::bin/slimfit::tasks::t::lines_most_tests_run_are_left_out_of_overlap",
       "hash": "51ee561b3c7bd846",
       "reason": "Its assertion is the pair set past shared setup (COMMON_LINES); the other test asserts the steps' text order, no pairs: nothing maps, and a merge of two 7ms tests would hide which behaviour failed"
@@ -170,6 +164,12 @@
       "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
       "hash": "c003009fd0fe1eac",
       "reason": "no assertion maps: it checks the mutants record (ADR 0008), the other the growth record (ADR 0012); the setups conflict, since the other's growth_allowance = 4 would fail this test's merged 6-line landing with unrecorded_growth, and one test would hide which gate failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_sampled_survivor_is_a_task_and_never_a_bound",
+      "hash": "9c7ef00c035101c8",
+      "reason": "setups conflict: a_pick_killed_after_it_survived_keeps_its_first_outcome rewrites the mutation tool's outcomes to catch 'replace is_adult -> bool with true', the mutant this test asserts survives the sample, and its survived-then-killed pick changes the picker tally (ran 1, survived 0) and the drawn pool this test asserts; no assertion of this test (sampled task, record-sample, same draw, check green, report sampled.ran, next sample empty) is made there"
     }
   ],
   "kept_files": [
