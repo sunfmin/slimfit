@@ -170,6 +170,15 @@
       "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
       "hash": "c003009fd0fe1eac",
       "reason": "no assertion maps: it checks the mutants record (ADR 0008), the other the growth record (ADR 0012); the setups conflict, since the other's growth_allowance = 4 would fail this test's merged 6-line landing with unrecorded_growth, and one test would hide which gate failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
+      "kind": "slow-test",
+      "hash": "c003009fd0fe1eac",
+      "seconds": 1.623,
+      "suite_seconds": 32.871,
+      "reason": "its time is 135 real git processes (~10ms each, 1.3s of its 1.5s, traced): branches, commits, a real merge of two branches' records and 7 checks reading them from git history; git has no in-memory seam here, so cheaper would test less"
     }
   ],
   "kept_files": [
