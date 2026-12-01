@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 7561,
-      "test_lines": 5818,
+      "prod_lines": 7582,
+      "test_lines": 5816,
       "tests": 143,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 5215,
+      "covered_lines": 5229,
       "uncovered_lines": 39
     }
   },
@@ -48,12 +48,6 @@
     }
   ],
   "kept": [
-    {
-      "suite": "rust",
-      "test": "slimfit::bin/slimfit::answer_tests::a_sampled_survivor_is_a_task_and_never_a_bound",
-      "hash": "d3eefaa2375efc62",
-      "reason": "No assertion maps: it checks the sample (drawn names, sampled tasks, check green, report's sampled tally); the other checks a pick's first outcome. Setups conflict: the other swaps the mutation tool's outcomes file, which the sample's survivors are read from."
-    },
     {
       "suite": "rust",
       "test": "slimfit::bin/slimfit::tasks::t::lines_most_tests_run_are_left_out_of_overlap",
@@ -212,8 +206,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 41,
-      "test_seconds": 32.435
+      "uncovered_lines": 38,
+      "test_seconds": 30.431
     }
   }
 }
