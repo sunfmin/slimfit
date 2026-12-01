@@ -121,21 +121,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             measure::refuse_unpickable(&s.cfg)?;
             let candidates = measure::candidates(&repo, &s.cfg, &s.tree)?;
             let listing = listing::of(&candidates, &Default::default(), &function);
-            let none = listing.candidates.values().all(Vec::is_empty);
-            let next = if none && !function.is_empty() {
-                "no candidate in those functions: name each as a grouped listing's `functions` does, `<file>: <function>`"
-            } else if none {
-                "no mutant of the change to pick: when `landing` names source lines or removed tests, a second agent \
-                 still says why none is worth one: `slimfit ratchet --no-mutants \"<its why>\" --picker <its id> --author <yours>`, then \
-                 commit .slimfit/"
-            } else {
-                "ask a second agent to pick, never yourself: give it the goal (`slimfit help picker`), the change's diff and \
-                 this listing (`removed_tests`, `candidates`), nothing else; run its picks at background priority: `factorium worker exclusive \
-                 --background -- slimfit check --mutants <name>... --why <why>...` (outside factorium, `nice -n 19 \
-                 slimfit check ...`), then `slimfit ratchet --picker <its id> --author <yours>`; or, when it finds \
-                 none worth running, `slimfit ratchet --no-mutants \"<its why>\" --picker <its id> --author <yours>`"
-            };
-            let next = listing.next(next);
+            let next = listing.next();
             let mut answer = serde_json::to_value(&listing)?;
             answer["landing"] = serde_json::to_value(landing::hold(&repo, &s.cfg, &s.tree, false)?)?;
             answer["next"] = next.into();
