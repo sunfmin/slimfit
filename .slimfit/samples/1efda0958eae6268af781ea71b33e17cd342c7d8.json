@@ -1,0 +1,25 @@
+{
+  "tip": "1efda0958eae6268af781ea71b33e17cd342c7d8",
+  "from": "57b956fd418e7cbba1d9dd12522e3da40584f23a",
+  "pool": 4,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/landing.rs:202:9: replace crate::cli::RecordArgs::records -> Result<ChangeRecords> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "src/main.rs:56:5: replace run -> Result<(serde_json::Value, i32)> with Ok((Default::default(), 1))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/main.rs:56:5: replace run -> Result<(serde_json::Value, i32)> with Ok((Default::default(), -1))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/main.rs:56:5: replace run -> Result<(serde_json::Value, i32)> with Ok((Default::default(), 0))",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
