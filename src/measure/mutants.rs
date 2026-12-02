@@ -56,18 +56,20 @@ pub(super) fn picked(m: &Measurement) -> BTreeSet<&str> {
     m.suites.iter().filter_map(|s| s.mutated.as_ref()).flat_map(|d| &d.picks).map(|p| p.name.as_str()).collect()
 }
 
+/// The suites whose tool cannot list a change's mutants and run them by
+/// name: `--mutants` refuses them, `next --sample` leaves them out.
+pub fn unpickable(cfg: &Config) -> Vec<String> {
+    cfg.suites.iter().map(|s| s.resolve()).filter(|s| !s.mutates()).map(|s| s.name).collect()
+}
+
 /// Refuses `--mutants` when a suite's tool cannot list a change's mutants
 /// and run them by name: nothing runs every mutant.
 pub fn refuse_unpickable(cfg: &Config) -> Result<()> {
-    fault::all(cfg.suites.iter().map(|s| s.resolve()).map(|s| {
-        if s.mutates() {
-            return Ok(());
-        }
-        Err(fault(
+    fault::all(unpickable(cfg).into_iter().map(|name| {
+        Err::<(), _>(fault(
             format!(
-                "suite {}: its mutation tool cannot list a change's mutants and run them by name, so `--mutants` \
-                 would run every mutant",
-                s.name
+                "suite {name}: its mutation tool cannot list a change's mutants and run them by name, so `--mutants` \
+                 would run every mutant"
             ),
             "if its tool takes a diff and a mutant's name, set the suite's `mutants_diff_flag` and \
              `mutants_pick_flag` in slimfit.toml; otherwise run `slimfit check` without `--mutants`: slimfit never \

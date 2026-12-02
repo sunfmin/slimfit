@@ -136,7 +136,7 @@ pub(crate) enum Cmd {
     /// - `task`: the first task, or `null` when none is left. With `--all`, `tasks` lists them instead.
     /// - `remaining` (`counts` with `--all`): per kind, how many tasks there are, past the listed ones too.
     /// - `candidates`: how many redundant-test candidates those tasks hold (a task is a file of them).
-    /// - `notes`: what was not measured and what that hides: mutants not run, or a test run that records no coverage per test (redundant-test tasks need it; the test runs of {const:PER_TEST} record it).
+    /// - `notes`: what was not measured and what that hides: mutants not run, suites `--sample` left out (their tool cannot run a mutant by name), or a test run that records no coverage per test (redundant-test tasks need it; the test runs of {const:PER_TEST} record it).
     /// - `next`: what to do now.
     ///
     /// A task has `kind`, `suite`, `summary`, `files` (the files to work on), `evidence` (the numbers that make it a task), `steps` (what to do) and `accept` (the command that must pass after). Its `evidence`, by kind:
@@ -173,7 +173,7 @@ pub(crate) enum Cmd {
         /// Only tasks of this kind.
         #[arg(long, value_enum, verbatim_doc_comment)]
         kind: Option<tasks::TaskKind>,
-        /// Also draw and run an unbiased sample of N mutants of the changes landed since the last sample, out of the loop: on factorium's idle tasks line, never in a gate or a worker's loop (see [the sample](help:sample)).
+        /// Also draw and run an unbiased sample of N mutants of the changes landed since the last sample, out of the loop: on factorium's idle tasks line, never in a gate or a worker's loop. Only suites whose tool runs a mutant by name are sampled; `notes` names the others (see [the sample](help:sample)).
         #[arg(long, value_name = "N", verbatim_doc_comment)]
         sample: Option<usize>,
         /// Measure again even if the working tree is unchanged.
