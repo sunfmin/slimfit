@@ -267,12 +267,16 @@ mod t {
 
     /// Unset, the tree is a worktree of git's own at the rev, made over a
     /// directory left there, and removed once measured, even when the
-    /// measurement fails.
+    /// measurement fails. Set, the given commands make and remove the tree,
+    /// each given its path, rev and description, and the path the make
+    /// command prints is the tree; git makes no worktree.
     #[test]
-    fn unset_the_tree_is_a_git_worktree_removed_once_measured() {
+    fn the_tree_is_a_git_worktree_unset_or_made_and_removed_by_the_given_commands() {
         let d = tempfile::tempdir().unwrap();
         let repo = d.path();
         let one = two_commits(repo);
+        let worktrees = || git::run(repo, &["worktree", "list"]).unwrap().lines().count();
+        // Unset.
         std::fs::create_dir_all(repo.join(OUT).join("before")).unwrap();
         let git_only = CheckConfig::default().before_tree(|_| None);
         let mut at = None;
@@ -280,21 +284,12 @@ mod t {
             at = Some(dir.to_path_buf());
             Ok(std::fs::read_to_string(dir.join("a"))?)
         });
-        assert_eq!(read.unwrap(), "1");
-        assert!(!at.unwrap().exists());
+        assert_eq!(read.unwrap(), "1", "unset: git's worktree is at the rev");
+        assert!(!at.unwrap().exists(), "unset: the worktree is removed once measured");
         let failed = in_tree(repo, &one, "w", &git_only, |_| -> Result<()> { anyhow::bail!("no") });
-        assert!(failed.is_err() && !repo.join(OUT).join("before").exists());
-        assert_eq!(git::run(repo, &["worktree", "list"]).unwrap().lines().count(), 1);
-    }
-
-    /// Set, the given commands make and remove the tree, each given its
-    /// path, rev and description, and the path the make command prints is
-    /// the tree; git makes no worktree.
-    #[test]
-    fn set_the_given_commands_make_and_remove_the_tree() {
-        let d = tempfile::tempdir().unwrap();
-        let repo = d.path();
-        let one = two_commits(repo);
+        assert!(failed.is_err() && !repo.join(OUT).join("before").exists(), "unset: removed when measuring fails");
+        assert_eq!(worktrees(), 1, "unset: no git worktree is left");
+        // Set.
         let log = repo.join("calls");
         let call = |what: &str| format!("echo \"{what} $SLIMFIT_TREE|$SLIMFIT_REV|$SLIMFIT_DESCRIPTION\" >> calls");
         let make = format!(
@@ -312,7 +307,7 @@ mod t {
         let want = format!("make {}|{one}|the tree\nremove {}|{one}|the tree\n", asked.display(), made.display());
         assert_eq!(std::fs::read_to_string(log).unwrap(), want);
         assert!(!made.exists());
-        assert_eq!(git::run(repo, &["worktree", "list"]).unwrap().lines().count(), 1);
+        assert_eq!(worktrees(), 1, "set: git makes no worktree");
         // A make command that fails is a fault naming it, and nothing is measured.
         let failing = CheckConfig { before_make: Some("exit 3".into()), ..set };
         let failed = in_tree(repo, &one, "w", &failing.before_tree(|_| None), |_| -> Result<()> {
