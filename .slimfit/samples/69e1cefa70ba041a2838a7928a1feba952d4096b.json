@@ -1,0 +1,29 @@
+{
+  "tip": "69e1cefa70ba041a2838a7928a1feba952d4096b",
+  "from": "1efda0958eae6268af781ea71b33e17cd342c7d8",
+  "pool": 7,
+  "drawn": {
+    "rust": [
+      {
+        "name": "src/listing.rs:81:33: delete field named from struct Listing expression in of",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/listing.rs:145:9: replace Listing<'_>::next -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/main.rs:56:5: replace run -> Result<(serde_json::Value, i32)> with Ok((Default::default(), 1))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/main.rs:56:5: replace run -> Result<(serde_json::Value, i32)> with Ok((Default::default(), -1))",
+        "outcome": "killed"
+      },
+      {
+        "name": "src/listing.rs:145:9: replace Listing<'_>::next -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
