@@ -137,6 +137,15 @@
       "suite": "rust",
       "suite_seconds": 32.871,
       "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants"
+    },
+    {
+      "hash": "61cac12e635a3a66",
+      "kind": "slow-test",
+      "reason": "its time is ~11 runs of the real slimfit against a real git repo (about 120 git processes) and a real worktree of the tree the change starts from; each run checks a step of the removed-tests flow end to end, so fewer would test less",
+      "seconds": 1.4329999999999998,
+      "suite": "rust",
+      "suite_seconds": 31.544,
+      "test": "slimfit::bin/slimfit::answer_tests::a_change_that_removes_tests_owes_picks_over_their_lines"
     }
   ],
   "kept_files": [
