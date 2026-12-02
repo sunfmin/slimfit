@@ -149,6 +149,15 @@
       "reason": "unset_the_tree_... only runs the default, never that an environment variable outranks slimfit.toml per command; a pure test with no repo, so a merge pays no setup once and would hide which behaviour failed",
       "suite": "rust",
       "test": "slimfit::bin/slimfit::measure::removed::t::the_commands_come_from_the_environment_then_the_file_then_git"
+    },
+    {
+      "hash": "61cac12e635a3a66",
+      "kind": "slow-test",
+      "reason": "its time is ~11 runs of the real slimfit against a real git repo (about 120 git processes) and a real worktree of the tree the change starts from; each run checks a step of the removed-tests flow end to end, so fewer would test less",
+      "seconds": 1.4329999999999998,
+      "suite": "rust",
+      "suite_seconds": 31.544,
+      "test": "slimfit::bin/slimfit::answer_tests::a_change_that_removes_tests_owes_picks_over_their_lines"
     }
   ],
   "kept_files": [
