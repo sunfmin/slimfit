@@ -3,11 +3,11 @@
 ## Context
 
 A mutant run under cargo-mutants' defaults runs the whole suite after an
-unmutated baseline run, under one suite-wide timeout. On factorium#107's
-change (17 mutants) that took 274s, 78% of it three hanging mutants waiting
+unmutated baseline run, under one suite-wide timeout. On one change to
+factorium (17 mutants) that took 274s, 78% of it three hanging mutants waiting
 out the suite-wide timeout; with a per-test timeout, no baseline run, and
 only the 6 of 213 tests that reach the mutated function, the same verdicts
-took 69s (evidence: slimfit#40, comment "Evidence of slimfit#29").
+took 69s.
 
 ## Decision
 
@@ -51,7 +51,7 @@ took 69s (evidence: slimfit#40, comment "Evidence of slimfit#29").
   that differs (cargo-mutants' unmutated baseline), no `reach_report`
   written (a test command or target runner of the repo's own), no real
   `cargo-nextest` found. Never fewer tests than a mutant may need; stderr
-  and each mutant's log say which. On factorium#107's change the verdicts
+  and each mutant's log say which. On that change to factorium the verdicts
   matched every-test runs mutant by mutant.
 - **Each test under its own timeout.** The shim gives each test it runs
   nextest's `slow-timeout = { period = T, terminate-after = 1 }`, T =
@@ -71,8 +71,7 @@ took 69s (evidence: slimfit#40, comment "Evidence of slimfit#29").
   directory `cargo llvm-cov nextest` built the test run in, at the same
   path and with the same flags: only the workspace crates the mutant's copy
   names anew compile. On factorium that took the first build from 106s to
-  9-11s, and the change's mutants from 226s to 126-136s (evidence:
-  slimfit#40, comment "Evidence of slimfit#35"). show-env's
+  9-11s, and the change's mutants from 226s to 126-136s. show-env's
   `LLVM_PROFILE_FILE` is left out: each mutant's tests keep the one they
   had (unset in an agent's shell, so their profiles land in the copy, which
   cargo-mutants deletes; in slimfit's own tests, the test's, so the shim's

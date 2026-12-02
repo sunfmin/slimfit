@@ -1,8 +1,7 @@
 {
   "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md": {
-    "bytes": 7122,
-    "local_refs": 6,
-    "paragraph": 1265,
+    "bytes": 7009,
+    "paragraph": 1208,
     "pointers": [
       "reach.txt"
     ]
