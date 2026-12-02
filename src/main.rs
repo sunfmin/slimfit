@@ -638,12 +638,12 @@ mod answer_tests {
         std::fs::write(&without_adult, outcomes.to_string()).unwrap();
         let (r, gone) = (r.display(), without_adult.display());
         // Each test run's reach is the sample's (its paths in the tree run), less the tests whose `fn` is gone:
-        // one awk, as each run spawns it.
-        let reach = format!(
-            "awk -v pwd=\"$PWD/\" 'NR==FNR {{ if (match($0, /fn [a-z_]+\\(\\)/)) has[substr($0, RSTART+3, RLENGTH-5)]=1; next }} \
-             /^test /{{n=split($0, a, \"::\"); skip=!(a[n] in has)}} !skip {{ sub(\"/REPO/\", pwd); print }}' \
-             src/lib.rs {r}/reach.txt > \"$SLIMFIT_OUT/reach.txt\""
+        // one awk, as each run spawns it; each literal on one line, as slimfit's reader cuts a `fn` by its braces.
+        let awk = concat!(
+            r#"NR==FNR { if (match($0, /fn [a-z_]+\(\)/)) has[substr($0, RSTART+3, RLENGTH-5)]=1; next } "#,
+            r#"/^test /{ n=split($0, a, "::"); skip=!(a[n] in has) } !skip { sub("/REPO/", pwd); print }"#,
         );
+        let reach = format!("awk -v pwd=\"$PWD/\" '{awk}' src/lib.rs {r}/reach.txt > \"$SLIMFIT_OUT/reach.txt\"");
         let test = cfg.suites[0].resolve().test_command;
         cfg.suites[0].overrides.test_command = Some(format!("{test} && {reach}"));
         cfg.suites[0].overrides.mutants_tests = Some(crate::config::MutantTests::All);
