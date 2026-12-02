@@ -185,6 +185,15 @@ pub fn next(
 }
 
 impl TaskList {
+    /// Notes each of `suites` left out of `--sample`: its tool cannot run a mutant by name.
+    pub fn not_sampled(&mut self, suites: &[String]) {
+        self.notes.extend(
+            suites
+                .iter()
+                .map(|s| format!("mutants not sampled in suite {s}: its mutation tool cannot run a mutant by name")),
+        );
+    }
+
     /// Its JSON: every listed task (`all`), or the first and what remains.
     pub fn answer(self, all: bool) -> Value {
         let TaskList { tasks, counts, candidates, notes, next } = self;

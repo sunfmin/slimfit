@@ -100,14 +100,16 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
         Cmd::Next { all, kind, fresh, sample, .. } => {
             let s = Session::open(&head)?;
             let m = s.measure(measure::Options { fresh, ..Default::default() })?;
+            // A suite whose tool cannot run a mutant by name is left out of the sample, and named.
+            let unsampled = sample.map(|_| measure::unpickable(&s.cfg)).unwrap_or_default();
             let sampled = match sample {
-                Some(n) => {
-                    measure::refuse_unpickable(&s.cfg)?;
+                Some(n) if unsampled.len() < s.cfg.suites.len() => {
                     Some(measure::sample::sample(&repo, &s.tree, &s.cfg, &m, n, &s.base.kept_mutants)?)
                 }
-                None => None,
+                _ => None,
             };
-            let list = tasks::next(&repo, &s.tree, &s.cfg, &m, &s.base, sampled.as_ref(), kind)?;
+            let mut list = tasks::next(&repo, &s.tree, &s.cfg, &m, &s.base, sampled.as_ref(), kind)?;
+            list.not_sampled(&unsampled);
             Ok((list.answer(all), EXIT_OK))
         }
         Cmd::Check { mutants: Some(names), why, function, against, .. } if names.is_empty() => {
@@ -1146,6 +1148,53 @@ mod answer_tests {
         let (next, _) = slimfit(repo, "next --all --sample 25").unwrap();
         assert!(next["tasks"].as_array().unwrap().iter().all(|t| t["evidence"]["source"] != "sampled"), "{next:#}");
         assert!(next["notes"][0].as_str().unwrap().contains("of 0 mutants"), "{next:#}");
+    }
+
+    /// `--sample` draws only from suites whose tool runs a mutant by name:
+    /// the others are named in `notes`, and with none that can, the tasks
+    /// are answered without a sample. `check --mutants` still refuses such
+    /// a suite: there, mutants were named.
+    #[test]
+    fn a_sample_skips_suites_that_cannot_pick_and_says_so() {
+        let (dir, mut cfg) = sample_repo();
+        let repo = dir.path();
+        let mut other = cfg.suites[0].clone();
+        other.name = "unpicked".into();
+        other.overrides.mutants_pick_flag = Some(String::new());
+        cfg.suites.push(other);
+        let unpickable = |cfg: &crate::config::Config| {
+            std::fs::write(repo.join("slimfit.toml"), toml::to_string(cfg).unwrap()).unwrap();
+            git(repo, &["add", "-A"]);
+            git(repo, &["commit", "-qm", "config"]);
+        };
+        std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
+        let mut none = cfg.clone();
+        none.suites[0].overrides.mutants_pick_flag = Some(String::new());
+        unpickable(&none);
+        slimfit(repo, "ratchet").unwrap();
+        unpickable(&none);
+        let skipped = |out: &Value, suite: &str| {
+            let note = format!("mutants not sampled in suite {suite}: its mutation tool cannot run a mutant by name");
+            out["notes"].as_array().unwrap().iter().any(|n| n.as_str() == Some(note.as_str()))
+        };
+        let (out, code) = slimfit(repo, "next --all --sample 5").unwrap();
+        assert_eq!(code, 0, "{out:#}");
+        assert!(skipped(&out, "rust") && skipped(&out, "unpicked"), "{out:#}");
+        assert!(out["tasks"].as_array().unwrap().iter().all(|t| t["kind"] != "record-sample"), "{out:#}");
+        assert!(!repo.join(".slimfit/out/sample.json").exists());
+
+        unpickable(&cfg);
+        let (out, code) = slimfit(repo, "next --all --sample 5").unwrap();
+        assert_eq!(code, 0, "{out:#}");
+        assert!(skipped(&out, "unpicked") && !skipped(&out, "rust"), "{out:#}");
+        let record = out["tasks"].as_array().unwrap().iter().find(|t| t["kind"] == "record-sample").unwrap();
+        let sample: crate::measure::sample::Sample =
+            serde_json::from_str(record["evidence"]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(sample.drawn.keys().collect::<Vec<_>>(), ["rust"], "{out:#}");
+        assert_eq!(sample.drawn["rust"].len(), 5, "{out:#}");
+
+        let f = faults(repo, "check --mutants");
+        assert!(f[0].fault.starts_with("suite unpicked: its mutation tool cannot list"), "{f:?}");
     }
 
     /// Three landings whose measured `uncovered_lines` rise (slimfit#68):

@@ -1,0 +1,16 @@
+{
+  "tree": "19f1da1f7a3d163c846bd40aa82ab4a9d6d2530e+d1fba762150c532c",
+  "picker": "codex:01a23659-74da-7f63-927e-b7fc613c81fe:default",
+  "author": "claude-code:089b7fb0-1ca6-58ae-bb84-5215c230b29b:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/main.rs:106:44: replace < with <= in run",
+        "why": "When every suite is skipped, the test checks for a sample record and cache file, so an unintended call into the sampler could survive if it returns before producing either.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 20
+}
