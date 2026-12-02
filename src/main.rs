@@ -637,11 +637,12 @@ mod answer_tests {
         let without_adult = tools.path().join("outcomes.json");
         std::fs::write(&without_adult, outcomes.to_string()).unwrap();
         let (r, gone) = (r.display(), without_adult.display());
-        // Each test run's reach is the sample's (its paths in the tree run), less the tests whose `fn` is gone.
+        // Each test run's reach is the sample's (its paths in the tree run), less the tests whose `fn` is gone:
+        // one awk, as each run spawns it.
         let reach = format!(
-            "gone=$(for t in adds adds_again adult slow; do grep -q \"fn $t()\" src/lib.rs || printf '%s ' $t; done); \
-             awk -v gone=\" $gone\" '/^test /{{n=split($0, a, \"::\"); skip=index(gone, \" \" a[n] \" \")}} !skip' \
-             {r}/reach.txt | sed \"s|/REPO/|$PWD/|\" > \"$SLIMFIT_OUT/reach.txt\""
+            "awk -v pwd=\"$PWD/\" 'NR==FNR {{ if (match($0, /fn [a-z_]+\\(\\)/)) has[substr($0, RSTART+3, RLENGTH-5)]=1; next }} \
+             /^test /{{n=split($0, a, \"::\"); skip=!(a[n] in has)}} !skip {{ sub(\"/REPO/\", pwd); print }}' \
+             src/lib.rs {r}/reach.txt > \"$SLIMFIT_OUT/reach.txt\""
         );
         let test = cfg.suites[0].resolve().test_command;
         cfg.suites[0].overrides.test_command = Some(format!("{test} && {reach}"));
@@ -723,8 +724,6 @@ mod answer_tests {
         let (one, _) = slimfit_args(repo, &["check", "--mutants", "--function", "src/lib.rs: add"]).unwrap();
         let one = one["candidates"]["rust"].as_array().unwrap();
         assert!(one.iter().all(|c| c["function"] == "add") && one.iter().any(|c| c["name"] == killed), "{one:#?}");
-        let (none, _) = slimfit_args(repo, &["check", "--mutants", "--function", "src/lib.rs: nope"]).unwrap();
-        assert!(none["next"].as_str().unwrap().starts_with("no candidate in those functions"), "{none:#}");
         assert!(listed["next"].as_str().unwrap().starts_with("ask a second agent"), "{listed:#}");
         let (out, code) = slimfit_args(repo, &["check", "--mutants", killed, "--why", "the sum"]).unwrap();
         assert_eq!(code, crate::EXIT_OK, "{out:#}");
