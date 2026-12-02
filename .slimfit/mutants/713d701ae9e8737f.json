@@ -1,0 +1,22 @@
+{
+  "tree": "066ca7bb61a1ad9b8c36173307d9f8f0babba6e6+d1fba762150c532c",
+  "picker": "codex:01a234ea-f804-7823-a32a-43aa5c4f5a5f:default",
+  "author": "claude-code:fbc8505b-9f96-5908-8dc6-61f3c16e7af8:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/fault.rs:20:9: replace <impl fmt::Display for Faults>::fmt -> fmt::Result with Ok(Default::default())",
+        "why": "The merged make-failure case can still identify the command through the structured fault even if its human-readable message is empty.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "src/measure/removed.rs:272: unset_the_tree_is_a_git_worktree_removed_once_measured",
+      "src/measure/removed.rs:294: set_the_given_commands_make_and_remove_the_tree"
+    ]
+  },
+  "added_lines": 0
+}
