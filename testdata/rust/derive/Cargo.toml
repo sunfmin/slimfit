@@ -1,0 +1,9 @@
+# A proc-macro crate: its test binary links libstd as a dylib, so it runs
+# only with the library path nextest gives it; e2e.sh runs it under slimfit init.
+[package]
+name = "calc-derive"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+proc-macro = true

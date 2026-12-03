@@ -14,6 +14,17 @@
 # only the test.
 printf '[profile.default.junit]\npath = "{NEXTEST_JUNIT}"\n' > "$SLIMFIT_OUT/nextest.toml" &&
 cat > "$SLIMFIT_OUT/runner.sh" <<'RUNNER' &&
+# macOS's /bin/sh drops DYLD_* from its environment (SIP); nextest keeps
+# a copy of the library paths a test needs (a proc-macro crate's test
+# links libstd as a dylib), which the test gets back here.
+if [ -n "${NEXTEST_DYLD_FALLBACK_LIBRARY_PATH+x}" ]; then
+  DYLD_FALLBACK_LIBRARY_PATH=$NEXTEST_DYLD_FALLBACK_LIBRARY_PATH
+  export DYLD_FALLBACK_LIBRARY_PATH
+fi
+if [ -n "${NEXTEST_LD_LIBRARY_PATH+x}" ]; then
+  LD_LIBRARY_PATH=$NEXTEST_LD_LIBRARY_PATH
+  export LD_LIBRARY_PATH
+fi
 if [ -n "${NEXTEST_TEST_NAME:-}" ] && [ -n "${LLVM_PROFILE_FILE:-}" ]; then
   key="${LLVM_PROFILE_FILE%/*}/slimfit-$$"
   printf '%s\t%s\t%s\t%s\n' "$key" "$NEXTEST_BINARY_ID" "$NEXTEST_TEST_NAME" "$1" >> "$SLIMFIT_OUT/tests.map"
