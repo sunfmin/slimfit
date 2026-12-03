@@ -883,13 +883,21 @@ fn rust_runs_every_test_whatever_fails() {
     s.error(&["init"], &["not run: calc tests::triples, calc tests::adds_again, calc tests::slow, calc tests::adult, calc tests::adds", "--fail-fast"]);
 }
 
-/// A sample of 2 draws 4 and runs them in one cargo-mutants run, which
-/// builds none once 2 drawn before it have built; the sample is the
-/// first 2 of the draw that built.
+/// A sample of 2, at a promotion (`mutants_target`), draws 4 and runs
+/// them in one cargo-mutants run, which builds none once 2 drawn before it
+/// have built; the sample is the first 2 of the draw that built.
 fn sampled(s: &Sample) {
+    let cfg = s.read("slimfit.toml");
+    let at = "mutants_target = \"origin/main\"\n";
+    let cfg = match cfg.contains("[check]\n") {
+        true => cfg.replacen("[check]\n", &format!("[check]\n{at}"), 1),
+        false => format!("{cfg}\n[check]\n{at}"),
+    };
+    std::fs::write(s.repo.join("slimfit.toml"), cfg).unwrap();
     s.take();
-    let (code, next, stderr) = s.slimfit(&["next", "--all", "--sample", "2"]);
-    assert_eq!(code, 0, "{next:#}\n{stderr}");
+    // A verdict, not a refusal: the range here owes its record, which the sample does not change.
+    let (code, check, stderr) = s.slimfit(&["check", "--sample", "2", "--target", "origin/main"]);
+    assert!(code <= 1 && check["sampled"].is_object(), "{check:#}\n{stderr}");
     let calls = s.take();
     let runs: Vec<&state::Call> =
         calls.iter().filter(|c| c.step == "cargo mutants" && !c.args.contains(&"--list".into())).collect();
@@ -903,8 +911,7 @@ fn sampled(s: &Sample) {
     let not_built = log.matches("not built, and not in the sample").count();
     assert_eq!(log.matches("slimfit: drawn mutant ").count(), 4, "each build is found by its mutant: {log}");
     assert!((2..=4).contains(&built.clone().count()) && built.count() + not_built == 4, "{log}");
-    let record = next["tasks"].as_array().unwrap().iter().find(|t| t["kind"] == "record-sample").unwrap();
-    let sample: Value = serde_json::from_str(record["evidence"]["text"].as_str().unwrap()).unwrap();
+    let sample = &check["sampled"]["record"];
     let kept: Vec<String> = sample["drawn"]["rust"]
         .as_array()
         .unwrap()

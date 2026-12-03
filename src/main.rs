@@ -100,20 +100,20 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
         Cmd::Next { all, kind, fresh, sample, .. } => {
             let s = Session::open(&head)?;
             let m = s.measure(measure::Options { fresh, ..Default::default() })?;
-            // A suite whose tool cannot run a mutant by name is left out of the sample, and named.
-            let unsampled = sample.map(|_| measure::unpickable(&s.cfg)).unwrap_or_default();
-            let sampled = match sample {
-                Some(n) if unsampled.len() < s.cfg.suites.len() => {
-                    Some(measure::sample::sample(&repo, &s.tree, &s.cfg, &m, n, &s.base.kept_mutants)?)
-                }
-                _ => None,
-            };
-            let mut list = tasks::next(&repo, &s.tree, &s.cfg, &m, &s.base, sampled.as_ref(), kind)?;
-            list.not_sampled(&unsampled);
+            let mut list = tasks::next(&repo, &s.tree, &s.cfg, &m, &s.base, kind)?;
+            if sample.is_some() {
+                list.sample_moved();
+            }
             Ok((list.answer(all), EXIT_OK))
         }
-        Cmd::Check { mutants: Some(names), why, function, against, .. } if names.is_empty() => {
+        Cmd::Check { mutants: Some(names), why, function, against, sample, .. } if names.is_empty() => {
             let s = Session::open(&head)?.against(against.target);
+            if sample.is_some() {
+                return Err(fault::fault(
+                    "--sample with a listing (`--mutants` and no name)",
+                    "list first; then give `--sample <N>` to the run of the picks, `--mutants <name>... --why <why>...`",
+                ));
+            }
             if !why.is_empty() {
                 return Err(fault::fault(
                     "--why without a mutant's name",
@@ -129,7 +129,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             answer["next"] = next.into();
             Ok((answer, EXIT_OK))
         }
-        Cmd::Check { mutants, why, fresh, function, against, .. } => {
+        Cmd::Check { mutants, why, fresh, function, against, sample, .. } => {
             if !function.is_empty() {
                 return Err(fault::fault(
                     "--function with a mutant's name",
@@ -139,7 +139,11 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                     ),
                 ));
             }
-            let s = Session::open(&head)?.against(against.target);
+            let s = Session::open(&head)?;
+            if sample.is_some() {
+                measure::sample::refuse_outside_promotion(&s.cfg.check, against.target.as_deref())?;
+            }
+            let s = s.against(against.target);
             let scope = measure::Mutants::of(mutants.unwrap_or_default(), why)?;
             let with_mutants = scope != measure::Mutants::None;
             let m =
@@ -149,16 +153,20 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             }
             let landing = landing::hold(&repo, &s.cfg, &s.tree, m.with_mutants)?;
             let v = ratchet::check(&s.base, &m, &s.cfg.check, landing.as_ref());
+            let sampled = match sample {
+                Some(n) => Some(sampled_of(&s, &m, n)?),
+                None => None,
+            };
             let next = if !v.ok {
                 "fix each violation as its `fix` says, then `slimfit check` again"
-            } else if !v.improved.is_empty() || !v.new_suites.is_empty() || with_mutants {
+            } else if !v.improved.is_empty() || !v.new_suites.is_empty() || with_mutants || sampled.is_some() {
                 "slimfit ratchet, then commit"
             } else {
                 "slimfit next"
             };
             let code = if v.ok { EXIT_OK } else { EXIT_VIOLATION };
             Ok((
-                json!({ "verdict": v, "landing": landing, "metrics": metrics_of(&m), "mutated": mutated_of(&m), "next": next }),
+                json!({ "verdict": v, "landing": landing, "metrics": metrics_of(&m), "mutated": mutated_of(&m), "sampled": sampled, "next": next }),
                 code,
             ))
         }
@@ -193,6 +201,14 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                 writes.put(path, text)?;
                 changed = true;
             }
+            // The sample `check --sample` ran over this range at HEAD (ADR 0011).
+            let sample = measure::sample::cached(&repo, &s.tree, &s.cfg)?.map(|s| s.file()).transpose()?;
+            if let Some((path, text)) = &sample
+                && !repo.join(path).exists()
+            {
+                writes.put(path, text)?;
+                changed = true;
+            }
             let next = if changed {
                 "commit .slimfit/ with the change it records; then `slimfit next`"
             } else {
@@ -205,6 +221,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                     "loosened": new.loosened,
                     "record": record.map(|(path, _)| path),
                     "growth_record": growth_record.map(|(path, _)| path),
+                    "sample": sample.map(|(path, _)| path),
                     "next": next,
                 })),
                 EXIT_OK,
@@ -259,6 +276,23 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             Ok((answer, EXIT_OK))
         }
     }
+}
+
+/// The sample of `n` drawn and run over the session's range (`check
+/// --sample`): its record, where `ratchet` writes it, and its survivors as
+/// tasks; with the suites whose tool cannot run a mutant by name named.
+fn sampled_of(s: &Session, m: &model::Measurement, n: usize) -> Result<serde_json::Value> {
+    let sampled = measure::sample::sample(&s.repo, &s.tree, &s.cfg, m, n, &s.base.kept_mutants)?;
+    let notes: Vec<String> = (measure::unpickable(&s.cfg).iter())
+        .map(|s| format!("mutants not sampled in suite {s}: its mutation tool cannot run a mutant by name"))
+        .collect();
+    Ok(json!({
+        "record": sampled.sample,
+        "path": sampled.sample.file()?.0,
+        "counts": sampled.counts(),
+        "tasks": tasks::sampled(&sampled),
+        "notes": notes,
+    }))
 }
 
 fn metrics_of(m: &model::Measurement) -> serde_json::Value {
@@ -1064,137 +1098,123 @@ mod answer_tests {
         assert_eq!(left.iter().map(|k| k.suite.as_str()).collect::<Vec<_>>(), ["go"]);
     }
 
-    /// A sample of a landed change's mutants, out of the loop: no name the
-    /// change's record picked is drawn, a sampled survivor answers as a
-    /// `sampled` surviving-mutant task, the sample's record as a task to
-    /// commit, and `check` stays green with both outstanding. The same tip
-    /// draws the same; `report` tallies the sample beside the picks once
-    /// its record is committed, and the next sample starts from it.
-    #[test]
-    fn a_sampled_survivor_is_a_task_and_never_a_bound() {
+    /// A repo holding its mutants at the base (`mutants_target`) with one
+    /// landing on proving since: what a promotion samples.
+    fn promotion_repo(edit: impl FnOnce(&mut crate::config::Config)) -> tempfile::TempDir {
         let (dir, mut cfg) = sample_repo();
         let repo = dir.path();
         cfg.suites[0].overrides.mutants_tests = Some(crate::config::MutantTests::All);
-        cfg.check.target = Some("target".into());
+        cfg.check.target = Some("proving".into());
+        cfg.check.mutants_target = Some("base".into());
+        edit(&mut cfg);
         std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
         std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
         slimfit(repo, "ratchet").unwrap();
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "adopt"]);
-        git(repo, &["branch", "target"]);
+        git(repo, &["branch", "base"]);
         let p = repo.join("src/lib.rs");
         std::fs::write(&p, std::fs::read_to_string(&p).unwrap() + "\npub fn a_one() -> u8 {\n    1\n}\n").unwrap();
+        git(repo, &["commit", "-qam", "a, landed"]);
+        git(repo, &["branch", "proving"]);
+        dir
+    }
+
+    /// The sample runs at a promotion, over its range, beside its picks:
+    /// no name picked is drawn, a sampled survivor answers as
+    /// a `sampled` surviving-mutant task and never a bound, the same tip
+    /// draws the same, `ratchet --target` writes the record beside the
+    /// range's, and `report` tallies it beside the picks. `next --sample`
+    /// draws nothing and says where the sample runs.
+    #[test]
+    fn a_promotion_samples_its_range_and_records_it_with_its_picks() {
+        let dir = promotion_repo(|_| ());
+        let repo = dir.path();
+        let (next, code) = slimfit(repo, "next --all --sample 5").unwrap();
+        assert_eq!(code, 0, "{next:#}");
+        assert!(next["tasks"].as_array().unwrap().iter().all(|t| t["kind"] != "record-sample"), "{next:#}");
+        assert!(next["notes"].as_array().unwrap().iter().any(|n| n == crate::tasks::SAMPLE_MOVED), "{next:#}");
+        assert!(!repo.join(".slimfit/out/sample.json").exists());
+
         let killed = "src/lib.rs:12:9: replace >= with < in is_adult";
-        slimfit_args(repo, &["check", "--mutants", killed, "--why", "the age bound"]).unwrap();
-        slimfit(repo, "ratchet --picker p --author a").unwrap();
-        git(repo, &["add", "-A"]);
-        git(repo, &["commit", "-qm", "a, recorded"]);
-        // Landed: the target is where the change now is.
-        git(repo, &["branch", "-f", "target"]);
-        // Code from before picks is not drawn from: the baseline's cut bounds the window.
-        let adopt =
-            std::process::Command::new("git").arg("-C").arg(repo).args(["rev-parse", "HEAD~1"]).output().unwrap();
-        let adopt = String::from_utf8(adopt.stdout).unwrap().trim().to_string();
-        let b = repo.join(crate::ratchet::FILE);
-        let mut base: Value = serde_json::from_str(&std::fs::read_to_string(&b).unwrap()).unwrap();
-        base["mutants_from"] = adopt.clone().into();
-        std::fs::write(&b, base.to_string()).unwrap();
-        git(repo, &["commit", "-qam", "cut"]);
-        git(repo, &["branch", "-f", "target"]);
-
-        let (out, code) = slimfit(repo, "next --all --sample 25").unwrap();
-        assert_eq!(code, 0, "{out:#}");
-        let tasks = out["tasks"].as_array().unwrap();
-        let of = |kind: &str| tasks.iter().filter(|t| t["kind"] == kind).collect::<Vec<_>>();
-        let survivors = of("surviving-mutant");
-        assert!(!survivors.is_empty() && survivors.iter().all(|t| t["evidence"]["source"] == "sampled"), "{out:#}");
-        let named = |t: &Value| {
-            t["evidence"]["survivors"].as_array().unwrap().iter().map(|m| m["name"].clone()).collect::<Vec<_>>()
-        };
+        let promote = ["check", "--mutants", killed, "--why", "the age bound", "--sample", "25", "--target", "base"];
+        let (out, code) = slimfit_args(repo, &promote).unwrap();
+        // Never a bound: the range's picks pass with the sampled survivors outstanding.
+        assert_eq!((code, out["verdict"]["ok"].as_bool()), (0, Some(true)), "{out:#}");
+        let sampled = &out["sampled"];
+        let survivors = sampled["tasks"].as_array().unwrap();
         assert!(
-            survivors.iter().flat_map(|t| named(t)).any(|n| n == "src/lib.rs:12:5: replace is_adult -> bool with true")
+            !survivors.is_empty()
+                && survivors.iter().all(|t| t["kind"] == "surviving-mutant" && t["evidence"]["source"] == "sampled"),
+            "{out:#}"
         );
-        let record = of("record-sample");
-        assert_eq!(record.len(), 1, "{out:#}");
-        let text = record[0]["evidence"]["text"].as_str().unwrap();
-        let sample: crate::measure::sample::Sample = serde_json::from_str(text).unwrap();
+        let named = survivors.iter().flat_map(|t| t["evidence"]["survivors"].as_array().unwrap().clone());
+        assert!(named.map(|m| m["name"].clone()).any(|n| n == "src/lib.rs:12:5: replace is_adult -> bool with true"));
+        let sample: crate::measure::sample::Sample = serde_json::from_value(sampled["record"].clone()).unwrap();
         let drawn: Vec<&str> = sample.drawn["rust"].iter().map(|d| d.name.as_str()).collect();
-        assert_eq!((drawn.len(), sample.pool), (25, 25), "{text}");
-        assert_eq!(sample.from, adopt, "{text}");
+        assert_eq!((drawn.len(), sample.pool), (25, 25), "{sample:?}");
         assert!(!drawn.contains(&killed), "{drawn:?}");
-        // Every viable one ran in the first round: none is unviable in the fixture.
-        assert_eq!(sample.counts(|_, _| false).unviable, 0);
-        // The same tip draws the same: the first draw ran fresh, this one reads its cache.
-        assert!(repo.join(".slimfit/out/sample.json").exists());
-        let (again, _) = slimfit(repo, "next --all --sample 25").unwrap();
-        assert_eq!(again["tasks"], out["tasks"]);
-        // Never a bound: `check` passes with the sampled survivors outstanding.
-        let (held, code) = slimfit(repo, "check").unwrap();
-        assert_eq!((code, held["verdict"]["ok"].as_bool()), (0, Some(true)), "{held:#}");
+        let rev = |r: &str| {
+            let o = std::process::Command::new("git").arg("-C").arg(repo).args(["rev-parse", r]).output().unwrap();
+            String::from_utf8(o.stdout).unwrap().trim().to_string()
+        };
+        assert_eq!((sample.from.as_str(), sample.tip.as_str()), (rev("base").as_str(), rev("HEAD").as_str()));
+        let path = format!("{}/{}.json", crate::measure::sample::DIR, sample.tip);
+        assert_eq!(sampled["path"], json!(path));
+        // The same tip draws the same.
+        let (again, _) = slimfit_args(repo, &promote).unwrap();
+        assert_eq!(again["sampled"], out["sampled"]);
 
-        // The record committed: report sets the sample beside the picks, and
-        // the next sample draws from what landed since, here nothing.
-        let path = record[0]["evidence"]["path"].as_str().unwrap();
-        std::fs::create_dir_all(repo.join(crate::measure::sample::DIR)).unwrap();
-        std::fs::write(repo.join(path), text).unwrap();
+        // Recorded beside the range's picks, and committed with them.
+        let (out, _) = slimfit(repo, "ratchet --target base --picker p --author a").unwrap();
+        assert_eq!(out["sample"], json!(path), "{out:#}");
+        assert!(out["record"].as_str().unwrap().starts_with(".slimfit/mutants/"), "{out:#}");
+        let written: crate::measure::sample::Sample =
+            serde_json::from_str(&std::fs::read_to_string(repo.join(&path)).unwrap()).unwrap();
+        assert_eq!(written, sample);
         git(repo, &["add", "-A"]);
-        git(repo, &["commit", "-qm", "record the sample"]);
-        let (held, code) = slimfit(repo, "check").unwrap();
+        git(repo, &["commit", "-qm", "the promotion's record"]);
+        let (held, code) = slimfit(repo, "check --target base").unwrap();
         assert_eq!(code, 0, "{held:#}");
         let (report, _) = slimfit(repo, "report --points 1").unwrap();
         let survival = &report["history"][0]["mutants_survival"];
         assert_eq!((survival["picker"]["ran"].as_u64(), survival["picker"]["survived"].as_u64()), (Some(1), Some(0)));
         assert_eq!(survival["sampled"]["ran"].as_u64(), Some(25), "{survival:#}");
-        let (next, _) = slimfit(repo, "next --all --sample 25").unwrap();
-        assert!(next["tasks"].as_array().unwrap().iter().all(|t| t["evidence"]["source"] != "sampled"), "{next:#}");
-        assert!(next["notes"][0].as_str().unwrap().contains("of 0 mutants"), "{next:#}");
     }
 
-    /// `--sample` draws only from suites whose tool runs a mutant by name:
-    /// the others are named in `notes`, and with none that can, the tasks
-    /// are answered without a sample. `check --mutants` still refuses such
-    /// a suite: there, mutants were named.
+    /// `--sample` runs only at a promotion: refused without `--target`
+    /// naming `mutants_target`, with a listing, and in a repo without
+    /// `mutants_target`. It draws only from suites whose tool runs a
+    /// mutant by name, and names the others.
     #[test]
-    fn a_sample_skips_suites_that_cannot_pick_and_says_so() {
-        let (dir, mut cfg) = sample_repo();
+    fn a_sample_runs_only_at_a_promotion_and_skips_suites_that_cannot_pick() {
+        let dir = promotion_repo(|cfg| {
+            let mut other = cfg.suites[0].clone();
+            other.name = "unpicked".into();
+            other.overrides.mutants_pick_flag = Some(String::new());
+            cfg.suites.push(other);
+        });
         let repo = dir.path();
-        let mut other = cfg.suites[0].clone();
-        other.name = "unpicked".into();
-        other.overrides.mutants_pick_flag = Some(String::new());
-        cfg.suites.push(other);
-        let unpickable = |cfg: &crate::config::Config| {
-            std::fs::write(repo.join("slimfit.toml"), toml::to_string(cfg).unwrap()).unwrap();
-            git(repo, &["add", "-A"]);
-            git(repo, &["commit", "-qm", "config"]);
-        };
-        std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
-        let mut none = cfg.clone();
-        none.suites[0].overrides.mutants_pick_flag = Some(String::new());
-        unpickable(&none);
-        slimfit(repo, "ratchet").unwrap();
-        unpickable(&none);
-        let skipped = |out: &Value, suite: &str| {
-            let note = format!("mutants not sampled in suite {suite}: its mutation tool cannot run a mutant by name");
-            out["notes"].as_array().unwrap().iter().any(|n| n.as_str() == Some(note.as_str()))
-        };
-        let (out, code) = slimfit(repo, "next --all --sample 5").unwrap();
-        assert_eq!(code, 0, "{out:#}");
-        assert!(skipped(&out, "rust") && skipped(&out, "unpicked"), "{out:#}");
-        assert!(out["tasks"].as_array().unwrap().iter().all(|t| t["kind"] != "record-sample"), "{out:#}");
-        assert!(!repo.join(".slimfit/out/sample.json").exists());
+        let f = faults(repo, "check --sample 5");
+        assert_eq!(f[0].fault, "--sample without `--target base`", "{f:?}");
+        let f = faults(repo, "check --sample 5 --target proving");
+        assert!(f[0].fix.contains("--target base"), "{f:?}");
+        let f = faults(repo, "check --mutants --sample 5 --target base");
+        assert!(f[0].fault.starts_with("--sample with a listing"), "{f:?}");
 
-        unpickable(&cfg);
-        let (out, code) = slimfit(repo, "next --all --sample 5").unwrap();
-        assert_eq!(code, 0, "{out:#}");
-        assert!(skipped(&out, "unpicked") && !skipped(&out, "rust"), "{out:#}");
-        let record = out["tasks"].as_array().unwrap().iter().find(|t| t["kind"] == "record-sample").unwrap();
-        let sample: crate::measure::sample::Sample =
-            serde_json::from_str(record["evidence"]["text"].as_str().unwrap()).unwrap();
+        let (out, code) = slimfit(repo, "check --sample 5 --target base").unwrap();
+        assert_eq!(code, crate::EXIT_VIOLATION, "the range still owes its record: {out:#}");
+        let note = "mutants not sampled in suite unpicked: its mutation tool cannot run a mutant by name";
+        assert_eq!(out["sampled"]["notes"], json!([note]), "{out:#}");
+        let sample: crate::measure::sample::Sample = serde_json::from_value(out["sampled"]["record"].clone()).unwrap();
         assert_eq!(sample.drawn.keys().collect::<Vec<_>>(), ["rust"], "{out:#}");
         assert_eq!(sample.drawn["rust"].len(), 5, "{out:#}");
 
-        let f = faults(repo, "check --mutants");
-        assert!(f[0].fault.starts_with("suite unpicked: its mutation tool cannot list"), "{f:?}");
+        let mut cfg = crate::config::load(repo).unwrap();
+        cfg.check.mutants_target = None;
+        std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
+        let f = faults(repo, "check --sample 5 --target base");
+        assert!(f[0].fault.starts_with("--sample in a repo without [check] mutants_target"), "{f:?}");
     }
 
     /// Three landings whose measured `uncovered_lines` rise (slimfit#68):
