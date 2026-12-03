@@ -1,0 +1,247 @@
+//! Presets: each language's defaults, the tools its community uses, each run
+//! once to write a standard report. `Preset::suite` builds one; slimfit.toml
+//! (`config`) overrides any field of it.
+
+use crate::config::{MutantTests, Report, Suite};
+use crate::formats::{CoverageFormat, MutantsFormat, ReachFormat, TestsFormat};
+use crate::tools::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum Preset {
+    Rust,
+    Go,
+    Swift,
+    Kotlin,
+    Typescript,
+    Python,
+}
+
+impl Preset {
+    /// Every preset, in declaration order.
+    pub fn all() -> &'static [Preset] {
+        <Preset as clap::ValueEnum>::value_variants()
+    }
+
+    /// The language's name, as a reader writes it.
+    pub fn language(self) -> &'static str {
+        match self {
+            Preset::Rust => "Rust",
+            Preset::Go => "Go",
+            Preset::Swift => "Swift",
+            Preset::Kotlin => "Kotlin",
+            Preset::Typescript => "TypeScript",
+            Preset::Python => "Python",
+        }
+    }
+
+    /// The preset whose project root a file of this name marks.
+    pub fn marked_by(file_name: &str) -> Option<Preset> {
+        MARKERS.iter().find(|(m, _)| *m == file_name).map(|(_, p)| *p)
+    }
+
+    /// The defaults for the language: the tools its community uses, each run
+    /// once to produce a standard report.
+    pub fn suite(self) -> Suite {
+        let p = self;
+        let base = |sources: &[&str], tests: &[&str]| Suite {
+            name: String::new(),
+            preset: p,
+            root: ".".into(),
+            sources: strings(sources),
+            tests: strings(tests),
+            excludes: strings(&[
+                "**/testdata/**",
+                "**/node_modules/**",
+                "**/vendor/**",
+                "**/.build/**",
+                "**/build/**",
+                "**/target/**",
+                "**/dist/**",
+            ]),
+            inline_tests: false,
+            build_command: String::new(),
+            test_command: String::new(),
+            test_args: String::new(),
+            tests_report: report(TestsFormat::Junit, ""),
+            coverage_report: report(CoverageFormat::Lcov, "$SLIMFIT_OUT/lcov.info"),
+            reach_report: report(ReachFormat::Lcov, ""),
+            mutants_command: String::new(),
+            mutants_report: report(MutantsFormat::Stryker, ""),
+            mutants_diff_flag: String::new(),
+            mutants_pick_flag: String::new(),
+            mutants_tests: MutantTests::All,
+        };
+        match p {
+            Preset::Rust => Suite {
+                inline_tests: true,
+                test_command: RUST_TEST
+                    .replace("{NEXTEST_JUNIT}", NEXTEST_JUNIT)
+                    .replace("{REACH}", REACH)
+                    .replace("{TEST_CPU}", TEST_CPU),
+                // Under whichever profile `test_args` names: the run clears every
+                // profile's report first, so only its own is left.
+                tests_report: report(TestsFormat::Junit, &format!("{NEXTEST_STORE}/*/{NEXTEST_JUNIT}")),
+                reach_report: report(ReachFormat::Lcov, &format!("$SLIMFIT_OUT/{REACH}")),
+                // nextest stops a mutant's tests at its first failure: only whether a
+                // mutant is caught is read (ADR 0006). No baseline: the test run
+                // already showed the tree green (ADR 0007). Each mutant builds as the
+                // test run built, into its target directory, so only the mutated
+                // crates compile: no cold first build (ADR 0007).
+                mutants_command: RUST_MUTANTS.into(),
+                mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{CARGO_MUTANTS_OUTCOMES}")),
+                mutants_diff_flag: "--in-diff".into(),
+                mutants_pick_flag: "-F".into(),
+                mutants_tests: MutantTests::Reached,
+                ..base(&["**/*.rs"], RUST_TESTS)
+            },
+            Preset::Go => Suite {
+                // Builds the test binaries as the test run does (coverage on), and
+                // runs none of their tests.
+                build_command: "go test -cover -run '^$' ./... > /dev/null".into(),
+                test_command: GO_TEST.replace("{REACH}", REACH).replace("{TEST_CPU}", TEST_CPU),
+                tests_report: report(TestsFormat::GoTestJson, "$SLIMFIT_OUT/test.json"),
+                coverage_report: report(CoverageFormat::GoCover, "$SLIMFIT_OUT/cover.out"),
+                reach_report: report(ReachFormat::GoCover, &format!("$SLIMFIT_OUT/{REACH}")),
+                // The driver is written out and built, then run; the flags slimfit
+                // gives follow. Its own build sees no workspace or flags of the repo's.
+                mutants_command: format!(
+                    "d=\"$SLIMFIT_OUT/go-mutants\"; mkdir -p \"$d\" && cat > \"$d/main.go\" <<'DRIVER'\n{GO_MUTANTS}DRIVER\n\
+                     printf 'module go-mutants\\n\\ngo {GO_MUTANTS_GO}\\n' > \"$d/go.mod\" && \
+                     (cd \"$d\" && GOWORK=off GOFLAGS= go build -o go-mutants .) && \
+                     \"$d/go-mutants\" --output \"$SLIMFIT_OUT/{GO_MUTANTS_OUTCOMES}\""
+                ),
+                mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{GO_MUTANTS_OUTCOMES}")),
+                mutants_diff_flag: "--in-diff".into(),
+                mutants_pick_flag: "-F".into(),
+                mutants_tests: MutantTests::Reached,
+                ..base(&["**/*.go"], &["**/*_test.go", "**/testdata/**"])
+            },
+            Preset::Swift => Suite {
+                build_command: "swift build --build-tests --enable-code-coverage".into(),
+                // XCTest writes xunit only with --parallel; one worker keeps per-test times.
+                // .build/debug is a symlink, so find needs the trailing slash.
+                test_command: format!(
+                    "swift test --parallel --num-workers 1 --enable-code-coverage --xunit-output \"$SLIMFIT_OUT/xunit.xml\"; rc=$?; \
+                     bin=$(find {SWIFT_DEBUG}/ -maxdepth 1 -name '*.xctest' | head -1); \
+                     xcrun llvm-cov export -format=lcov -instr-profile={SWIFT_PROFDATA} \
+                     \"$bin/Contents/MacOS/$(basename \"$bin\" .xctest)\" > \"$SLIMFIT_OUT/lcov.info\"; exit $rc"
+                ),
+                tests_report: report(TestsFormat::Junit, "$SLIMFIT_OUT/xunit*.xml"),
+                // The mutator is written out and compiled, then run; the flags slimfit gives follow.
+                mutants_command: format!(
+                    "d=\"$SLIMFIT_OUT/swift-mutants\"; mkdir -p \"$d\" && cat > \"$d/main.swift\" <<'DRIVER'\n{SWIFT_MUTANTS}DRIVER\n\
+                     (cd \"$d\" && swiftc -swift-version {SWIFT_MUTANTS_SWIFT} -o swift-mutants main.swift) && \
+                     \"$d/swift-mutants\" --output \"$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}\""
+                ),
+                mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}")),
+                mutants_diff_flag: "--in-diff".into(),
+                mutants_pick_flag: "-F".into(),
+                ..base(&["Sources/**/*.swift"], &["Tests/**"])
+            },
+            Preset::Kotlin => Suite {
+                // No daemon: the tests then run in this command's process tree,
+                // where their CPU time is counted (ADR 0010).
+                build_command: "./gradlew --quiet --no-daemon testClasses".into(),
+                test_command: "./gradlew --quiet --no-daemon test koverXmlReport --continue".into(),
+                tests_report: report(TestsFormat::Junit, &format!("**/{GRADLE_TEST_RESULTS}/*.xml")),
+                coverage_report: report(CoverageFormat::Jacoco, &format!("**/{KOVER_XML}")),
+                mutants_command: "./gradlew --quiet pitest".into(),
+                mutants_report: report(MutantsFormat::Pitest, &format!("**/{PITEST_XML}")),
+                ..base(&["**/src/main/**/*.kt", "**/src/main/**/*.java"], &["**/src/test/**", "**/src/androidTest/**"])
+            },
+            Preset::Typescript => Suite {
+                test_command: "npx vitest run --coverage.enabled --coverage.reporter=lcov \
+                    --coverage.reportsDirectory=\"$SLIMFIT_OUT/coverage\" --reporter=junit --outputFile=\"$SLIMFIT_OUT/junit.xml\""
+                    .into(),
+                tests_report: report(TestsFormat::Junit, "$SLIMFIT_OUT/junit.xml"),
+                coverage_report: report(CoverageFormat::Lcov, "$SLIMFIT_OUT/coverage/lcov.info"),
+                mutants_command: "npx stryker run --reporters json --disableBail".into(),
+                mutants_report: report(MutantsFormat::Stryker, STRYKER_JSON),
+                ..base(
+                    &["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mts"],
+                    &["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "test/**", "tests/**", "**/*.config.*", "**/*.d.ts"],
+                )
+            },
+            Preset::Python => Suite {
+                // Syncs the environment the test command runs in.
+                build_command: "uv run --with pytest-cov true".into(),
+                test_command: PYTHON_TEST.replace("{REACH}", REACH),
+                tests_report: report(TestsFormat::Junit, "$SLIMFIT_OUT/junit.xml"),
+                reach_report: report(ReachFormat::Lcov, &format!("$SLIMFIT_OUT/{REACH}")),
+                // The driver is written out, then run; the flags slimfit gives follow.
+                mutants_command: format!(
+                    "f=\"$SLIMFIT_OUT/python-mutants.py\"; cat > \"$f\" <<'DRIVER'\n{PYTHON_MUTANTS}DRIVER\n\
+                     uv run --with {MUTMUT} python \"$f\" --output \"$SLIMFIT_OUT/{MUTMUT_OUTCOMES}\""
+                ),
+                mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{MUTMUT_OUTCOMES}")),
+                mutants_diff_flag: "--in-diff".into(),
+                mutants_pick_flag: "-F".into(),
+                ..base(
+                    &["**/*.py"],
+                    &["tests/**", "**/tests/**", "test/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"],
+                )
+            },
+        }
+    }
+}
+
+const MARKERS: &[(&str, Preset)] = &[
+    ("Cargo.toml", Preset::Rust),
+    ("go.mod", Preset::Go),
+    ("Package.swift", Preset::Swift),
+    ("settings.gradle.kts", Preset::Kotlin),
+    ("settings.gradle", Preset::Kotlin),
+    ("build.gradle.kts", Preset::Kotlin),
+    ("tsconfig.json", Preset::Typescript),
+    ("pyproject.toml", Preset::Python),
+];
+
+/// The Rust preset's test globs: tests, benches and examples, at the root and
+/// in any crate under it.
+pub(crate) const RUST_TESTS: &[&str] =
+    &["tests/**", "**/tests/**", "benches/**", "**/benches/**", "examples/**", "**/examples/**"];
+/// The Rust preset's test command: a profile per test beside the merged
+/// coverage, and which functions each test ran (ADR 0007).
+const RUST_TEST: &str = include_str!("presets/rust-test.sh");
+const GO_TEST: &str = include_str!("presets/go-test.sh");
+const PYTHON_TEST: &str = include_str!("presets/python-test.sh");
+/// The Python preset's mutants command: slimfit's driver of mutmut, which
+/// takes cargo-mutants' flags and writes its shapes (see the script).
+const PYTHON_MUTANTS: &str = include_str!("presets/python-mutants.py");
+/// The Go preset's mutants command: slimfit's own mutator, standard library
+/// only, built with `go`, which takes cargo-mutants' flags and writes its
+/// shapes (ADR 0018, see the program).
+const GO_MUTANTS: &str = include_str!("presets/go-mutants.go");
+/// The Swift preset's mutants command: slimfit's own mutator, Foundation
+/// only, compiled with `swiftc`, which takes cargo-mutants' flags and writes
+/// its shapes (ADR 0020, see the program).
+const SWIFT_MUTANTS: &str = include_str!("presets/swift-mutants.swift");
+/// The Rust preset's mutants command. cargo-mutants builds each mutant in a
+/// copy of the tree with no `target`, so its first build compiled every
+/// dependency (94-115s on factorium). `cargo llvm-cov show-env` gives the
+/// environment the test run built with (its rustc wrapper and flags), and
+/// the build goes to the test run's own target directory: a target at the
+/// same path, built the same way, keeps every crate but the mutated ones
+/// fresh (9-11s; ADR 0007). Without that environment (show-env failed) it
+/// builds cold, as before. show-env's `LLVM_PROFILE_FILE` (the test run's
+/// target directory) is left out: a mutant's test processes keep the one
+/// they had, unset in an agent's shell, so they write their profiles in
+/// the copy, which cargo-mutants deletes. `test_args` go to each mutant's
+/// test run as cargo-mutants' `--cargo-test-arg`s.
+const RUST_MUTANTS: &str = "eval \"set -- ${SLIMFIT_TEST_ARGS:-}\" && n=$# && \
+    for a in \"$@\"; do set -- \"$@\" \"--cargo-test-arg=$a\"; done && shift $n || exit 64; \
+    eval \"$(cargo llvm-cov show-env --sh 2>/dev/null | sed '/^export LLVM_PROFILE_FILE=/d')\"; \
+    if [ -n \"${CARGO_LLVM_COV_TARGET_DIR:-}\" ]; then \
+    export CARGO_TARGET_DIR=\"$CARGO_LLVM_COV_TARGET_DIR/llvm-cov-target\"; fi; \
+    cargo mutants --workspace --test-workspace=true --no-shuffle --test-tool nextest --baseline skip \
+    --output \"$SLIMFIT_OUT\" \"$@\"";
+
+fn strings(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+fn report<F>(format: F, path: &str) -> Report<F> {
+    Report { format, path: path.into() }
+}

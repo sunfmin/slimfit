@@ -5,12 +5,13 @@
 
 use super::removed::Reached;
 use super::{Resolver, Run, Scratch, quoted, tail, unreadable};
-use crate::config::{Config, MutantTests, Preset, Suite};
+use crate::config::{Config, MutantTests, Suite};
 use crate::fault::{self, Faults, fault};
 use crate::formats;
 use crate::git;
 use crate::landing;
 use crate::model::*;
+use crate::preset::Preset;
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

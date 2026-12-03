@@ -547,7 +547,7 @@ fn help() -> Help {
         .constant(
             "SHAPED",
             prose_list(
-                config::Preset::all()
+                crate::preset::Preset::all()
                     .iter()
                     .filter(|p| crate::test_shape::reads(**p))
                     .map(|p| p.language().to_string()),
@@ -599,7 +599,7 @@ fn help() -> Help {
         .constant("KEPT_CHURN", keep::KEPT_CHURN)
         .constant("MEASURE_REFUSALS", measure::refusals_help())
         .constant("CACHE_PITFALL", measure::CACHE_HELP)
-        .constant("RUST_TESTS", prose_list(config::RUST_TESTS.iter().map(|g| format!("`{g}`")), "and"))
+        .constant("RUST_TESTS", prose_list(crate::preset::RUST_TESTS.iter().map(|g| format!("`{g}`")), "and"))
 }
 
 /// What an answer exits with, nothing left to do included.
@@ -618,12 +618,12 @@ fn prose_list(items: impl IntoIterator<Item = String>, conjunction: &str) -> Str
 
 /// The languages slimfit has a preset for.
 pub(crate) fn languages(conjunction: &str) -> String {
-    prose_list(config::Preset::all().iter().map(|p| p.language().to_string()), conjunction)
+    prose_list(crate::preset::Preset::all().iter().map(|p| p.language().to_string()), conjunction)
 }
 
 /// The languages whose preset has `property`.
 fn languages_where(property: impl Fn(&config::Suite) -> bool) -> String {
-    let presets = config::Preset::all().iter().filter(|p| property(&config::preset(**p)));
+    let presets = crate::preset::Preset::all().iter().filter(|p| property(&p.suite()));
     prose_list(presets.map(|p| p.language().to_string()), "and")
 }
 
@@ -715,7 +715,7 @@ fn parse(help: &Help, args: impl IntoIterator<Item = std::ffi::OsString>) -> Res
 
 #[cfg(test)]
 mod tests {
-    use crate::{config, model, ratchet, tasks};
+    use crate::{model, ratchet, tasks};
 
     /// The keys `value` is written with, in the order written.
     fn keys(value: &impl serde::Serialize) -> Vec<String> {
@@ -785,7 +785,7 @@ mod tests {
         let mut suite = named(line(&init, "- `suites`:"));
         suite.remove(0);
         suite.retain(|k| k != "format" && k != "path");
-        assert_eq!(suite, keys(&config::preset(config::Preset::Rust)));
+        assert_eq!(suite, keys(&crate::preset::Preset::Rust.suite()));
         let check = help.command_help(&["check"]).unwrap();
         let improved = line(&check, "- `verdict`:");
         let improved = &improved[improved.find("`improved`").unwrap()..improved.find("; `new_suites`").unwrap()];

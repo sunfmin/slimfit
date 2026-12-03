@@ -1014,7 +1014,7 @@ mod t {
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path();
         git(repo, &["init", "-q"]);
-        let cfg = Config::one("s", crate::config::Preset::Rust);
+        let cfg = Config::one("s", crate::preset::Preset::Rust);
         std::fs::create_dir_all(repo.join("src")).unwrap();
         std::fs::write(repo.join("src/main.rs"), "#[cfg(test)]\nmod fixtures;\nfn main() {}\n").unwrap();
         let commit = |lines: usize, note: &str| {
@@ -1255,7 +1255,7 @@ mod t {
         use crate::model::Candidate;
         let text = "fn f(x: u8) -> bool {\n    x < 255\n}\n\nfn g() {}\n";
         let name = |line: u32| format!("src/a.rs:{line}:7: replace < with <= in f");
-        let hash = |text: &str, line| crate::measure::function_hash(crate::config::Preset::Rust, text, line);
+        let hash = |text: &str, line| crate::measure::function_hash(crate::preset::Preset::Rust, text, line);
         let kept = [crate::keep::KeptMutant {
             suite: "rust".into(),
             mutant: crate::model::unplaced(&name(2)),
@@ -1419,7 +1419,7 @@ mod t {
             ("quiet", 0.2, 80..=82),
             ("loud", 0.1, 80..=89),
         ];
-        for (preset, texts) in [(crate::config::Preset::Rust, rust), (crate::config::Preset::Go, go)] {
+        for (preset, texts) in [(crate::preset::Preset::Rust, rust), (crate::preset::Preset::Go, go)] {
             let mut s = suite(tests.clone().map(|(n, secs, ls)| (n, secs, ls.collect())));
             for (t, text) in s.reach.as_mut().unwrap().tests.iter_mut().zip(texts) {
                 let source = t.source.as_mut().unwrap();
@@ -1444,12 +1444,12 @@ mod t {
             let rows = &task.evidence["groups"][0];
             let row = |i: usize| (rows[i]["test"].clone(), rows[i]["literals"].clone());
             let tables = (rows.as_array().unwrap().len(), row(0), row(2));
-            let none = if preset == crate::config::Preset::Go {
+            let none = if preset == crate::preset::Preset::Go {
                 json!(["\"\"", "0", "\"none\""])
             } else {
                 json!(["\"\"", "0"])
             };
-            let gmail = if preset == crate::config::Preset::Go {
+            let gmail = if preset == crate::preset::Preset::Go {
                 json!(["\"gmail\"", "1", "\"gmail\""])
             } else {
                 json!(["\"gmail\"", "1"])

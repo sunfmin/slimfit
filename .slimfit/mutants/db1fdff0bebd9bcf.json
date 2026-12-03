@@ -1,0 +1,40 @@
+{
+  "tree": "f546136466579c8e0cb882bf2a16241b8df27223+d1fba762150c532c",
+  "picker": "codex:01a23bca-9e37-7dd0-b0ae-3a1c9770f7ce:default",
+  "author": "claude-code:b08cdc4c-6fec-52a0-b714-ec12d81d3785:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/cli.rs:626:5: replace languages_where -> String with String::new()",
+        "why": "Help schema checks can pass even when the rendered lists of languages supporting each feature are empty.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/preset.rs:102:17: delete field build_command from struct Suite expression in Preset::suite",
+        "why": "Reading saved Go reports can pass even if the preset skips the build-only step that prepares coverage-enabled test binaries.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/preset.rs:125:17: delete field test_command from struct Suite expression in Preset::suite",
+        "why": "The Swift sample can pass using saved reports even if the preset has lost the command that produces its XCTest and coverage reports.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/preset.rs:149:17: delete field coverage_report from struct Suite expression in Preset::suite",
+        "why": "Kotlin project detection can pass while measurement falls back to LCOV and misses the Kover XML report.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/preset.rs:180:17: delete field mutants_pick_flag from struct Suite expression in Preset::suite",
+        "why": "Python mutant discovery and report parsing can pass even if the preset no longer supplies the flag needed to select a named mutant.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 203
+}

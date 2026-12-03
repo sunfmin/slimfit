@@ -11,7 +11,8 @@
 //! neither blank nor only a `//` comment: what `prod_lines` counts, what
 //! coverage is kept for, and what a change owes mutants for.
 
-use crate::config::{Preset, Suite};
+use crate::config::Suite;
+use crate::preset::Preset;
 use anyhow::Result;
 use globset::{Glob, GlobSet, GlobSetBuilder};
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,16 +152,16 @@ pub struct Totals {
 #[cfg(test)]
 mod t {
     use super::*;
-    use crate::config::{Preset, preset};
+    use crate::preset::Preset;
 
     /// A Rust classifier for a tree of no files.
     fn rust() -> Classifier {
-        Classifier::new(&preset(Preset::Rust), Path::new("."), &[], |_| None).unwrap()
+        Classifier::new(&Preset::Rust.suite(), Path::new("."), &[], |_| None).unwrap()
     }
 
     #[test]
     fn classifies_by_globs_and_root() {
-        let mut s = preset(Preset::Go);
+        let mut s = Preset::Go.suite();
         s.root = "svc".into();
         let c = Classifier::new(&s, Path::new("."), &[], |_| None).unwrap();
         assert_eq!(c.kind("svc/a.go"), Some(Kind::Source));
@@ -176,7 +177,7 @@ mod t {
     fn a_dev_only_workspace_crate_is_test_code() {
         let d = tempfile::tempdir().unwrap();
         crate::workspace::t::workspace(&d.path().join("ws"));
-        let mut s = preset(Preset::Rust);
+        let mut s = Preset::Rust.suite();
         s.root = "ws".into();
         let c = Classifier::new(&s, d.path(), &[], |_| None).unwrap();
         let files: Vec<String> =
@@ -212,7 +213,7 @@ mod t {
                 .to_string(),
             )
         };
-        let c = Classifier::new(&preset(Preset::Rust), Path::new("."), &tree, text).unwrap();
+        let c = Classifier::new(&Preset::Rust.suite(), Path::new("."), &tree, text).unwrap();
         let kinds = tree.iter().map(|f| c.kind(f)).collect::<Vec<_>>();
         assert_eq!(kinds, [Some(Kind::Source), Some(Kind::Test), Some(Kind::Source), Some(Kind::Test)]);
         let t = c.count(&tree[1..2], text);
