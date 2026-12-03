@@ -678,23 +678,25 @@ struct Read<'a> {
     now: f64,
     /// The median of `reference`, when any landing of it measured the metric.
     then: Option<f64>,
+    /// The level a keep accepted, if any.
+    accepted: Option<f64>,
 }
 
 impl<'a> Read<'a> {
-    fn of(landings: &'a Landings, suite: &str, metric: &'static str) -> Read<'a> {
+    fn of(landings: &'a Landings, suite: &str, metric: &'static str, kept: &[KeptLevel]) -> Read<'a> {
         let of = |ls: &'a [Landed]| -> Vec<(&'a Landed, f64)> {
             ls.iter().filter_map(|l| Some((l, l.value(suite, metric)?))).collect()
         };
         let (recent, reference) = (of(&landings.recent), of(&landings.reference));
         let now = median(recent.iter().map(|r| r.1).collect()).unwrap_or_default();
         let then = median(reference.iter().map(|r| r.1).collect());
-        Read { metric, recent, reference, now, then }
+        Read { metric, recent, reference, now, then, accepted: KeptLevel::of(kept, suite, metric) }
     }
 
     /// What a value read against `from` must pass to be a rise: past the
     /// noise of the higher of `from` and an accepted level.
-    fn past(&self, check: &crate::config::CheckConfig, suite: &str, kept: &[KeptLevel], from: f64) -> f64 {
-        let from = KeptLevel::floor(kept, suite, self.metric, from);
+    fn past(&self, check: &crate::config::CheckConfig, from: f64) -> f64 {
+        let from = self.accepted.map_or(from, |l| from.max(l));
         if self.metric == "test_seconds" { from * (1.0 + TIME_NOISE) } else { from + check.coverage_slack as f64 }
     }
 }
@@ -702,10 +704,9 @@ impl<'a> Read<'a> {
 /// The level of `metric` in `suite` a rising-trend task reads now: the
 /// higher of its last landings' median and the last landing's value;
 /// `None` when no landing measured it.
-pub fn level(repo: &Path, suite: &str, metric: &str) -> Option<f64> {
-    let metric = TREND_METRICS.into_iter().find(|m| *m == metric)?;
+pub fn level(repo: &Path, suite: &str, metric: &'static str) -> Option<f64> {
     let landings = landed(repo);
-    let read = Read::of(&landings, suite, metric);
+    let read = Read::of(&landings, suite, metric, &[]);
     Some(read.now.max(read.recent.last()?.1))
 }
 
@@ -718,10 +719,9 @@ pub fn trends(repo: &Path, cfg: &Config, kept: &[KeptLevel]) -> BTreeMap<String,
         let suite = &sc.name;
         let mut of = BTreeMap::new();
         for metric in TREND_METRICS {
-            let read = Read::of(&landings, suite, metric);
+            let read = Read::of(&landings, suite, metric, kept);
             let (Some(then), false) = (read.then, read.recent.is_empty()) else { continue };
-            let past = read.past(&cfg.check, suite, kept, then);
-            let accepted = kept.iter().find(|k| &k.suite == suite && k.metric == metric).map(|k| k.level);
+            let (past, accepted) = (read.past(&cfg.check, then), read.accepted);
             let commits: Vec<&str> = read.reference.iter().map(|(l, _)| l.commit.as_str()).collect();
             let since = read.reference.first().map(|(l, _)| l.date.as_str());
             of.insert(
@@ -747,14 +747,14 @@ fn rising(
     let mut out = Vec::new();
     for metric in TREND_METRICS {
         let time = metric == "test_seconds";
-        let read = Read::of(landings, &s.suite, metric);
+        let read = Read::of(landings, &s.suite, metric, kept);
         let values = &read.recent;
         let (Some(&(first, from)), Some(&(last, to))) = (values.first(), values.last()) else { continue };
         if values.len() < TREND_MIN {
             continue;
         }
-        let short = to > read.past(check, &s.suite, kept, from) + 1e-9;
-        let long = read.then.filter(|&then| read.now > read.past(check, &s.suite, kept, then) + 1e-9);
+        let short = to > read.past(check, from) + 1e-9;
+        let long = read.then.filter(|&then| read.now > read.past(check, then) + 1e-9);
         if !short && long.is_none() {
             continue;
         }
@@ -1114,26 +1114,23 @@ mod t {
         let repo = dir.path();
         crate::measure::t::git(repo, &["init", "-q"]);
         let day = std::cell::Cell::new(0);
+        std::fs::create_dir_all(repo.join(".slimfit")).unwrap();
         let land = |secs: f64| {
             let measured = json!({ "s": { "uncovered_lines": 10, "test_seconds": secs } });
             let b = json!({ "suites": {}, "measured": measured, "landing": day.get() });
-            std::fs::create_dir_all(repo.join(".slimfit")).unwrap();
             std::fs::write(repo.join(crate::ratchet::FILE), b.to_string()).unwrap();
+            crate::measure::t::git(repo, &["add", "."]);
             let date = format!("@{} +0000", 1_700_000_000 + day.get() * 86_400);
             day.set(day.get() + 1);
             let ok = std::process::Command::new("git")
-                .args(["-c", "user.email=t@slimfit", "-c", "user.name=t", "commit", "-qam", "landing"])
+                .args(["-c", "user.email=t@slimfit", "-c", "user.name=t", "commit", "-qm", "landing"])
                 .env("GIT_COMMITTER_DATE", &date)
                 .current_dir(repo)
                 .status()
                 .unwrap();
             assert!(ok.success());
         };
-        crate::measure::t::git(repo, &["commit", "-q", "--allow-empty", "-m", "init"]);
-        std::fs::create_dir_all(repo.join(".slimfit")).unwrap();
-        std::fs::write(repo.join(crate::ratchet::FILE), "{}").unwrap();
-        crate::measure::t::git(repo, &["add", "."]);
-        let s = SuiteMeasurement { reach: None, ..suite([("slow", 0.9, vec![2])]) };
+        let s = suite([("slow", 0.9, vec![2])]);
         let check = crate::config::CheckConfig::default();
         let tasks = |kept: &[KeptLevel]| {
             let ts = rising(repo, &check, &s, &landed(repo), kept);
@@ -1146,10 +1143,18 @@ mod t {
         assert_eq!(tasks(&[]), Vec::<Value>::new());
         // 20 days more, 6% a landing: 26% over any 5, 79% from the median 14 days back.
         for i in 0..20 {
+            if i == 6 {
+                // A change to the slow test's file, within the reference's landings, long before the last five.
+                std::fs::create_dir_all(repo.join("tests")).unwrap();
+                std::fs::write(repo.join("tests/slow.rs"), "fn slow() {}\n").unwrap();
+            }
             land(1.06f64.powi(i));
         }
+        let ts = rising(repo, &check, &s, &landed(repo), &[]);
+        assert!(ts[0].summary.contains("median of the last 5"), "{}", ts[0].summary);
         let e = tasks(&[]);
         assert_eq!(e.len(), 1, "{e:#?}");
+        assert_eq!(e[0]["tests"], json!([{ "test": "t::slow", "seconds": 0.9 }]), "{:#}", e[0]);
         let round = |v: &Value| (v.as_f64().unwrap() * 100.0).round() / 100.0;
         assert_eq!((round(&e[0]["reference"]), round(&e[0]["now"])), (1.5, 2.69), "{:#}", e[0]);
         assert_eq!((e[0]["metric"].clone(), e[0]["keep"].clone()), (json!("test_seconds"), json!("s:test_seconds")));
@@ -1157,6 +1162,8 @@ mod t {
         assert_eq!((level * 100.0).round() / 100.0, 3.03);
         let kept = |level| KeptLevel { suite: "s".into(), metric: "test_seconds".into(), level, reason: "r".into() };
         assert_eq!(tasks(&[kept(level)]), Vec::<Value>::new());
+        let other = |suite: &str, metric: &str| KeptLevel { suite: suite.into(), metric: metric.into(), ..kept(100.0) };
+        assert_eq!(tasks(&[other("s", "uncovered_lines"), other("t", "test_seconds")]).len(), 1);
         // Within the noise over the level accepted: still away. Past it: back.
         for _ in 0..3 {
             land(level * 1.5);

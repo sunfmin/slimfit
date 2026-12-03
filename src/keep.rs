@@ -170,7 +170,8 @@ fn keep_level(s: &mut Session, at: String, reason: String) -> Result<()> {
     let (suite, metric) = at.split_once(':').map_or((None, at.as_str()), |(s, m)| (Some(s), m));
     let suites: Vec<&str> =
         s.cfg.suites.iter().map(|c| c.name.as_str()).filter(|n| suite.is_none_or(|s| s == *n)).collect();
-    let (&[suite], true) = (&suites[..], tasks::TREND_METRICS.contains(&metric)) else {
+    let known = tasks::TREND_METRICS.into_iter().find(|m| *m == metric);
+    let (&[suite], Some(metric)) = (&suites[..], known) else {
         return Err(fault::fault(
             format!("--kind rising-trend keeps a trend, and {at} names none of one suite"),
             "name it as the rising-trend task's `evidence.keep` does: `<suite>:test_seconds` or `<suite>:uncovered_lines`",
@@ -345,7 +346,7 @@ impl KeptMutant {
 
 /// A risen level of a trend a person accepted (`slimfit keep <suite>:<metric>
 /// --kind rising-trend`): its rising-trend task stays away until the trend
-/// rises past it by the trend's noise ([`KeptLevel::floor`]).
+/// rises past it by the trend's noise.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct KeptLevel {
     pub suite: String,
@@ -357,11 +358,9 @@ pub struct KeptLevel {
 }
 
 impl KeptLevel {
-    /// What a trend of `metric` in `suite` is read against when `levels`
-    /// keep one: the higher of `reference` and the level accepted.
-    pub fn floor(levels: &[KeptLevel], suite: &str, metric: &str, reference: f64) -> f64 {
-        let kept = levels.iter().find(|k| k.suite == suite && k.metric == metric);
-        kept.map_or(reference, |k| reference.max(k.level))
+    /// The level `levels` accept of `metric` in `suite`, if any.
+    pub fn of(levels: &[KeptLevel], suite: &str, metric: &str) -> Option<f64> {
+        levels.iter().find(|k| k.suite == suite && k.metric == metric).map(|k| k.level)
     }
 }
 

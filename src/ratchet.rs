@@ -46,7 +46,7 @@ pub struct Baseline {
     pub kept_mutants: Vec<KeptMutant>,
     /// Risen levels of a trend a person accepted (`slimfit keep
     /// <suite>:<metric> --kind rising-trend`): the trend's rising-trend task
-    /// stays away until it rises past one ([`KeptLevel::floor`]).
+    /// stays away until it rises past one by its noise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept_levels: Vec<KeptLevel>,
     /// The commit whose code no landing is charged to a mutants run for:

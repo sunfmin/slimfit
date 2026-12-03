@@ -1281,12 +1281,17 @@ mod answer_tests {
             (Some((measured - 2) as f64), Value::Null),
             "{report:#}"
         );
-        // The level accepted: the task stays away while it holds.
-        let keep = ["keep", "rust:uncovered_lines", "--kind", "rising-trend", "--reason", "host-only lines"];
-        let (kept, _) = slimfit_args(repo, &keep).unwrap();
-        assert_eq!(kept["kept_levels"][0]["level"].as_f64(), Some(last as f64), "{kept:#}");
+        // The levels accepted, each its own: the task stays away while it holds, and `report` shows it.
+        for metric in ["test_seconds", "uncovered_lines"] {
+            let keep = ["keep", &format!("rust:{metric}"), "--kind", "rising-trend", "--reason", "host-only"];
+            slimfit_args(repo, &keep).unwrap();
+        }
         let (next, _) = slimfit(repo, "next --all --kind rising-trend").unwrap();
         assert_eq!(next["tasks"], serde_json::json!([]), "{next:#}");
+        let (report, _) = slimfit(repo, "report --lines-only --points 0").unwrap();
+        let accepted = |metric: &str| report["trends"]["rust"][metric]["accepted"].as_f64();
+        let seconds = b.measured["rust"].test_seconds;
+        assert_eq!((accepted("uncovered_lines"), accepted("test_seconds")), (Some(last as f64), seconds), "{report:#}");
         // A task, never a bound.
         let (held, code) = slimfit(repo, "check").unwrap();
         assert_eq!((code, held["verdict"]["ok"].as_bool()), (crate::EXIT_OK, Some(true)), "{held:#}");
