@@ -4,7 +4,7 @@
 
 use crate::config::CheckConfig;
 use crate::fault::{Fault, Faults, fault};
-use crate::keep::{Kept, KeptFile, KeptMutant, KeptSpan};
+use crate::keep::{Kept, KeptFile, KeptLevel, KeptMutant, KeptSpan};
 use crate::landing::Held;
 use crate::model::{Measurement, Metrics, Span, SuiteMeasurement};
 use anyhow::Result;
@@ -44,6 +44,11 @@ pub struct Baseline {
     /// until it changes ([`KeptMutant::holds`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kept_mutants: Vec<KeptMutant>,
+    /// Risen levels of a trend a person accepted (`slimfit keep
+    /// <suite>:<metric> --kind rising-trend`): the trend's rising-trend task
+    /// stays away until it rises past one by its noise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept_levels: Vec<KeptLevel>,
     /// The commit whose code no landing is charged to a mutants run for:
     /// what was there before the rule came in (ADR 0008). It counts only
     /// while the target has not reached it; set by hand, once.
@@ -88,6 +93,7 @@ impl Baseline {
             kept_files: old.kept_files.clone(),
             kept_spans,
             kept_mutants: old.kept_mutants.clone(),
+            kept_levels: old.kept_levels.clone(),
             mutants_from: old.mutants_from.clone(),
             measured: Measured::of(m),
         }
@@ -712,6 +718,12 @@ mod t {
                 hash: "h".into(),
                 reason: "r".into(),
             }],
+            kept_levels: vec![KeptLevel {
+                suite: "s".into(),
+                metric: "test_seconds".into(),
+                level: 2.0,
+                reason: "r".into(),
+            }],
             mutants_from: Some("abc".into()),
             measured: [("gone".to_string(), Measured::default())].into(),
         };
@@ -726,8 +738,8 @@ mod t {
         assert_eq!(names, ["b::same", "b::x"]);
         assert_eq!(next.kept_spans, [kept_span("s", 1), kept_span("unseen", 1)]);
         assert_eq!(
-            (&next.loosened, &next.kept_files, &next.kept_mutants, &next.mutants_from),
-            (&old.loosened, &old.kept_files, &old.kept_mutants, &old.mutants_from)
+            (&next.loosened, &next.kept_files, &next.kept_mutants, &next.kept_levels, &next.mutants_from),
+            (&old.loosened, &old.kept_files, &old.kept_mutants, &old.kept_levels, &old.mutants_from)
         );
         assert_eq!(next.suites, suites);
         assert_eq!(next.measured, Measured::of(&cur));

@@ -3,7 +3,7 @@
 
 use crate::config::Config;
 use crate::git;
-use crate::keep::{KeepKind, Kept, KeptFile, KeptSpan};
+use crate::keep::{KeepKind, Kept, KeptFile, KeptLevel, KeptSpan};
 use crate::landing::{SuiteTree, Tree};
 use crate::loc::Kind;
 use crate::model::{Measurement, MutantStatus, ReachTest, Source, SuiteMeasurement, TestSource};
@@ -36,7 +36,7 @@ pub enum TaskKind {
     /// One test holds a large share of the suite's `test_seconds`, by its CPU time. Make it cheaper without testing less, or merge it into faster ones. A test whose time is what it checks (a real process, a real timeout, a real host program), so that cheaper would test less: keep it (`slimfit keep <test> --kind slow-test`).
     #[value(verbatim_doc_comment)]
     SlowTest,
-    /// A trend rose over the suite's last landings (first-parent commits that wrote the baseline, at most {const:TREND_LANDINGS} back, at least {const:TREND_MIN} of them): `uncovered_lines` as measured, from the first to the last, by more than `coverage_slack`, or `test_seconds` by more than {const:TIME_NOISE} (load moves CPU time nearly that far on an unchanged tree). The baseline keeps the lowest, so no `check` sees a run of rises: this task is how it shows, and no bound holds it. `evidence.landings` names them; `evidence.spans` the uncovered spans holding a line added since the first, or `evidence.tests` the tests in files changed since, slowest first. Lower it as an `uncovered` or `slow-test` task says, or judge the rise worth what it bought and leave it: the task goes once the landings no longer rise.
+    /// A trend rose past its noise (first-parent commits that wrote the baseline are its landings): over the suite's last landings (at most {const:TREND_LANDINGS} back, at least {const:TREND_MIN} of them), from the first to the last; or from its reference, the median of the {const:TREND_LANDINGS} landings from {const:TREND_DAYS} days before the last (from the oldest, in a shorter history), to the median of the last ones, so a slow climb no {const:TREND_LANDINGS} landings show is one too. The noise: `uncovered_lines` as measured by more than `coverage_slack`, `test_seconds` by more than {const:TIME_NOISE} (load moves CPU time nearly that far on an unchanged tree). The baseline keeps the lowest, so no `check` sees a run of rises: this task is how it shows, and no bound holds it. `evidence.landings` and `evidence.reference_landings` name them, `evidence.reference` and `evidence.now` the medians; `evidence.spans` the uncovered spans holding a line added since the first landing read, or `evidence.tests` the tests in files changed since, slowest first. Lower it as an `uncovered` or `slow-test` task says, or judge the risen level worth what it bought and accept it (`slimfit keep <suite>:<metric> --kind rising-trend`, `evidence.keep`): the task stays away until the trend rises past that level by its noise.
     #[value(verbatim_doc_comment)]
     RisingTrend,
     /// A mutant no test notices. Assert the behaviour through the interface with a fast test, or simplify the code away. A sampled one that is equivalent (no input tells the mutated code from the original, so no test can kill it): keep it (`slimfit keep --mutant <name>`). Its `evidence.source` says who chose it: `picker`, a second agent's pick of the change, from a `slimfit check --mutants <name>...` of this tree; `sampled`, drawn by `slimfit check --sample` from a promotion's range (see [the sample](help:sample)).
@@ -193,7 +193,7 @@ fn all(repo: &Path, tree: &Tree, cfg: &Config, m: &Measurement, base: &Baseline)
     let landed = landed(repo);
     for (sc, s) in cfg.suites.iter().zip(&m.suites) {
         out.extend(of_measurement(s, base));
-        out.extend(rising(repo, &cfg.check, s, &landed));
+        out.extend(rising(repo, &cfg.check, s, &landed, &base.kept_levels));
         out.extend(deepen(repo, tree.suite(cfg, &sc.name)?, &base.kept_files));
     }
     out.sort_by_key(|t| t.kind);
@@ -597,6 +597,12 @@ pub const TREND_MIN: usize = 3;
 /// first, before it is a task: past what load moved the CPU time of an
 /// unchanged tree (to 51% over its baseline, the most seen).
 pub const TIME_NOISE: f64 = 0.6;
+/// How many days back a trend's reference is read (ADR 0019): the
+/// median of the [`TREND_LANDINGS`] landings from then, against the median
+/// of the last ones, so a slow climb no five landings show is a task.
+pub const TREND_DAYS: i64 = 14;
+/// The trends a rising-trend task reads, and a keep can accept a level of.
+pub const TREND_METRICS: [&str; 2] = ["uncovered_lines", "test_seconds"];
 
 /// A landing: a first-parent commit that wrote the baseline, and what the
 /// measurement it was written from measured of each suite.
@@ -607,67 +613,195 @@ struct Landed {
     measured: BTreeMap<String, Measured>,
 }
 
-/// The last [`TREND_LANDINGS`] landings of HEAD that kept what they
-/// measured, oldest first.
-fn landed(repo: &Path) -> Vec<Landed> {
-    let n = TREND_LANDINGS.to_string();
-    let args = ["log", "--first-parent", "-n", &n, "--format=%H%x09%cs%x09%s", "--", crate::ratchet::FILE];
+impl Landed {
+    /// What it measured of `metric` (one of [`TREND_METRICS`]) in `suite`.
+    fn value(&self, suite: &str, metric: &str) -> Option<f64> {
+        let m = self.measured.get(suite)?;
+        if metric == "test_seconds" { m.test_seconds } else { Some(m.uncovered_lines as f64) }
+    }
+
+    fn json(&self, v: f64) -> Value {
+        json!({ "commit": self.commit, "date": self.date, "subject": self.subject, "value": v })
+    }
+}
+
+/// The landings a trend is read from, each oldest first: the last
+/// [`TREND_LANDINGS`] of HEAD, and the reference's, the first
+/// [`TREND_LANDINGS`] that measured from the last one [`TREND_DAYS`] before
+/// the newest (from the oldest, when none is that old).
+#[derive(Default)]
+struct Landings {
+    recent: Vec<Landed>,
+    reference: Vec<Landed>,
+}
+
+/// HEAD's [`Landings`], each landing's baseline read from git only when it
+/// is one of them.
+fn landed(repo: &Path) -> Landings {
+    let args = ["log", "--first-parent", "--format=%H%x09%ct%x09%cs%x09%s", "--", crate::ratchet::FILE];
     let log = git::run(repo, &args).unwrap_or_default();
-    let mut out: Vec<Landed> = log
+    let log: Vec<(&str, i64, &str, &str)> = log
         .lines()
         .filter_map(|l| {
-            let mut f = l.splitn(3, '\t');
-            let (commit, date, subject) = (f.next()?, f.next()?, f.next().unwrap_or_default());
-            let text = git::run(repo, &["show", &format!("{commit}:{}", crate::ratchet::FILE)]).ok()?;
-            let b: Value = serde_json::from_str(&text).ok()?;
-            let measured = serde_json::from_value(b.get("measured")?.clone()).ok()?;
-            Some(Landed { commit: commit[..12].into(), date: date.into(), subject: subject.into(), measured })
+            let mut f = l.splitn(4, '\t');
+            Some((f.next()?, f.next()?.parse().ok()?, f.next()?, f.next().unwrap_or_default()))
         })
         .collect();
-    out.reverse();
+    let read = |&(commit, _, date, subject): &(&str, i64, &str, &str)| {
+        let text = git::run(repo, &["show", &format!("{commit}:{}", crate::ratchet::FILE)]).ok()?;
+        let b: Value = serde_json::from_str(&text).ok()?;
+        let measured = serde_json::from_value(b.get("measured")?.clone()).ok()?;
+        Some(Landed { commit: commit[..12].into(), date: date.into(), subject: subject.into(), measured })
+    };
+    let Some(&(_, newest, ..)) = log.first() else { return Landings::default() };
+    let mut recent: Vec<Landed> = log.iter().take(TREND_LANDINGS).filter_map(read).collect();
+    recent.reverse();
+    let back = log.iter().position(|l| l.1 <= newest - TREND_DAYS * 86_400).unwrap_or(log.len() - 1);
+    let reference = log[..=back].iter().rev().filter_map(read).take(TREND_LANDINGS).collect();
+    Landings { recent, reference }
+}
+
+/// The median of `values`, `None` when there are none.
+fn median(mut values: Vec<f64>) -> Option<f64> {
+    values.sort_by(f64::total_cmp);
+    let n = values.len();
+    (n > 0).then(|| (values[(n - 1) / 2] + values[n / 2]) / 2.0)
+}
+
+/// A trend of one suite as read over its landings: its last landings', its
+/// reference's, and the level it is held to past its noise.
+struct Read<'a> {
+    metric: &'static str,
+    recent: Vec<(&'a Landed, f64)>,
+    reference: Vec<(&'a Landed, f64)>,
+    /// The median of `recent`: the level the trend stands at.
+    now: f64,
+    /// The median of `reference`, when any landing of it measured the metric.
+    then: Option<f64>,
+    /// The level a keep accepted, if any.
+    accepted: Option<f64>,
+}
+
+impl<'a> Read<'a> {
+    fn of(landings: &'a Landings, suite: &str, metric: &'static str, kept: &[KeptLevel]) -> Read<'a> {
+        let of = |ls: &'a [Landed]| -> Vec<(&'a Landed, f64)> {
+            ls.iter().filter_map(|l| Some((l, l.value(suite, metric)?))).collect()
+        };
+        let (recent, reference) = (of(&landings.recent), of(&landings.reference));
+        let now = median(recent.iter().map(|r| r.1).collect()).unwrap_or_default();
+        let then = median(reference.iter().map(|r| r.1).collect());
+        Read { metric, recent, reference, now, then, accepted: KeptLevel::of(kept, suite, metric) }
+    }
+
+    /// What a value read against `from` must pass to be a rise: past the
+    /// noise of the higher of `from` and an accepted level.
+    fn past(&self, check: &crate::config::CheckConfig, from: f64) -> f64 {
+        let from = self.accepted.map_or(from, |l| from.max(l));
+        if self.metric == "test_seconds" { from * (1.0 + TIME_NOISE) } else { from + check.coverage_slack as f64 }
+    }
+}
+
+/// The level of `metric` in `suite` a rising-trend task reads now: the
+/// higher of its last landings' median and the last landing's value;
+/// `None` when no landing measured it.
+pub fn level(repo: &Path, suite: &str, metric: &'static str) -> Option<f64> {
+    let landings = landed(repo);
+    let read = Read::of(&landings, suite, metric, &[]);
+    Some(read.now.max(read.recent.last()?.1))
+}
+
+/// Each trend of each suite as `report` shows it beside `measured`: the
+/// reference it is read against and the level it stands at.
+pub fn trends(repo: &Path, cfg: &Config, kept: &[KeptLevel]) -> BTreeMap<String, BTreeMap<&'static str, Value>> {
+    let landings = landed(repo);
+    let mut out = BTreeMap::new();
+    for sc in &cfg.suites {
+        let suite = &sc.name;
+        let mut of = BTreeMap::new();
+        for metric in TREND_METRICS {
+            let read = Read::of(&landings, suite, metric, kept);
+            let (Some(then), false) = (read.then, read.recent.is_empty()) else { continue };
+            let (past, accepted) = (read.past(&cfg.check, then), read.accepted);
+            let commits: Vec<&str> = read.reference.iter().map(|(l, _)| l.commit.as_str()).collect();
+            let since = read.reference.first().map(|(l, _)| l.date.as_str());
+            of.insert(
+                metric,
+                json!({ "reference": then, "since": since, "reference_landings": commits, "now": read.now, "past": past, "accepted": accepted }),
+            );
+        }
+        out.insert(suite.clone(), of);
+    }
     out
 }
 
-/// The suite's trends that rose over `landed` past their noise: a task each.
-fn rising(repo: &Path, check: &crate::config::CheckConfig, s: &SuiteMeasurement, landed: &[Landed]) -> Vec<Task> {
-    let series = |of: fn(&Measured) -> Option<f64>| -> Vec<(&Landed, f64)> {
-        landed.iter().filter_map(|l| Some((l, of(l.measured.get(&s.suite)?)?))).collect()
-    };
-    let slack = check.coverage_slack as f64;
+/// The suite's trends that rose past their noise over its last landings
+/// (the first to the last), or from its reference to its last landings
+/// (median to median): a task each, less those `kept` at a level not risen past.
+fn rising(
+    repo: &Path,
+    check: &crate::config::CheckConfig,
+    s: &SuiteMeasurement,
+    landings: &Landings,
+    kept: &[KeptLevel],
+) -> Vec<Task> {
     let mut out = Vec::new();
-    for time in [false, true] {
-        let metric = if time { "test_seconds" } else { "uncovered_lines" };
-        let values = if time { series(|m| m.test_seconds) } else { series(|m| Some(m.uncovered_lines as f64)) };
-        let (Some((first, from)), Some((last, to))) = (values.first(), values.last()) else { continue };
-        let past = if time { from * (1.0 + TIME_NOISE) } else { from + slack };
-        if values.len() < TREND_MIN || *to <= past + 1e-9 {
+    for metric in TREND_METRICS {
+        let time = metric == "test_seconds";
+        let read = Read::of(landings, &s.suite, metric, kept);
+        let values = &read.recent;
+        let (Some(&(first, from)), Some(&(last, to))) = (values.first(), values.last()) else { continue };
+        if values.len() < TREND_MIN {
             continue;
         }
-        // What grew: what the landings after the first added.
-        let patch = git::diff(repo, &first.commit, "HEAD", ".", &[]).unwrap_or_default();
+        let short = to > read.past(check, from) + 1e-9;
+        let long = read.then.filter(|&then| read.now > read.past(check, then) + 1e-9);
+        if !short && long.is_none() {
+            continue;
+        }
+        // What grew: what the landings after the first read added.
+        let since = match (short, read.reference.first()) {
+            (false, Some((r, _))) => *r,
+            _ => first,
+        };
+        let patch = git::diff(repo, &since.commit, "HEAD", ".", &[]).unwrap_or_default();
         let added = crate::landing::added_lines(&patch, "");
         let (grew, files) = if time { grown_tests(s, &added) } else { grown_spans(s, &added) };
-        let landings: Vec<Value> = values
-            .iter()
-            .map(|(l, v)| json!({ "commit": l.commit, "date": l.date, "subject": l.subject, "value": v }))
-            .collect();
+        let landings: Vec<Value> = values.iter().map(|(l, v)| l.json(*v)).collect();
+        let reference: Vec<Value> = read.reference.iter().map(|(l, v)| l.json(*v)).collect();
         let (key, kind) = if time { ("tests", "slow-test") } else { ("spans", "uncovered") };
-        out.push(Task {
-            kind: TaskKind::RisingTrend,
-            suite: s.suite.clone(),
-            summary: format!(
+        let summary = match long {
+            Some(then) if !short => format!(
+                "{metric} rose from {then} (median of {} landings from {}) to {} (median of the last {}), past its noise over more than {TREND_LANDINGS} landings",
+                read.reference.len(),
+                since.date,
+                read.now,
+                values.len()
+            ),
+            _ => format!(
                 "{metric} rose from {from} to {to} over the last {} landings, {} to {}",
                 values.len(),
                 first.commit,
                 last.commit
             ),
+        };
+        let keep = format!("{}:{metric}", s.suite);
+        out.push(Task {
+            kind: TaskKind::RisingTrend,
+            suite: s.suite.clone(),
+            summary,
             files,
-            evidence: json!({ "metric": metric, "from": from, "to": to, "landings": landings, key: grew }),
+            evidence: json!({
+                "metric": metric, "from": from, "to": to, "landings": landings,
+                "reference": read.then, "reference_landings": reference, "now": read.now,
+                "keep": keep, key: grew,
+            }),
             steps: format!(
                 "No bound holds {metric}, so this is how a run of rises shows. Read the landings in \
-                 `evidence.landings` (`git show <commit>`): which brought the rise, and what it bought. Then lower it \
-                 where `evidence.{key}` points, as a `{kind}` task's steps say ({}), or judge the rise worth what it \
-                 bought and leave it: no check fails on it, and the task goes once the landings no longer rise.",
+                 `evidence.landings` and `evidence.reference_landings` (`git show <commit>`; `git log` between them): \
+                 which brought the rise, and what it bought. Then lower it where `evidence.{key}` points, as a \
+                 `{kind}` task's steps say ({}). Or judge the risen level worth what it bought and accept it: \
+                 `slimfit keep {keep} --kind rising-trend --reason \"<what the rise bought>\"`, then commit \
+                 `.slimfit/baseline.json`; the task stays away until the trend rises past that level by its noise.",
                 if time {
                     "make each test cheaper without testing less, or merge it into faster ones"
                 } else {
@@ -951,13 +1085,15 @@ mod t {
         let check = crate::config::CheckConfig::default();
         let nowhere = Path::new("/nonexistent");
         let metrics = |values: &[(u64, f64)]| -> Vec<String> {
-            let tasks = rising(nowhere, &check, &s, &landed(values));
+            let recent = Landings { recent: landed(values), reference: vec![] };
+            let tasks = rising(nowhere, &check, &s, &recent, &[]);
             tasks.iter().map(|t| t.evidence["metric"].as_str().unwrap().to_string()).collect()
         };
         assert_eq!(metrics(&[(10, 1.0), (11, 1.2), (11, 1.6)]), Vec::<String>::new());
         assert_eq!(metrics(&[(10, 1.0), (11, 1.2), (12, 1.7)]), ["uncovered_lines", "test_seconds"]);
         assert_eq!(metrics(&[(10, 1.0), (12, 1.7)]), Vec::<String>::new());
-        let time = &rising(nowhere, &check, &s, &landed(&[(1, 1.0), (1, 1.0), (1, 2.0)]))[0];
+        let recent = Landings { recent: landed(&[(1, 1.0), (1, 1.0), (1, 2.0)]), reference: vec![] };
+        let time = &rising(nowhere, &check, &s, &recent, &[])[0];
         assert_eq!(time.evidence["tests"][0]["test"], "t::slow");
         assert_eq!(time.evidence["landings"][2]["commit"], "c2");
         // Where the run records each test's file, only the tests in the files the landings changed.
@@ -965,6 +1101,106 @@ mod t {
         let added: crate::landing::Lines = [("tests/fast.rs".to_string(), [(1, "x".to_string())].into())].into();
         let (tests, files) = grown_tests(&known, &added);
         assert_eq!((tests, files), (json!([{ "test": "t::fast", "seconds": 0.1 }]), vec!["tests/fast.rs".to_string()]));
+    }
+
+    /// The reference read is held to its noise exactly as the last landings
+    /// are: a median at the noise is no task, one past it is; where both
+    /// reads rise, the summary names the last landings. A median of an even
+    /// count is the mean of its middle two.
+    #[test]
+    fn a_reference_is_read_median_to_median_past_its_noise() {
+        assert_eq!((median(vec![4.0, 1.0, 3.0, 2.0]), median(vec![])), (Some(2.5), None));
+        let at = |i: usize, u: u64| Landed {
+            commit: format!("c{i}"),
+            date: String::new(),
+            subject: String::new(),
+            measured: [("s".to_string(), Measured { uncovered_lines: u, test_seconds: None, untimed: None })].into(),
+        };
+        let landings = |reference: &[u64], recent: &[u64]| Landings {
+            reference: reference.iter().enumerate().map(|(i, u)| at(i, *u)).collect(),
+            recent: recent.iter().enumerate().map(|(i, u)| at(i + 10, *u)).collect(),
+        };
+        let s = SuiteMeasurement { reach: None, ..suite([]) };
+        let check = crate::config::CheckConfig { coverage_slack: 1, ..Default::default() };
+        let summaries = |reference: &[u64], recent: &[u64]| -> Vec<String> {
+            let tasks = rising(Path::new("/nonexistent"), &check, &s, &landings(reference, recent), &[]);
+            tasks.into_iter().map(|t| t.summary).collect()
+        };
+        assert_eq!(summaries(&[10; 5], &[11; 5]), Vec::<String>::new());
+        assert!(summaries(&[10; 5], &[12; 5])[0].contains("median of the last 5"));
+        assert_eq!(
+            summaries(&[10; 5], &[10, 12, 12, 12, 12]),
+            ["uncovered_lines rose from 10 to 12 over the last 5 landings, c10 to c14"]
+        );
+    }
+
+    /// A slow climb no TREND_LANDINGS landings show (6% a landing, a day
+    /// apart) is a task, read from the median of the landings TREND_DAYS
+    /// back to the median of the last ones; a swing within the
+    /// noise is not. A level accepted holds the task away until the trend
+    /// rises past it by the noise.
+    #[test]
+    fn a_slow_climb_is_a_task_until_its_level_is_accepted() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        crate::measure::t::git(repo, &["init", "-q", "-b", "main"]);
+        let day = std::cell::Cell::new(0);
+        // Landings a day apart, each `secs` measured, all in one `git fast-import`; `with` adds a file.
+        let land = |secs: &[f64], with: Option<(usize, &str)>| {
+            use std::io::Write;
+            let mut stream = String::new();
+            for (i, secs) in secs.iter().enumerate() {
+                let measured = json!({ "s": { "uncovered_lines": 10, "test_seconds": secs } });
+                let b = json!({ "suites": {}, "measured": measured, "landing": day.get() }).to_string();
+                let at = 1_700_000_000 + day.get() * 86_400;
+                stream += &format!("commit refs/heads/main\ncommitter t <t@slimfit> {at} +0000\ndata 7\nlanding\n");
+                if i == 0 && day.get() > 0 {
+                    stream += "from refs/heads/main^0\n";
+                }
+                day.set(day.get() + 1);
+                stream += &format!("M 644 inline {}\ndata {}\n{b}\n", crate::ratchet::FILE, b.len());
+                if let Some((_, text)) = with.filter(|w| w.0 == i) {
+                    stream += &format!("M 644 inline tests/slow.rs\ndata {}\n{text}\n", text.len());
+                }
+            }
+            let mut git = std::process::Command::new("git")
+                .args(["fast-import", "--quiet"])
+                .current_dir(repo)
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            git.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
+            assert!(git.wait().unwrap().success());
+        };
+        let s = suite([("slow", 0.9, vec![2])]);
+        let check = crate::config::CheckConfig::default();
+        let tasks = |landings: &Landings, kept: &[KeptLevel]| rising(repo, &check, &s, landings, kept);
+        // Swings of 50% on a flat level, over 20 days: noise, read either way.
+        land(&(0..20).map(|i| if i % 2 == 0 { 1.0 } else { 1.5 }).collect::<Vec<_>>(), None);
+        assert!(tasks(&landed(repo), &[]).is_empty());
+        // 20 days more, 6% a landing: 26% over any 5, 79% from the median 14 days back.
+        // With a change to the slow test's file within the reference's landings, long before the last five.
+        land(&(0..20).map(|i| 1.06f64.powi(i)).collect::<Vec<_>>(), Some((6, "fn slow() {}")));
+        let landings = landed(repo);
+        let ts = tasks(&landings, &[]);
+        assert_eq!(ts.len(), 1, "{ts:#?}");
+        assert!(ts[0].summary.contains("median of the last 5"), "{}", ts[0].summary);
+        let e = &ts[0].evidence;
+        assert_eq!(e["tests"], json!([{ "test": "t::slow", "seconds": 0.9 }]), "{e:#}");
+        let round = |v: &Value| (v.as_f64().unwrap() * 100.0).round() / 100.0;
+        assert_eq!((round(&e["reference"]), round(&e["now"])), (1.5, 2.69), "{e:#}");
+        assert_eq!((e["metric"].clone(), e["keep"].clone()), (json!("test_seconds"), json!("s:test_seconds")));
+        let level = level(repo, "s", "test_seconds").unwrap();
+        assert_eq!((level * 100.0).round() / 100.0, 3.03);
+        let kept = |level| KeptLevel { suite: "s".into(), metric: "test_seconds".into(), level, reason: "r".into() };
+        assert!(tasks(&landings, &[kept(level)]).is_empty());
+        let other = |suite: &str, metric: &str| KeptLevel { suite: suite.into(), metric: metric.into(), ..kept(100.0) };
+        assert_eq!(tasks(&landings, &[other("s", "uncovered_lines"), other("t", "test_seconds")]).len(), 1);
+        // Within the noise over the level accepted: still away. Past it: back.
+        land(&[level * 1.5; 3], None);
+        assert!(tasks(&landed(repo), &[kept(level)]).is_empty());
+        land(&[level * 1.7; 3], None);
+        assert_eq!(tasks(&landed(repo), &[kept(level)]).len(), 1);
     }
 
     /// A slow test kept as slow is not proposed as slow while its share of

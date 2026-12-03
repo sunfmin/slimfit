@@ -1,0 +1,28 @@
+{
+  "tree": "293f11c3f8ab2d36d108589e0eb2b85b62f3b256+d1fba762150c532c",
+  "picker": "codex:01a23ab0-7ae3-7371-9160-60dc5ad2ce78:default",
+  "author": "claude-code:c78a9913-bf18-598e-bc3c-3bb84f63e08d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/keep.rs:187:45: replace == with != in keep_level",
+        "why": "The keep test records two metrics for one suite, so it may miss a repeated keep leaving a stale level or deleting another suite’s level for the same metric.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/tasks.rs:756:24: replace > with >= in rising",
+        "why": "The recent-window test checks nominal noise equality, leaving exact equality with the epsilon-adjusted cutoff untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/tasks.rs:757:54: replace > with >= in rising",
+        "why": "The reference-window tests may miss a median exactly at the epsilon-adjusted cutoff when the recent window stays flat.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 193
+}

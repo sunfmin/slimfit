@@ -237,6 +237,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                     "kept_files": s.base.kept_files,
                     "kept_spans": s.base.kept_spans,
                     "kept_mutants": s.base.kept_mutants,
+                    "kept_levels": s.base.kept_levels,
                     "measurement": measurement,
                     "next": "commit .slimfit/baseline.json; then `slimfit next`",
                 }),
@@ -266,6 +267,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                 "baseline": s.base.suites,
                 "loosened": s.base.loosened,
                 "history": history,
+                "trends": tasks::trends(&repo, &s.cfg, &s.base.kept_levels),
                 "mutants_records": records,
                 "growth_records": growth_records,
                 "next": "slimfit next",
@@ -1230,6 +1232,8 @@ mod answer_tests {
         let text = std::fs::read_to_string(&lib).unwrap();
         let body = "    let doubled = x * 2;\n    let shifted = doubled + 7;\n    shifted / 3\n";
         std::fs::write(&lib, text.replace(body, "")).unwrap();
+        let f = faults(repo, "keep rust:uncovered_lines --kind rising-trend --reason r");
+        assert!(f[0].fault.starts_with("no landing's baseline measured uncovered_lines"), "{f:?}");
         slimfit(repo, "ratchet").unwrap();
         let measured = crate::ratchet::load(repo).unwrap().measured["rust"].uncovered_lines;
         // Each landing as its ratchet would have written it, two lines more uncovered each time.
@@ -1272,6 +1276,31 @@ mod answer_tests {
             serde_json::json!([{ "file": "src/lib.rs", "start": 5, "end": 9, "lines": 5, "function": "unused" }]);
         assert_eq!(spans, span, "{e:#}");
         assert!(tasks[0]["steps"].as_str().unwrap().contains("`git show <commit>`"), "{next:#}");
+        // `report` shows what the trend is read against beside `measured`.
+        let trend = &report["trends"]["rust"]["uncovered_lines"];
+        assert_eq!(
+            (trend["reference"].as_f64(), trend["accepted"].clone()),
+            (Some((measured - 2) as f64), Value::Null),
+            "{report:#}"
+        );
+        // The levels accepted, each its own: the task stays away while it holds, and `report` shows it.
+        let keep = |at: &str| slimfit_args(repo, &["keep", at, "--kind", "rising-trend", "--reason", "host-only"]);
+        for at in ["rust:nope", "other:uncovered_lines"] {
+            let f = crate::fault::of(keep(at).unwrap_err());
+            assert!(f[0].fault.contains("names none of one suite") && f[0].fix.contains("evidence.keep"), "{f:?}");
+        }
+        for at in ["test_seconds", "rust:uncovered_lines", "rust:uncovered_lines"] {
+            keep(at).unwrap();
+        }
+        let levels = crate::ratchet::load(repo).unwrap().kept_levels;
+        let metrics: Vec<&str> = levels.iter().map(|k| k.metric.as_str()).collect();
+        assert_eq!(metrics, ["test_seconds", "uncovered_lines"], "{levels:?}");
+        let (next, _) = slimfit(repo, "next --all --kind rising-trend").unwrap();
+        assert_eq!(next["tasks"], serde_json::json!([]), "{next:#}");
+        let (report, _) = slimfit(repo, "report --lines-only --points 0").unwrap();
+        let accepted = |metric: &str| report["trends"]["rust"][metric]["accepted"].as_f64();
+        let seconds = b.measured["rust"].test_seconds;
+        assert_eq!((accepted("uncovered_lines"), accepted("test_seconds")), (Some(last as f64), seconds), "{report:#}");
         // A task, never a bound.
         let (held, code) = slimfit(repo, "check").unwrap();
         assert_eq!((code, held["verdict"]["ok"].as_bool()), (crate::EXIT_OK, Some(true)), "{held:#}");
