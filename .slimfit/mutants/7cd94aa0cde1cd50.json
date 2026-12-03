@@ -1,0 +1,21 @@
+{
+  "tree": "3433a52a2b79f72c9035f8b58f5f8ee19f9674dc+d1fba762150c532c",
+  "picker": "codex:01a23a96-9f83-73f1-aade-67957f65584a:default",
+  "author": "claude-code:63075f18-1f1c-562f-b25d-8c73846ba972:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/keep.rs:226:48: replace && with || in Kept::keeps",
+        "why": "The visible cases use positive suite totals or omit the recorded total, so they may miss a zero total on exactly one side incorrectly selecting the share comparison.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "src/tasks.rs:976: a_test_kept_as_slow_returns_once_its_text_changes_or_its_share_grows"
+    ]
+  },
+  "added_lines": 2
+}

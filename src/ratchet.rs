@@ -21,8 +21,9 @@ pub struct Baseline {
     #[serde(default)]
     pub loosened: Vec<Loosening>,
     /// Tests the agent decided to keep as redundant-test or slow-test
-    /// candidates (`slimfit keep`), each against its test's text: not
-    /// proposed again as that kind until it changes ([`Kept::keeps`]).
+    /// candidates (`slimfit keep`), a redundant one against its test's
+    /// text, a slow one against its share of the suite's time: not proposed
+    /// again as that kind until it changes ([`Kept::keeps`]).
     /// Written even when empty, so `report`'s history tells none kept from
     /// a baseline older than verdicts.
     #[serde(default)]
@@ -61,7 +62,7 @@ impl Baseline {
     /// verdicts carry over (loosenings, kept files, `mutants_from`, and each
     /// keep verdict whose test is unchanged); the trends are `m`'s.
     pub fn next(old: &Baseline, suites: BTreeMap<String, Metrics>, m: &Measurement) -> Baseline {
-        // A keep verdict whose test changed, or is gone, holds no more.
+        // A keep verdict whose test is gone, or changed where it is kept against its text, holds no more.
         let kept = old
             .kept
             .iter()
