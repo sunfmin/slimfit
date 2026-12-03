@@ -967,13 +967,13 @@ mod t {
         assert_eq!((tests, files), (json!([{ "test": "t::fast", "seconds": 0.1 }]), vec!["tests/fast.rs".to_string()]));
     }
 
-    /// A slow test kept as slow is not proposed as slow while its text is
-    /// unchanged and its share of the suite's CPU time within 1.5x of what
-    /// was kept, however the seconds swing with host load, and is still a
+    /// A slow test kept as slow is not proposed as slow while its share of
+    /// the suite's CPU time is within 1.5x of what was kept, whatever edits
+    /// its text and however the seconds swing with host load, and is still a
     /// redundant-test candidate; a test kept as redundant is still slow. A
     /// verdict kept without the suite's seconds holds to its seconds.
     #[test]
-    fn a_test_kept_as_slow_returns_once_its_text_changes_or_its_share_grows() {
+    fn a_test_kept_as_slow_returns_once_its_share_grows() {
         let s = |cpu, total| SuiteMeasurement {
             metrics: Metrics { test_seconds: total, ..Metrics::default() },
             ..suite([
@@ -1003,7 +1003,7 @@ mod t {
         assert_eq!(kinds(6.0, 12.0, by_share.clone()), [redundant]);
         assert_eq!(kinds(3.0, 4.0, by_share.clone()), [redundant]);
         assert_eq!(kinds(3.01, 4.0, by_share.clone()), [redundant, slow]);
-        assert_eq!(kinds(2.0, 4.0, kept(KeepKind::SlowTest, "edited", Some(4.0))), [redundant, slow]);
+        assert_eq!(kinds(2.0, 4.0, kept(KeepKind::SlowTest, "edited", Some(4.0))), [redundant]);
         assert_eq!(kinds(3.0, 6.0, by_seconds.clone()), [redundant]);
         assert_eq!(kinds(3.01, 6.0, by_seconds), [redundant, slow]);
         assert_eq!(kinds(2.0, 4.0, kept(KeepKind::RedundantTest, "h", None)), [slow]);
