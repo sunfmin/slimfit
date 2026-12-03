@@ -597,7 +597,7 @@ pub const TREND_MIN: usize = 3;
 /// first, before it is a task: past what load moved the CPU time of an
 /// unchanged tree (to 51% over its baseline, the most seen).
 pub const TIME_NOISE: f64 = 0.6;
-/// How many days back a trend's reference is read (ADR 0018): the
+/// How many days back a trend's reference is read (ADR 0019): the
 /// median of the [`TREND_LANDINGS`] landings from then, against the median
 /// of the last ones, so a slow climb no five landings show is a task.
 pub const TREND_DAYS: i64 = 14;

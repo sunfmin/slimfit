@@ -1,0 +1,34 @@
+{
+  "tree": "f76785994794a05e74384da06de828dbcc4c7453+d1fba762150c532c",
+  "picker": "codex:01a23aa6-0a0d-7632-9e8b-93b3e4b17bdd:default",
+  "author": "claude-code:eaba484f-6199-55bd-bd3a-359e9a81645b:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/measure/mutants.rs:273:9: replace && with || in stops",
+        "why": "This makes Go's reached-test preset eligible for shim-based early stopping, which the named-pick tests may miss because they do not draw a sample.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure/mutants.rs:450:18: replace match guard ok with true in selecting",
+        "why": "A lister that emits valid JSON and then exits unsuccessfully could supply a test plan, a failure mode the successful Go listings do not exercise.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/select.rs:172:21: replace match guard reach.functions.is_empty() with true in plan",
+        "why": "A file missing from a partially populated function map would use line-based selection, which neither the Go case with an empty map nor a fully mapped Rust case exercises.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/select.rs:166:18: replace match guard crate::rust_source::is_const(&source, start, end) with false in plan",
+        "why": "A const function with recorded runtime callers could omit tests that observe its compile-time value, while a const function with no recorded reach still falls back to all tests.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 52
+}

@@ -190,6 +190,8 @@ fn a_line_that_flaps_neither_fails_check_nor_ratchets() {
     }
 }
 
+/// Go's mutator reports in cargo-mutants' shape: `>=` → `>` in `IsAdult`
+/// survives the sample's test of 30.
 #[test]
 fn go_sample() {
     let s = measure(
@@ -197,9 +199,13 @@ fn go_sample() {
         Preset::Go,
         (TestsFormat::GoTestJson, &["test.json"]),
         (CoverageFormat::GoCover, &["cover.out"]),
-        (MutantsFormat::Gremlins, &["gremlins.json"]),
+        (MutantsFormat::CargoMutants, &["go-mutants.json"]),
     );
     assert_the_five_situations(&s, "calc.go", 14);
+    // The preset's mutator runs a mutant by name; a suite may still name
+    // gremlins' report, read from its real run of the same sample.
+    let gremlins = formats::read_mutants(MutantsFormat::Gremlins, &read("go", &["gremlins.json"])).unwrap();
+    assert!(gremlins.iter().any(|m| m.line == 14 && m.status == MutantStatus::Survived), "{gremlins:?}");
     // Each test's own run gives its lines, so the copy of the add test is
     // proposed, in the test file its func is in.
     let tasks = of_measurement(&s, &Default::default());

@@ -305,6 +305,10 @@ const PYTHON_TEST: &str = include_str!("presets/python-test.sh");
 /// The Python preset's mutants command: slimfit's driver of mutmut, which
 /// takes cargo-mutants' flags and writes its shapes (see the script).
 const PYTHON_MUTANTS: &str = include_str!("presets/python-mutants.py");
+/// The Go preset's mutants command: slimfit's own mutator, standard library
+/// only, built with `go`, which takes cargo-mutants' flags and writes its
+/// shapes (ADR 0018, see the program).
+const GO_MUTANTS: &str = include_str!("presets/go-mutants.go");
 /// The Rust preset's mutants command. cargo-mutants builds each mutant in a
 /// copy of the tree with no `target`, so its first build compiled every
 /// dependency (94-115s on factorium). `cargo llvm-cov show-env` gives the
@@ -395,8 +399,18 @@ pub fn preset(p: Preset) -> Suite {
             tests_report: report(TestsFormat::GoTestJson, "$SLIMFIT_OUT/test.json"),
             coverage_report: report(CoverageFormat::GoCover, "$SLIMFIT_OUT/cover.out"),
             reach_report: report(ReachFormat::GoCover, &format!("$SLIMFIT_OUT/{REACH}")),
-            mutants_command: "gremlins unleash --timeout-coefficient 10 --output \"$SLIMFIT_OUT/gremlins.json\"".into(),
-            mutants_report: report(MutantsFormat::Gremlins, "$SLIMFIT_OUT/gremlins.json"),
+            // The driver is written out and built, then run; the flags slimfit
+            // gives follow. Its own build sees no workspace or flags of the repo's.
+            mutants_command: format!(
+                "d=\"$SLIMFIT_OUT/go-mutants\"; mkdir -p \"$d\" && cat > \"$d/main.go\" <<'DRIVER'\n{GO_MUTANTS}DRIVER\n\
+                 printf 'module go-mutants\\n\\ngo {GO_MUTANTS_GO}\\n' > \"$d/go.mod\" && \
+                 (cd \"$d\" && GOWORK=off GOFLAGS= go build -o go-mutants .) && \
+                 \"$d/go-mutants\" --output \"$SLIMFIT_OUT/{GO_MUTANTS_OUTCOMES}\""
+            ),
+            mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{GO_MUTANTS_OUTCOMES}")),
+            mutants_diff_flag: "--in-diff".into(),
+            mutants_pick_flag: "-F".into(),
+            mutants_tests: MutantTests::Reached,
             ..base(&["**/*.go"], &["**/*_test.go", "**/testdata/**"])
         },
         Preset::Swift => Suite {

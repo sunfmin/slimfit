@@ -1,4 +1,4 @@
-# 18. A trend is read against two weeks back, and a risen level can be accepted
+# 19. A trend is read against two weeks back, and a risen level can be accepted
 
 Amends the `rising-trend` rule of ADR 0001 and ADR 0009 (points 1 and 4).
 

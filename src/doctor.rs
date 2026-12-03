@@ -130,17 +130,17 @@ struct Tool {
     install: &'static str,
 }
 
+/// Go, for its tests and the mutator its preset builds (`go.mod`'s version or later).
+const GO_INSTALL: &str = "`brew install go`";
+
 const TOOLS: &[Tool] = &[
     Tool { needle: "cargo ", exe: Some("cargo"), install: "install Rust: `curl https://sh.rustup.rs -sSf | sh`" },
     Tool { needle: "cargo llvm-cov", exe: Some("cargo-llvm-cov"), install: "`cargo install cargo-llvm-cov --locked`" },
     Tool { needle: "nextest", exe: Some("cargo-nextest"), install: "`cargo install cargo-nextest --locked`" },
     Tool { needle: "cargo mutants", exe: Some("cargo-mutants"), install: "`cargo install cargo-mutants --locked`" },
-    Tool { needle: "go test", exe: Some("go"), install: "`brew install go`" },
-    Tool {
-        needle: "gremlins",
-        exe: Some("gremlins"),
-        install: "`go install github.com/go-gremlins/gremlins/cmd/gremlins@latest`",
-    },
+    Tool { needle: "go test", exe: Some("go"), install: GO_INSTALL },
+    // The Go preset's mutator, built from source (ADR 0018).
+    Tool { needle: "go build", exe: Some("go"), install: GO_INSTALL },
     Tool { needle: "swift test", exe: Some("swift"), install: "install Xcode, or a Swift toolchain from swift.org" },
     Tool { needle: "muter", exe: Some("muter"), install: "`brew install muter-mutation-testing/formulae/muter`" },
     Tool { needle: "npx ", exe: Some("npx"), install: "install Node.js: `brew install node`" },
@@ -486,10 +486,10 @@ mod tests {
         std::fs::write(dir.path().join("go.mod"), "module x\n").unwrap();
         crate::git::run(dir.path(), &["init", "-q"]).unwrap();
         let bin = every_tool();
-        std::fs::remove_file(bin.path().join("gremlins")).unwrap();
+        std::fs::remove_file(bin.path().join("go")).unwrap();
         let f = diagnose(dir.path(), &host(&bin));
         assert_eq!(kinds(&f), vec![Kind::NoConfig, Kind::ToolMissing], "{f:#?}");
-        assert!(f[0].fix.contains("slimfit init") && f[1].what.starts_with("gremlins"), "{f:#?}");
+        assert!(f[0].fix.contains("slimfit init") && f[1].what.starts_with("go is not"), "{f:#?}");
     }
 
     #[test]
@@ -638,7 +638,7 @@ mod tests {
         assert_eq!(named, ["cargo-llvm-cov", "cargo-nextest", "cargo-mutants"], "{f:#?}");
         assert!(f[0].what.contains("test command") && f[2].what.contains("mutants command"), "{f:#?}");
         assert!(f[0].fix.contains("cargo install cargo-llvm-cov"), "{f:#?}");
-        for (preset, missing) in [("go", "gremlins"), ("swift", "muter"), ("kotlin", "a JDK")] {
+        for (preset, missing) in [("go", "go"), ("swift", "muter"), ("kotlin", "a JDK")] {
             let r = repo(&[(config::FILE, &format!("[[suite]]\nname = \"s\"\npreset = \"{preset}\"\n"))]);
             let bin = every_tool();
             let mut h = host(&bin);

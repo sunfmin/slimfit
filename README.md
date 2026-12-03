@@ -25,7 +25,7 @@ Each language is a preset (`src/config.rs`): the tools its community uses, each 
 | Language | Tests and coverage | Mutants |
 |---|---|---|
 | Rust | cargo-nextest under cargo-llvm-cov | cargo-mutants (ADR 0007) |
-| Go | `go test` | gremlins |
+| Go | `go test` | slimfit's own mutator, built with `go` (ADR 0018) |
 | TypeScript | vitest with v8 coverage | Stryker |
 | Kotlin | Gradle + Kover | PIT |
 | Swift | `swift test` + `llvm-cov` | muter |
