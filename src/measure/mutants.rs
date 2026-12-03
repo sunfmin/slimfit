@@ -57,7 +57,7 @@ pub(super) fn picked(m: &Measurement) -> BTreeSet<&str> {
 }
 
 /// The suites whose tool cannot list a change's mutants and run them by
-/// name: `--mutants` refuses them, `next --sample` leaves them out.
+/// name: `--mutants` refuses them, `check --sample` leaves them out.
 pub fn unpickable(cfg: &Config) -> Vec<String> {
     cfg.suites.iter().map(|s| s.resolve()).filter(|s| !s.mutates()).map(|s| s.name).collect()
 }

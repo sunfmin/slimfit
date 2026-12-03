@@ -1,9 +1,9 @@
-//! An unbiased sample of the mutants of recently landed changes, out of the
+//! An unbiased sample of the mutants of a promotion's range, out of the
 //! loop (ADR 0011): the agent that makes a change picks its mutants, so the
 //! picks may lean toward what its tests already hold. The sample is drawn at
 //! random from the same changes, seeded by the tip it is drawn at, and run
-//! as picks run; `report` sets its survival beside the picks'. No `check`
-//! or `ratchet` reads it.
+//! as picks run; `report` sets its survival beside the picks'. No bound
+//! holds it: `check --sample` runs it, `ratchet` records it.
 
 use super::mutants::{Listed, Stop, list_suite, mutate_picks, stops};
 use super::{OUT, Run, Scratch};
@@ -19,19 +19,12 @@ use std::path::Path;
 /// Where the samples are kept, one file per tip drawn at.
 pub const DIR: &str = ".slimfit/samples";
 
-/// How far back a first sample reaches, in days: later ones reach back to
-/// the last sample's tip.
-pub const SAMPLE_DAYS: u32 = 7;
-
 /// How many mutants a sample of N draws, in N: those after the first N
 /// replace, in the draw's order, the ones that do not build, all in one run.
 pub const DRAWN: usize = 2;
 
 /// What a sample costs, measured on slimfit itself (evidence: slimfit#60).
 pub const COST: &str = "a sample of 5, drawn from 574 mutants of 7 days of changes, took 38.5s wall and 115s CPU (user + sys), its test run included, on a host at load 6-11: one cargo-mutants run of the 10 drawn built 8 (one did not build, 2 more than the sample kept) and skipped 2";
-
-/// git's empty tree: where changes start in a repository younger than the window.
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /// A sample: the tip it was drawn at (its seed), the changes it was drawn
 /// from, how many mutants they held that no record picked, and each drawn
@@ -143,48 +136,61 @@ pub fn draw(pool: &[(String, Candidate)], picked: &BTreeSet<String>, tip: &str) 
     order
 }
 
-/// Where the changes a sample is drawn from start: the latest sample on
-/// HEAD's history, or else the first-parent commit [`SAMPLE_DAYS`] back
-/// (the empty tree in a younger repository); never before the baseline's
-/// `mutants_from`, code from before picks.
-fn from(repo: &Path, head: &str) -> Result<String> {
-    let tips = on_disk(repo).into_iter().map(|s| s.tip).filter(|t| git::is_ancestor(repo, t, head));
-    let last = tips.reduce(|a, b| if git::is_ancestor(repo, &a, &b) { b } else { a });
-    let window = || {
-        let before = format!("--before={SAMPLE_DAYS}.days.ago");
-        let c = git::run(repo, &["rev-list", "-1", "--first-parent", &before, head]).unwrap_or_default();
-        Some(c.trim().to_string()).filter(|c| !c.is_empty())
+/// Refuses a sample drawn over anything but a promotion's range: a repo
+/// without `[check] mutants_target` has none, and it is taken against it.
+pub fn refuse_outside_promotion(check: &crate::config::CheckConfig, target: Option<&str>) -> Result<()> {
+    let Some(base) = &check.mutants_target else {
+        return Err(crate::fault::fault(
+            "--sample in a repo without [check] mutants_target",
+            "the sample runs at a promotion, over its range: a repo that wants it sets `mutants_target` under [check] \
+             in slimfit.toml (in factorium, `origin/main`); otherwise run `slimfit check` without `--sample`",
+        ));
     };
-    let start = last.or_else(window).unwrap_or_else(|| EMPTY_TREE.into());
-    let cut = crate::ratchet::load(repo)?.mutants_from.filter(|c| git::is_ancestor(repo, c, head));
-    let before_cut = |c: &String| start == EMPTY_TREE || git::is_ancestor(repo, &start, c);
-    Ok(cut.filter(before_cut).unwrap_or(start))
+    if target != Some(base.as_str()) {
+        return Err(crate::fault::fault(
+            format!("--sample without `--target {base}`"),
+            format!("draw it over the promotion's range: `slimfit check --sample <N> --target {base}`"),
+        ));
+    }
+    Ok(())
 }
 
-/// The samples in `.slimfit/samples/`; one that does not read is left out.
-fn on_disk(repo: &Path) -> Vec<Sample> {
-    let Ok(dir) = std::fs::read_dir(repo.join(DIR)) else { return vec![] };
-    dir.filter_map(|e| std::fs::read_to_string(e.ok()?.path()).ok())
-        .filter_map(|t| serde_json::from_str(&t).ok())
-        .collect()
-}
-
-/// The names the records added in `from` → `head` picked.
-fn picked_since(repo: &Path, from: &str, head: &str) -> Result<BTreeSet<String>> {
+/// The names the records added in `from` → `head` picked, and those `m`
+/// ran as picks: none of them is drawn.
+fn picked(repo: &Path, from: &str, head: &str, m: &Measurement) -> Result<BTreeSet<String>> {
     let added =
         git::run(repo, &["diff", "--name-only", "--diff-filter=A", "--no-renames", from, head, "--", landing::DIR])?;
     let read = |path: &str| git::run(repo, &["show", &format!("{head}:{path}")]).ok();
     let records = added.lines().filter(|p| p.ends_with(".json")).filter_map(read);
     let records = records.filter_map(|t| serde_json::from_str::<Record>(&t).ok());
-    Ok(records.flat_map(|r| r.picks.into_values().flatten().map(|p| p.name)).collect())
+    let recorded = records.flat_map(|r| r.picks.into_values().flatten().map(|p| p.name));
+    let running = super::mutants::picked(m).into_iter().map(String::from);
+    Ok(recorded.chain(running).collect())
 }
 
-/// Draws `n` viable mutants of what HEAD's history added since the last
-/// sample (or [`SAMPLE_DAYS`]), none a record picked, and runs them as
-/// picks run, each with its function's tests, on `m`, this tree's test run.
-/// A drawn mutant that does not build is replaced by the next in the draw,
-/// among `n` × [`DRAWN`] run at once. Cached in `.slimfit/out/` per tip and `n`.
-/// The drawn mutants `kept` keeps as equivalent are marked so.
+/// The cache of the last sample run, in `.slimfit/out/`: its `n` and the sample.
+const CACHE: &str = "sample.json";
+
+/// The sample run at HEAD over the change `tree` is taken against
+/// (`--target`), from the cache: what `ratchet` records. `None` when none
+/// was run there, or it drew nothing.
+pub fn cached(repo: &Path, tree: &landing::Tree, cfg: &Config) -> Result<Option<Sample>> {
+    let cached: Option<(usize, Sample)> =
+        std::fs::read_to_string(repo.join(OUT).join(CACHE)).ok().and_then(|t| serde_json::from_str(&t).ok());
+    let Some((_, s)) = cached.filter(|(_, s)| s.drawn.values().any(|d| !d.is_empty())) else { return Ok(None) };
+    let head = git::run(repo, &["rev-parse", "HEAD"])?.trim().to_string();
+    // Read only once a sample is cached: a ratchet with no target finds none.
+    let Some(l) = tree.landing(repo, &cfg.check)?.filter(|_| s.tip == head) else { return Ok(None) };
+    Ok(Some(s).filter(|s| s.from == l.from))
+}
+
+/// Draws `n` viable mutants of the change `tree` is taken against (a
+/// promotion's range, `--target`), none a record in it picked nor one `m`
+/// ran as a pick, and runs them as picks run, each with its function's
+/// tests, on `m`, this tree's test run. A drawn mutant that does not build
+/// is replaced by the next in the draw, among `n` × [`DRAWN`] run at once.
+/// Cached in `.slimfit/out/` per tip, range and `n`. The drawn mutants
+/// `kept` keeps as equivalent are marked so.
 pub fn sample(
     repo: &Path,
     tree: &landing::Tree,
@@ -193,27 +199,24 @@ pub fn sample(
     n: usize,
     kept: &[crate::keep::KeptMutant],
 ) -> Result<Sampled> {
+    let Some(l) = tree.landing(repo, &cfg.check)? else { anyhow::bail!("a sample is drawn over a change: no target") };
     let head = git::run(repo, &["rev-parse", "HEAD"])?.trim().to_string();
-    let cache = repo.join(OUT).join("sample.json");
+    let cache = repo.join(OUT).join(CACHE);
     let scratch = Scratch::new(repo, false)?;
-    let from = from(repo, &head)?;
+    let from = l.from.clone();
     eprintln!("slimfit: sampling {n} mutant(s) of the changes from {from} to {head}");
-    // The tree the tool mutates: the working tree, as a change's listing takes it.
-    let to = git::write_tree(repo, &tree.wt.head)?;
-    let added = landing::added_lines(&git::diff(repo, &from, &to, ".", &[])?, "");
     let mut listed: BTreeMap<String, Listed> = BTreeMap::new();
-    for (name, lines) in landing::required(cfg, tree, &added)? {
+    for (name, lines) in landing::required(cfg, tree, &l.added)? {
         let out = scratch.0.join("sample");
         listed.insert(
             name.clone(),
-            list_suite(repo, &tree.suite(cfg, &name)?.suite, (&from, &to), lines, Default::default(), &out)?,
+            list_suite(repo, &tree.suite(cfg, &name)?.suite, (&from, &l.to), lines, Default::default(), &out)?,
         );
     }
     // A mutant that cannot run without a field deletion beside it is not drawn.
     let pool: Vec<(String, Candidate)> =
         listed.iter().flat_map(|(s, l)| l.alone().into_iter().map(move |c| (s.clone(), c))).collect();
-    let picked = picked_since(repo, &from, &head)?;
-    let order = draw(&pool, &picked, &head);
+    let order = draw(&pool, &picked(repo, &from, &head, m)?, &head);
     let cached: Option<(usize, Sample)> =
         std::fs::read_to_string(&cache).ok().and_then(|t| serde_json::from_str(&t).ok());
     let sample = match cached.filter(|(k, s)| *k == n && s.tip == head && s.from == from) {

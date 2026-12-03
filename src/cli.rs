@@ -136,7 +136,7 @@ pub(crate) enum Cmd {
     /// - `task`: the first task, or `null` when none is left. With `--all`, `tasks` lists them instead.
     /// - `remaining` (`counts` with `--all`): per kind, how many tasks there are, past the listed ones too.
     /// - `candidates`: how many redundant-test candidates those tasks hold (a task is a file of them).
-    /// - `notes`: what was not measured and what that hides: mutants not run, suites `--sample` left out (their tool cannot run a mutant by name), or a test run that records no coverage per test (redundant-test tasks need it; the test runs of {const:PER_TEST} record it).
+    /// - `notes`: what was not measured and what that hides: mutants not run, that `--sample` drew nothing (the sample runs at promotion: see [the sample](help:sample)), or a test run that records no coverage per test (redundant-test tasks need it; the test runs of {const:PER_TEST} record it).
     /// - `next`: what to do now.
     ///
     /// A task has `kind`, `suite`, `summary`, `files` (the files to work on), `evidence` (the numbers that make it a task), `steps` (what to do) and `accept` (the command that must pass after). Its `evidence`, by kind:
@@ -147,8 +147,7 @@ pub(crate) enum Cmd {
     /// - `uncovered`: `file`, `start`, `end` and `lines` of the span no test runs, `function`, when known, and `hash`, of its lines' text. A span kept (`slimfit keep <file>:<start>-<end>`: it runs only against the real host or the real program, so a fast test could only run it) is not proposed while it is the same lines of the same function, their text unchanged.
     /// - `redundant-test`: `file`, the test file (a test's binary when the run records no file), `seconds`, the CPU seconds its candidates take, and `candidates`, slowest first, each with its `test`, `other_test` (the test whose lines it overlaps most: one that runs every one of them too, when there is one), `kind` (`subset`: `other_test` runs every line it runs, and some of them past both binaries' shared setup: a test of setup alone is no candidate; `overlap`: they share at least {const:MERGE_OVERLAP} of their lines past the binary's shared setup), `share` (that share), `seconds`, `lines` (how many source lines it runs) and `class`, read from both tests' text with tree-sitter ({const:SHAPED}): `asserts-contained` (a `subset` that asserts, and whose every statement, its assertions and the setup they check, `other_test` makes too, as written: delete it), `same-shape` (its body is another test's of the file but for literals: one table-driven test, with `group`, its index in `groups`) or `read` (the rest: the assertions decide); and `groups`, each a table-driven test's rows: a `test` and its `literals` that differ between the rows, in order. A test kept leaves its file's task.
     /// - `slow-test`: `test`, its `seconds`, and `suite_seconds`, the suite's `test_seconds`. A test kept as slow (`slimfit keep <test> --kind slow-test`) is not proposed while its text is unchanged and its share of the suite, `seconds` / `suite_seconds`, within {const:KEPT_SLOWDOWN_TIMES} × its share when kept: load moves every test's seconds together, so a busy host alone does not bring it back.
-    /// - `surviving-mutant`: `source`, who chose the mutants (`picker`: picks of the change, by a second agent; `sampled`: drawn by `--sample`), and `survivors`, each that survived, with its `line` and `mutant` (the change it makes), and a sampled one its `name`. A sampled survivor kept as equivalent (`slimfit keep --mutant <name>`: no input tells the mutated code from the original, so no test can kill it) is not proposed, nor counted a survivor of the sample, while its function's text is unchanged.
-    /// - `record-sample`: `path`, where the sample's record goes, `counts` (its mutants by outcome) and `text`, the record to write there.
+    /// - `surviving-mutant`: `source`, who chose the mutants (`picker`: picks of the change, by a second agent; `sampled`: drawn by `slimfit check --sample` over a promotion's range, and answered there), and `survivors`, each that survived, with its `line` and `mutant` (the change it makes), and a sampled one its `name`. A sampled survivor kept as equivalent (`slimfit keep --mutant <name>`: no input tells the mutated code from the original, so no test can kill it) is not proposed, nor counted a survivor of the sample, while its function's text is unchanged.
     /// - `deepen`: `file`, its `prod_lines`, and `commits_90d`, the commits that changed it in {const:DEEPEN_DAYS} days.
     ///
     /// ## What it may refuse
@@ -159,8 +158,8 @@ pub(crate) enum Cmd {
     ///
     /// - It runs no mutant. Surviving-mutant tasks come from the cached `slimfit check --mutants <name>...` of this same tree, the one way mutants run (your picks of your own change, at background priority: [costs](help:costs)); without one there are none, and `notes` says so. `next` has no `--mutants` of its own: it reads that run's survivors, so a second path would only run the same mutants again, at the agent's own priority.
     /// - A pick-mutants task lists the change's mutants as the mutation tool does (`slimfit check --mutants`): that runs the tool's listing, a few seconds, and builds nothing; when the change removes tests, the first listing also measures the tree it starts from (see [costs](help:costs)).
-    /// - Surviving-mutant tasks name only picks that survived, and with `--sample` the sample's survivors: nothing runs the whole codebase's mutants (see [mutants scope](help:mutants-scope)).
-    /// - `--sample` runs mutants, unlike the rest of `next`: put it on the idle tasks line only, never in the loop or a gate. No `check` reads what it finds (see [the sample](help:sample)).
+    /// - Surviving-mutant tasks name only picks that survived: nothing runs the whole codebase's mutants (see [mutants scope](help:mutants-scope)).
+    /// - `--sample` draws and runs nothing: the sample runs at promotion, over its range, with `slimfit check --sample` (see [the sample](help:sample)). It is still taken, so an idle tasks line that gives it runs as before, and `notes` says so.
     /// - A redundant-test task is a proposal from coverage, not a verdict: coverage cannot see what a test asserts. A candidate classed `read` is decided by reading both tests' assertions; the other classes are a check of their text, not of what the setup makes the values: the picks over the removed test's lines, run against the tests left, hold a delete or a merge.
     /// - {const:CACHE_PITFALL}
     #[command(next_help_heading = "Run by the agent, in the loop", verbatim_doc_comment)]
@@ -173,7 +172,7 @@ pub(crate) enum Cmd {
         /// Only tasks of this kind.
         #[arg(long, value_enum, verbatim_doc_comment)]
         kind: Option<tasks::TaskKind>,
-        /// Also draw and run an unbiased sample of N mutants of the changes landed since the last sample, out of the loop: on factorium's idle tasks line, never in a gate or a worker's loop. Only suites whose tool runs a mutant by name are sampled; `notes` names the others (see [the sample](help:sample)).
+        /// Taken and ignored: draws nothing, and `notes` says the sample runs at promotion now, with `slimfit check --sample` (see [the sample](help:sample)).
         #[arg(long, value_name = "N", verbatim_doc_comment)]
         sample: Option<usize>,
         /// Measure again even if the working tree is unchanged.
@@ -204,6 +203,7 @@ pub(crate) enum Cmd {
     /// - `landing`: the change the gate holds to a record of its mutants (see [what the gate holds](help:mutants-scope)) and of its growth (see [the reviewer](help:reviewer)): {const:LANDING}; `null` when there is no branch it lands on (`slimfit doctor` finds `no_target`).
     /// - `metrics`: per suite, {const:METRICS}.
     /// - `mutated`: per suite, `picks` (the picked mutants it ran, {const:PICK}) and `change` (the picks by outcome: `killed`, `survived`, `unviable`); `null` without mutants (see [mutants scope](help:mutants-scope)).
+    /// - `sampled`: with `--sample`, the sample of the range (see [the sample](help:sample)): `record`, {const:SAMPLE}; `path`, where `slimfit ratchet --target` writes it; `counts`, its mutants by outcome; `tasks`, each survivor as a `surviving-mutant` task in `slimfit next`'s format, `evidence.source` `sampled`; and `notes`, the suites left out (their tool cannot run a mutant by name). No bound holds it. `null` without `--sample`.
     /// - `next`: what to do now.
     ///
     /// It exits {const:EXIT_OK} when `ok`, {const:EXIT_VIOLATION} when a bound is violated.
@@ -235,6 +235,9 @@ pub(crate) enum Cmd {
         /// Why each pick is worth running, one line per `--mutants` name, in their order; kept in the record `slimfit ratchet` writes.
         #[arg(long, num_args = 1.., value_name = "WHY", verbatim_doc_comment)]
         why: Vec<String>,
+        /// Also draw and run an unbiased sample of N viable mutants of the range, none of them picked, out of the loop: at a promotion only, with `--target` naming `[check] mutants_target` (refused otherwise), beside the picks (see [the sample](help:sample)). `slimfit ratchet --target` then records it.
+        #[arg(long, value_name = "N", verbatim_doc_comment)]
+        sample: Option<usize>,
         /// Measure again even if the working tree is unchanged.
         #[arg(long, verbatim_doc_comment)]
         fresh: bool,
@@ -249,7 +252,7 @@ pub(crate) enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `slimfit.toml` and `.slimfit/baseline.json`, measures (or reuses the measurement in `.slimfit/out/` when the tree is unchanged), and writes `.slimfit/baseline.json`: each bound at the better of baseline and now, a loosened bound at now, with its reason, and beside the bounds `measured`, per suite the `uncovered_lines` and `test_seconds` measured now (`slimfit report` shows them landing by landing, and `slimfit next` gives a run of rises as a `rising-trend` task). When the measurement ran picked mutants, or with `--no-mutants`, it also writes `.slimfit/mutants/<hash>.json`, the change's record: the tree it was made of, `picker` and `author` (the ids given), and per suite the picks ({const:PICK}), or `none`, the reason none was picked; named by its contents; each pick's `first_outcome` is its outcome on the first `check --mutants` that ran it since the last record, kept in `.slimfit/out/` until this record is written, so a survivor killed before the record still counts as one (see [what the gate holds](help:mutants-scope)). With any growth flag, it also writes `.slimfit/growth/<hash>.json`, the growth record: the tree, `lines` (the source lines the change adds net now), `serves`, `considered`, `reviewer`, `author`, and `as_is`, or `cut` and `answer`; named by its contents (see [the reviewer](help:reviewer)). With `--dry-run` it writes nothing, and caches no measurement (see [dry runs](help:dry-run)).
+    /// It reads `slimfit.toml` and `.slimfit/baseline.json`, measures (or reuses the measurement in `.slimfit/out/` when the tree is unchanged), and writes `.slimfit/baseline.json`: each bound at the better of baseline and now, a loosened bound at now, with its reason, and beside the bounds `measured`, per suite the `uncovered_lines` and `test_seconds` measured now (`slimfit report` shows them landing by landing, and `slimfit next` gives a run of rises as a `rising-trend` task). When the measurement ran picked mutants, or with `--no-mutants`, it also writes `.slimfit/mutants/<hash>.json`, the change's record: the tree it was made of, `picker` and `author` (the ids given), and per suite the picks ({const:PICK}), or `none`, the reason none was picked; named by its contents; each pick's `first_outcome` is its outcome on the first `check --mutants` that ran it since the last record, kept in `.slimfit/out/` until this record is written, so a survivor killed before the record still counts as one (see [what the gate holds](help:mutants-scope)). With any growth flag, it also writes `.slimfit/growth/<hash>.json`, the growth record: the tree, `lines` (the source lines the change adds net now), `serves`, `considered`, `reviewer`, `author`, and `as_is`, or `cut` and `answer`; named by its contents (see [the reviewer](help:reviewer)). When `slimfit check --sample` ran at this HEAD over the same range (`--target`), it also writes `.slimfit/samples/<tip>.json`, the sample's record (see [the sample](help:sample)). With `--dry-run` it writes nothing, and caches no measurement (see [dry runs](help:dry-run)).
     ///
     /// ## What it answers
     ///
@@ -258,6 +261,7 @@ pub(crate) enum Cmd {
     /// - `loosened`: every loosening kept in the baseline, {const:LOOSENING}.
     /// - `record`: after `--mutants <name>...` or with `--no-mutants`, the change's record, `.slimfit/mutants/<hash>.json`; `null` when there is none.
     /// - `growth_record`: with a growth flag, the growth record, `.slimfit/growth/<hash>.json`; `null` when there is none.
+    /// - `sample`: after `slimfit check --sample <N> --target <mutants_target>` of this HEAD, the sample's record, `.slimfit/samples/<tip>.json`, written with `--target` naming the same branch; `null` when there is none (see [the sample](help:sample)).
     /// - `next`: commit, then `slimfit next` (or, when nothing changed, just `slimfit next`).
     /// - `would_write`: with `--dry-run` only, each file it would change (`.slimfit/baseline.json`, the record), with its whole new text.
     ///
@@ -571,7 +575,6 @@ fn help() -> Help {
         .constant("HISTORY_SUITE", report::LINES_HELP)
         .constant("RATE", report::RATE_HELP)
         .constant("SAMPLE", measure::sample::SAMPLE_HELP)
-        .constant("SAMPLE_DAYS", measure::sample::SAMPLE_DAYS)
         .constant("SAMPLE_DRAWN", measure::sample::DRAWN)
         .constant("SAMPLE_COST", measure::sample::COST)
         .constant("CANDIDATE", crate::listing::ENTRY_HELP)

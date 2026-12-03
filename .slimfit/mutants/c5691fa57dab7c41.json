@@ -1,0 +1,46 @@
+{
+  "tree": "86f188da46bd515b890b4c399feb79cf888ec4e0+d1fba762150c532c",
+  "picker": "codex:01a23a6c-5516-7420-853a-b857cef14589:default",
+  "author": "claude-code:2e2437a1-b350-5b72-a4c3-7ebd23a9b210:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/measure/sample.rs:222:72: replace && with || in sample",
+        "why": "A matching range could let a cached draw survive a change in HEAD or sample size, while the repeat check keeps all three cache keys fixed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/landing.rs:491:22: replace match guard git::is_ancestor(repo, &from, &cut) && git::is_ancestor(repo, &cut, \"HEAD\") with true in find",
+        "why": "Promotion sampling now trusts this guard for its start, and the replacement fixture never places the adoption cutoff outside the promotion range.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure/mutants.rs:68:5: replace refuse_unpickable -> Result<()> with Ok(())",
+        "why": "The deleted mixed-suite test explicitly checked that mutant listing refuses an unsupported suite, while the replacement checks that sampling skips it.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/main.rs:304:8: delete ! in mutated_of",
+        "why": "The combined promotion test checks the sample and the recorded pick, so it could miss an inverted guard on the check response's `mutated` field.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure/sample.rs:116:16: replace ^ with | in SplitMix::next",
+        "why": "Changing the generator alters which mutants a tip draws while preserving repeatability, so same-tip equality and sample-size checks can still pass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "src/main.rs:1074: a_sampled_survivor_is_a_task_and_never_a_bound",
+      "src/main.rs:1158: a_sample_skips_suites_that_cannot_pick_and_says_so"
+    ]
+  },
+  "added_lines": 86
+}

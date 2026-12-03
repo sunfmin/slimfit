@@ -39,12 +39,9 @@ pub enum TaskKind {
     /// A trend rose over the suite's last landings (first-parent commits that wrote the baseline, at most {const:TREND_LANDINGS} back, at least {const:TREND_MIN} of them): `uncovered_lines` as measured, from the first to the last, by more than `coverage_slack`, or `test_seconds` by more than {const:TIME_NOISE} (load moves CPU time nearly that far on an unchanged tree). The baseline keeps the lowest, so no `check` sees a run of rises: this task is how it shows, and no bound holds it. `evidence.landings` names them; `evidence.spans` the uncovered spans holding a line added since the first, or `evidence.tests` the tests in files changed since, slowest first. Lower it as an `uncovered` or `slow-test` task says, or judge the rise worth what it bought and leave it: the task goes once the landings no longer rise.
     #[value(verbatim_doc_comment)]
     RisingTrend,
-    /// A mutant no test notices. Assert the behaviour through the interface with a fast test, or simplify the code away. A sampled one that is equivalent (no input tells the mutated code from the original, so no test can kill it): keep it (`slimfit keep --mutant <name>`). Its `evidence.source` says who chose it: `picker`, a second agent's pick of the change, from a `slimfit check --mutants <name>...` of this tree; `sampled`, drawn by `slimfit next --sample` from changes already landed (see [the sample](help:sample)).
+    /// A mutant no test notices. Assert the behaviour through the interface with a fast test, or simplify the code away. A sampled one that is equivalent (no input tells the mutated code from the original, so no test can kill it): keep it (`slimfit keep --mutant <name>`). Its `evidence.source` says who chose it: `picker`, a second agent's pick of the change, from a `slimfit check --mutants <name>...` of this tree; `sampled`, drawn by `slimfit check --sample` from a promotion's range (see [the sample](help:sample)).
     #[value(verbatim_doc_comment)]
     SurvivingMutant,
-    /// A sample's record to commit: `slimfit next --sample` ran it where nothing is committed (idle work), and `slimfit report` reads it only from git. Write `evidence.text` to the file in `files` and commit it, nothing else (see [the sample](help:sample)).
-    #[value(verbatim_doc_comment)]
-    RecordSample,
     /// A big file that keeps changing: a proposal from size and churn, not a verdict. Load the codebase-design and improve-codebase-architecture skills and decide: design the deeper interface first, then move to it one passing step at a time; or keep it as it is (`slimfit keep <file>`).
     #[value(verbatim_doc_comment)]
     Deepen,
@@ -133,29 +130,17 @@ pub struct TaskList {
     next: &'static str,
 }
 
-/// The task list of measurement `m`, with `sampled`'s survivors when a
-/// sample was drawn, of `kind` alone when one is given.
+/// The task list of measurement `m`, of `kind` alone when one is given.
 pub fn next(
     repo: &Path,
     tree: &Tree,
     cfg: &Config,
     m: &Measurement,
     base: &Baseline,
-    sampled: Option<&crate::measure::sample::Sampled>,
     kind: Option<TaskKind>,
 ) -> Result<TaskList> {
     let mut list = all(repo, tree, cfg, m, base)?;
     let mut notes = Vec::new();
-    if let Some(s) = sampled {
-        let c = s.counts();
-        notes.push(format!(
-            "sampled at {} from the changes since {}: {} killed, {} survived, {} equivalent (kept), {} unviable, of \
-             {} mutants no record picked; out of the loop: no `check` reads it",
-            s.sample.tip, s.sample.from, c.killed, c.survived, c.equivalent, c.unviable, s.sample.pool
-        ));
-        list.extend(self::sampled(s)?);
-        list.sort_by_key(|t| t.kind);
-    }
     list.retain(|t| kind.is_none_or(|k| t.kind == k));
     let mut counts = BTreeMap::new();
     for t in &list {
@@ -185,13 +170,9 @@ pub fn next(
 }
 
 impl TaskList {
-    /// Notes each of `suites` left out of `--sample`: its tool cannot run a mutant by name.
-    pub fn not_sampled(&mut self, suites: &[String]) {
-        self.notes.extend(
-            suites
-                .iter()
-                .map(|s| format!("mutants not sampled in suite {s}: its mutation tool cannot run a mutant by name")),
-        );
+    /// Notes that `--sample` drew nothing: the sample runs at promotion now.
+    pub fn sample_moved(&mut self) {
+        self.notes.push(SAMPLE_MOVED.into());
     }
 
     /// Its JSON: every listed task (`all`), or the first and what remains.
@@ -760,11 +741,9 @@ fn survivors(suite: &str, by_file: BTreeMap<&str, Vec<Value>>, source: Source) -
         .collect()
 }
 
-/// A sample's tasks: its survivors, less those kept as equivalent, as
-/// `sampled` surviving-mutant tasks, and, when it drew any, its record to
-/// commit. No `check` reads either.
-fn sampled(s: &crate::measure::sample::Sampled) -> Result<Vec<Task>> {
-    let (path, text) = s.sample.file()?;
+/// A sample's survivors, less those kept as equivalent, as `sampled`
+/// surviving-mutant tasks. No bound holds them.
+pub fn sampled(s: &crate::measure::sample::Sampled) -> Vec<Task> {
     let mut out = Vec::new();
     for (suite, drawn) in &s.sample.drawn {
         let mut by_file: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
@@ -775,29 +754,13 @@ fn sampled(s: &crate::measure::sample::Sampled) -> Result<Vec<Task>> {
         }
         out.extend(survivors(suite, by_file, Source::Sampled));
     }
-    let counts = s.counts();
-    if s.sample.drawn.values().any(|d| !d.is_empty()) {
-        out.push(Task {
-            kind: TaskKind::RecordSample,
-            suite: s.sample.drawn.keys().cloned().collect::<Vec<_>>().join(","),
-            summary: format!(
-                "record the sample drawn at {}: {} killed, {} survived, {} equivalent, {} unviable, of {} mutants not picked",
-                &s.sample.tip[..12.min(s.sample.tip.len())],
-                counts.killed,
-                counts.survived,
-                counts.equivalent,
-                counts.unviable,
-                s.sample.pool
-            ),
-            files: vec![path.clone()],
-            evidence: json!({ "path": path, "counts": counts, "text": text }),
-            steps: "Write `evidence.text` exactly as it is to `evidence.path` and commit it alone. Change nothing                     else: it is a record of what ran, not work on the code; its survivors are tasks of their own.                     The change adds no source line, so it needs no record of mutants."
-                .into(),
-            accept: TaskKind::RecordSample.accept().into(),
-        });
-    }
-    Ok(out)
+    out
 }
+
+/// What `next --sample` notes: it draws nothing, the sample runs at promotion.
+pub const SAMPLE_MOVED: &str = "`--sample` draws nothing here: the sample runs at promotion, over its range \
+     (`slimfit check --sample <N> --target <mutants_target>`), and a repo without `[check] mutants_target` has none \
+     (see `slimfit help sample`)";
 
 /// The suite that counts `path` (relative to the repo) as an existing
 /// source file, with its prod lines: where a deepen task's file belongs.
@@ -1072,14 +1035,12 @@ mod t {
             let candidates = vec![("rust".into(), c(name(line), line)), ("rust".into(), c(other, 5))];
             let equivalent = crate::measure::sample::equivalent(&candidates, &kept, |_, c| hash(text, c.line));
             let s = Sampled { sample, candidates, equivalent };
-            let tasks = sampled(&s).unwrap();
+            let tasks = sampled(&s);
             let survivors: Vec<Value> = tasks
                 .iter()
                 .filter(|t| t.kind == TaskKind::SurvivingMutant)
                 .flat_map(|t| t.evidence["survivors"].as_array().unwrap().iter().map(|s| s["name"].clone()))
                 .collect();
-            let record = tasks.iter().find(|t| t.kind == TaskKind::RecordSample).unwrap();
-            assert_eq!(record.evidence["counts"]["equivalent"].as_u64().unwrap_or(0), s.counts().equivalent);
             (survivors, s.counts())
         };
         let other = json!("src/a.rs:5:1: replace g with ()");
@@ -1362,7 +1323,7 @@ mod t {
         let cfg = Config { suites: vec![], check: Default::default() };
         let next = |with_mutants| {
             let m = Measurement { tree: String::new(), with_mutants, suites: vec![] };
-            let a = super::next(repo, &tree, &cfg, &m, &Baseline::default(), None, None).unwrap().answer(false);
+            let a = super::next(repo, &tree, &cfg, &m, &Baseline::default(), None).unwrap().answer(false);
             assert!(a["task"].is_null(), "{a:#}");
             a["next"].as_str().unwrap().to_string()
         };
