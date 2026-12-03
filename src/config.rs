@@ -309,6 +309,10 @@ const PYTHON_MUTANTS: &str = include_str!("presets/python-mutants.py");
 /// only, built with `go`, which takes cargo-mutants' flags and writes its
 /// shapes (ADR 0018, see the program).
 const GO_MUTANTS: &str = include_str!("presets/go-mutants.go");
+/// The Swift preset's mutants command: slimfit's own mutator, Foundation
+/// only, compiled with `swiftc`, which takes cargo-mutants' flags and writes
+/// its shapes (ADR 0019, see the program).
+const SWIFT_MUTANTS: &str = include_str!("presets/swift-mutants.swift");
 /// The Rust preset's mutants command. cargo-mutants builds each mutant in a
 /// copy of the tree with no `target`, so its first build compiled every
 /// dependency (94-115s on factorium). `cargo llvm-cov show-env` gives the
@@ -424,8 +428,15 @@ pub fn preset(p: Preset) -> Suite {
                  \"$bin/Contents/MacOS/$(basename \"$bin\" .xctest)\" > \"$SLIMFIT_OUT/lcov.info\"; exit $rc"
             ),
             tests_report: report(TestsFormat::Junit, "$SLIMFIT_OUT/xunit*.xml"),
-            mutants_command: "[ -f muter.conf.yml ] || muter init; muter run --skip-update-check --format json --output \"$SLIMFIT_OUT/muter.json\"".into(),
-            mutants_report: report(MutantsFormat::Muter, "$SLIMFIT_OUT/muter.json"),
+            // The mutator is written out and compiled, then run; the flags slimfit gives follow.
+            mutants_command: format!(
+                "d=\"$SLIMFIT_OUT/swift-mutants\"; mkdir -p \"$d\" && cat > \"$d/main.swift\" <<'DRIVER'\n{SWIFT_MUTANTS}DRIVER\n\
+                 (cd \"$d\" && swiftc -swift-version {SWIFT_MUTANTS_SWIFT} -o swift-mutants main.swift) && \
+                 \"$d/swift-mutants\" --output \"$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}\""
+            ),
+            mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}")),
+            mutants_diff_flag: "--in-diff".into(),
+            mutants_pick_flag: "-F".into(),
             ..base(&["Sources/**/*.swift"], &["Tests/**"])
         },
         Preset::Kotlin => Suite {

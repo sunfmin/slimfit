@@ -9,7 +9,7 @@
 #   check                     → passes
 #   add an untested function  → check's uncovered_lines trend names its lines as
 #                               a new span (a trend: it fails no check)
-# For go and python, and with E2E_MUTANTS=1 for rust (the presets whose
+# For go, swift and python, and with E2E_MUTANTS=1 for rust (the presets whose
 # mutants tool lists a change's mutants and runs them by name; nothing
 # mutates a whole sample), after the injection:
 #   check --mutants           → lists the injected lines' mutants
@@ -114,7 +114,7 @@ for lang in $langs; do
     "$bin" check >"$out/check.json" 2>/dev/null || :
     json '[s["file"] for t in d["verdict"]["uncovered_lines"] for s in t["new_spans"]]' <"$out/check.json" \
       | grep -qF "$(source_of "$lang")" || { echo "e2e $lang: no new uncovered span" >&2; cat "$out/check.json" >&2; exit 1; }
-    if [ "$lang" = python ] || [ "$lang" = go ] || { [ "${E2E_MUTANTS:-}" = 1 ] && [ "$lang" = rust ]; }; then
+    if [ "$lang" = python ] || [ "$lang" = go ] || [ "$lang" = swift ] || { [ "${E2E_MUTANTS:-}" = 1 ] && [ "$lang" = rust ]; }; then
       "$bin" check --mutants >"$out/list.json" 2>"$out/list.log" || { tail -20 "$out/list.log"; exit 1; }
       pick() { json "[c['name'] for c in d['candidates']['$lang'] if c['function'].lower() == 'untested'][$1]" <"$out/list.json"; }
       first=$(pick 0) second=$(pick 1)

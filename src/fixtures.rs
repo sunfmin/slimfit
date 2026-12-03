@@ -260,19 +260,28 @@ fn kotlin_sample() {
     assert_the_five_situations(&s, source, 11);
 }
 
+/// Swift's mutator, like muter, has no `>=`→`>` swap, so the Swift sample
+/// tests `isAdult(18)`: its `>=`→`<=` mutant survives. The mutator lists the
+/// sample's mutants, and its run of them, each by name, reports in
+/// cargo-mutants' shape.
 #[test]
 fn swift_sample() {
-    // muter has no `>=`→`>` operator, so the Swift sample tests `isAdult(18)`:
-    // its `>=`→`<=` mutant survives (`muter-survived.json`). `muter.json` is
-    // the same run with the test at 30, where that mutant dies.
     let s = measure(
         "swift",
         Preset::Swift,
         (TestsFormat::Junit, &["xunit.xml", "xunit-swift-testing.xml"]),
         (CoverageFormat::Lcov, &["lcov.info"]),
-        (MutantsFormat::Muter, &["muter-survived.json"]),
+        (MutantsFormat::CargoMutants, &["swift-mutants.json"]),
     );
     assert_the_five_situations(&s, "Sources/Calc/Calc.swift", 11);
+    let listed = formats::read_mutants_list(&read("swift", &["mutants.list.json"])[0]).unwrap();
+    let adult = listed.iter().find(|c| c.line == 11).unwrap();
+    assert_eq!(adult.name, "Sources/Calc/Calc.swift:11:47: replace >= with <= in isAdult");
+    // A suite may still name muter's report: `muter-survived.json` is its
+    // run of the same sample; `muter.json` the same with the test at 30,
+    // where that mutant dies.
+    let muter = formats::read_mutants(MutantsFormat::Muter, &read("swift", &["muter-survived.json"])).unwrap();
+    assert!(muter.iter().any(|m| m.line == 11 && m.status == MutantStatus::Survived), "{muter:?}");
     let killed = measure(
         "swift",
         Preset::Swift,

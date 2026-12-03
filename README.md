@@ -28,7 +28,7 @@ Each language is a preset (`src/config.rs`): the tools its community uses, each 
 | Go | `go test` | slimfit's own mutator, built with `go` (ADR 0018) |
 | TypeScript | vitest with v8 coverage | Stryker |
 | Kotlin | Gradle + Kover | PIT |
-| Swift | `swift test` + `llvm-cov` | muter |
+| Swift | `swift test` + `llvm-cov` | slimfit's own mutator, compiled with `swiftc` (ADR 0019) |
 | Python | pytest through uv | mutmut (ADR 0017) |
 
 ## Develop
