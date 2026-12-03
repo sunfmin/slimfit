@@ -208,9 +208,13 @@ impl KeepKind {
 pub const KEPT_SLOWDOWN: f64 = 0.5;
 
 impl Kept {
-    /// Whether this verdict's test is `test` of `suite`, its text unchanged.
+    /// Whether this verdict's test is `test` of `suite`, as kept: a
+    /// redundant-test verdict's with its text unchanged (what it checks); a
+    /// slow-test verdict's whatever its text, since it is kept against its
+    /// time, which [`Kept::keeps`] holds.
     pub fn holds(&self, suite: &str, test: &ReachTest) -> bool {
-        self.suite == suite && self.test == test.id() && test.source.as_ref().is_some_and(|s| s.hash == self.hash)
+        let text = || test.source.as_ref().is_some_and(|s| s.hash == self.hash);
+        self.suite == suite && self.test == test.id() && (self.kind == KeepKind::SlowTest || text())
     }
 
     /// Whether it keeps `test` of `suite`, now taking `cpu` of the suite's
@@ -341,6 +345,38 @@ mod t {
         };
         let holds = |lines, total| k.holds("s", "f.rs", lines, total);
         assert_eq!((holds(149, 13), holds(150, 13), holds(149, 14)), (true, false, false));
+    }
+
+    /// A slow-test verdict is kept against the test's time, so an edit of its
+    /// text (an assertion added, a helper's arguments changed) does
+    /// not bring it back while its share holds; its share past the allowance,
+    /// or the test gone, does. A redundant-test verdict is kept against the
+    /// text, and an edit brings it back.
+    #[test]
+    fn a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text() {
+        use crate::model::TestSource;
+        let test = |name: &str, hash: &str| ReachTest {
+            binary: "b".into(),
+            name: name.into(),
+            source: Some(TestSource { file: "t.rs".into(), line: 1, hash: hash.into(), shape: None }),
+        };
+        let slow = Kept {
+            suite: "s".into(),
+            test: "b::cut".into(),
+            kind: KeepKind::SlowTest,
+            hash: "h".into(),
+            seconds: Some(0.694),
+            suite_seconds: Some(4.91),
+            reason: "r".into(),
+        };
+        let (kept, edited, other) = (test("cut", "h"), test("cut", "h2"), test("other", "h"));
+        let keeps = |t: &ReachTest, cpu, total| slow.keeps(KeepKind::SlowTest, "s", t, cpu, total);
+        // 2.27 s of 13.73 s, kept at 0.694 of 4.91: within 1.5 x its share, its text edited since.
+        assert_eq!([&kept, &edited].map(|t| keeps(t, 2.27, 13.73)), [true; 2]);
+        assert_eq!((keeps(&edited, 3.5, 13.73), keeps(&other, 2.27, 13.73)), (false, false));
+        assert!(slow.holds("s", &edited) && !slow.holds("s", &other) && !slow.holds("t", &edited));
+        let redundant = Kept { kind: KeepKind::RedundantTest, seconds: None, suite_seconds: None, ..slow.clone() };
+        assert_eq!([&kept, &edited].map(|t| redundant.holds("s", t)), [true, false]);
     }
 
     /// A kept span holds for the same lines of the same function, their text
