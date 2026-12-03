@@ -304,17 +304,17 @@ pub(crate) enum Cmd {
         #[command(flatten)]
         against: Against,
     },
-    /// Records that a candidate is kept as it is: a redundant test, a slow test, a file a deepen task proposed, an uncovered span, or a sampled survivor that is an equivalent mutant. It is not proposed again until it changes as below.
+    /// Records that a candidate is kept as it is: a redundant test, a slow test, a file a deepen task proposed, an uncovered span, a sampled survivor that is an equivalent mutant, or the level a rising trend reached. It is not proposed again until it changes as below.
     ///
     /// ## When to run it
     ///
-    /// When a `redundant-test`, `slow-test`, `deepen`, `uncovered` or sampled `surviving-mutant` task's steps end in KEEP (decide every candidate of the task first, then record every KEEP in one call: `slimfit keep <test>... --reason "<why>"...`, one `--reason` per test, in order): the assertions showed the test checks what the other cannot take over; the test's time is what it checks (a real process, a real timeout, a real host program), so making it cheaper would test less (`--kind slow-test`); the module is already deep enough and nothing is worth changing; or the span runs only against the real host or the real program (a binary's `main` under the tests that spawn it, which coverage does not record), so a fast test could only run it without asserting what it decides; or a sampled surviving mutant is equivalent: no input tells the mutated code from the original (`<` to `<=` on a bound that can never be equal), so no test can kill it, and the code it changes is needed, so there is none to delete (`--mutant`). Then commit `.slimfit/baseline.json`.
+    /// When a `redundant-test`, `slow-test`, `deepen`, `uncovered` or sampled `surviving-mutant` task's steps end in KEEP (decide every candidate of the task first, then record every KEEP in one call: `slimfit keep <test>... --reason "<why>"...`, one `--reason` per test, in order): the assertions showed the test checks what the other cannot take over; the test's time is what it checks (a real process, a real timeout, a real host program), so making it cheaper would test less (`--kind slow-test`); the module is already deep enough and nothing is worth changing; or the span runs only against the real host or the real program (a binary's `main` under the tests that spawn it, which coverage does not record), so a fast test could only run it without asserting what it decides; or a sampled surviving mutant is equivalent: no input tells the mutated code from the original (`<` to `<=` on a bound that can never be equal), so no test can kill it, and the code it changes is needed, so there is none to delete (`--mutant`); or a `rising-trend` task's rise bought what it cost (the tests a feature needs, code that runs only against the real host), so its level is accepted (`<suite>:<metric> --kind rising-trend`, the task's `evidence.keep`). Then commit `.slimfit/baseline.json`.
     ///
     /// A keep answers one kind of task, and the verdicts of different kinds never stand in for each other: a test kept as not redundant is still a slow-test candidate, and one kept as slow is still a redundant-test candidate.
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `slimfit.toml` and `.slimfit/baseline.json`. `<file>:<start>-<end>` (an uncovered task's summary names it so) is a span kept: it reads the measurement (as for a test, below) for an uncovered span with those lines, its function and a hash of its lines' text. A path to one of a suite's source files is a file kept: it reads the file's prod lines and its git history, and measures nothing. Anything else is a test: it reads the measurement (from the cache in `.slimfit/out/` when the tree is unchanged, else it measures as `slimfit check` does) for the test's own function: where it is and a hash of its text, from its `fn` line to its closing brace. `--mutant <name>` (a sampled survivor's `name`) is a mutant kept: it reads the mutant's file, at the line its name gives, for the function the line is in and a hash of its text (the innermost Rust `fn`, top-level Go `func` or Python `def` holding it; the whole file's text for other languages, or a line in no function), and measures nothing. It writes `.slimfit/baseline.json`'s `kept` (the test, its `--kind`, that hash, for `slow-test` its CPU seconds and its suite's now, and the reason), `kept_files` (the file, its size and churn now, and the reason), `kept_spans` (the span, its function, that hash and the reason) or `kept_mutants` (the mutant's name without its line and column, its function's hash and the reason), replacing an earlier verdict on the same test (of the same kind), file, span or mutant.
+    /// It reads `slimfit.toml` and `.slimfit/baseline.json`. `<file>:<start>-<end>` (an uncovered task's summary names it so) is a span kept: it reads the measurement (as for a test, below) for an uncovered span with those lines, its function and a hash of its lines' text. A path to one of a suite's source files is a file kept: it reads the file's prod lines and its git history, and measures nothing. Anything else is a test: it reads the measurement (from the cache in `.slimfit/out/` when the tree is unchanged, else it measures as `slimfit check` does) for the test's own function: where it is and a hash of its text, from its `fn` line to its closing brace. `--mutant <name>` (a sampled survivor's `name`) is a mutant kept: it reads the mutant's file, at the line its name gives, for the function the line is in and a hash of its text (the innermost Rust `fn`, top-level Go `func` or Python `def` holding it; the whole file's text for other languages, or a line in no function), and measures nothing. It writes `.slimfit/baseline.json`'s `kept` (the test, its `--kind`, that hash, for `slow-test` its CPU seconds and its suite's now, and the reason), `kept_files` (the file, its size and churn now, and the reason), `kept_spans` (the span, its function, that hash and the reason) or `kept_mutants` (the mutant's name without its line and column, its function's hash and the reason), or, with `--kind rising-trend`, `kept_levels` (the suite, the metric, the level its rising-trend task reads now from the landings' baselines in git: the higher of the last landings' median and the last landing's value, and the reason; it measures nothing), replacing an earlier verdict on the same test (of the same kind), file, span, mutant or trend.
     ///
     /// When it measures: only for a test or a span, and only when the cache in `.slimfit/out/` holds no measurement of the tree as it is now; then once, for all the tests and spans named, as `slimfit check` does (`measurement`: `measured`), a heavy command (in factorium, through `factorium worker exclusive --`). On a tree unchanged since the last measurement (a keep writes only `.slimfit/`, which moves no tree) it only reads the cache and runs no test command (`measurement`: `cached`): no heavy command, so not through `factorium worker exclusive`. Files and mutants measure nothing (`measurement`: `none`). {const:CACHE_PITFALL}
     ///
@@ -323,6 +323,7 @@ pub(crate) enum Cmd {
     /// - A test kept as redundant: when its text changes. Kept as slow: once its share of its suite's CPU seconds passes {const:KEPT_SLOWDOWN_TIMES} × its share when kept (its CPU seconds, for a verdict kept without the suite's: keep it again to record them). Load alone, which slows every test together, does not bring it back. A text edit does not, since the verdict is kept against its time. `slimfit ratchet` drops a verdict whose test is gone, or, kept as redundant, whose text changed.
     /// - A span: when a line of it changes, or the uncovered span grows past (or shrinks within) the kept lines, or it moves, or its function's name changes. `slimfit ratchet` drops a verdict no uncovered span of its suite matches any more.
     /// - A mutant: when its function's text changes (a line moved above it does not), and it is counted a survivor of a sample again. `slimfit ratchet` keeps every mutant verdict; keeping it again replaces it.
+    /// - A trend's level: once the trend rises past it by its noise, read as a `rising-trend` task reads it. Keeping it again records the level then.
     /// - A file: once its prod lines grow by {const:KEPT_GROWTH} of `prod_lines`, or {const:KEPT_CHURN} × `commits_90d` commits more change it (counted against `commits_total`), and it is still a deepen candidate. Keeping it again records its size and churn then.
     ///
     /// ## What it answers
@@ -331,6 +332,7 @@ pub(crate) enum Cmd {
     /// - `kept_files`: every file kept in the baseline, {const:KEPT_FILE}.
     /// - `kept_spans`: every span kept in the baseline, {const:KEPT_SPAN}.
     /// - `kept_mutants`: every mutant kept in the baseline, {const:KEPT_MUTANT}.
+    /// - `kept_levels`: every trend's level accepted in the baseline, {const:KEPT_LEVEL}.
     /// - `measurement`: where the tests' and spans' measurement came from: `cached` (read from `.slimfit/out/`, no test ran), `measured` (the tests ran, once) or `none` (nothing named needs one).
     /// - `next`: commit `.slimfit/baseline.json`, then `slimfit next`.
     ///
@@ -340,6 +342,7 @@ pub(crate) enum Cmd {
     ///
     /// - No `--reason`, or not one per test, file or span named (one for `--mutant`).
     /// - `--kind slow-test` for a span or a file, and any `--kind` with `--mutant`.
+    /// - `--kind rising-trend` naming no trend of one suite (`<suite>:test_seconds` or `<suite>:uncovered_lines`; `<metric>` alone only where one suite is configured), or one no landing's baseline measured.
     /// - A `--mutant` that is not a mutant's name (`<file>:<line>:<column>: <change>`), or whose file no suite counts as a source file.
     /// - A span no suite's coverage leaves uncovered, as named (its lines are an uncovered task's, `start` to `end`), with its lines' hash (a measurement from before spans were hashed has none: measure afresh).
     /// - No suite's test run recorded the test (its `test` id is a redundant-test or slow-test task's `test`; only a run that records which tests run each function does), and no suite counts it as a source file.
@@ -362,7 +365,7 @@ pub(crate) enum Cmd {
         /// The mutant kept as equivalent, by a sampled surviving-mutant task's survivor `name`.
         #[arg(long, value_name = "NAME", conflicts_with = "test", verbatim_doc_comment)]
         mutant: Option<String>,
-        /// The kind of task a test's keep answers.
+        /// The kind of task a test's keep answers, or a trend's (`rising-trend`).
         #[arg(long, value_enum, default_value = "redundant-test", conflicts_with = "mutant", verbatim_doc_comment)]
         kind: keep::KeepKind,
         /// Why it stays: what the test checks that the other does not, what its time checks, why the module is deep enough, what the span runs against that no fast test can, or why no input tells the mutant from the original; kept in the baseline. Once per test, file or span, in their order.
@@ -386,6 +389,7 @@ pub(crate) enum Cmd {
     /// - `baseline`: per suite, {const:METRICS}.
     /// - `loosened`: every loosening kept in the baseline, {const:LOOSENING}.
     /// - `history`: oldest first, each point's `commit`, `date`, `suites` (per suite, {const:HISTORY_SUITE}), `by` (with `--by`: as above, at that commit), `mutants_records` (the records `.slimfit/mutants/` held then, counted as below), `growth_records` (the growth records `.slimfit/growth/` held then, by verdict, as below; absent when none) and `mutants_survival` (per source of the mutants that ran by then, by who picked: `picker` for a second agent's picks in records, `author` for picks in records that name no other picker, and `sampled` for the samples in `.slimfit/samples/`: {const:RATE}; see [the sample](help:sample)). Read from git, no test run: whether the agents' judgments move the codebase the right way shows as a trend here, not in any one verdict. The trend: `measured` shows each landing's `uncovered_lines` and `test_seconds` as measured, so a run of rises the ratcheted numbers hide shows here (and as a `rising-trend` task of `slimfit next`). The tally: `first_survived` per source is how many gaps its picks found, survivors since killed included, where `survived` counts only those still alive when recorded; a `picker` count above the `author` one is what a second agent buys. A number from before the baseline held it (or before any record) is absent, not zero.
+    /// - `trends`: per suite, per trend (`uncovered_lines`, `test_seconds`) a landing measured, what a `rising-trend` task reads it against: `reference` (the median of `reference_landings`, the {const:TREND_LANDINGS} landings from `since`, {const:TREND_DAYS} days before the last landing), `now` (the median of the last {const:TREND_LANDINGS}), `accepted` (the level a `slimfit keep --kind rising-trend` accepted, or null) and `past` (what `now` must pass to be a task: the noise over the higher of `reference` and `accepted`). Beside `history`'s `measured`: a climb past `past` is a task.
     /// - `mutants_records`: how many records `.slimfit/mutants/` holds: {const:RECORDS}; `picked` lists, per record by path, {const:PICKED}. Many without picks, or picks that are all trivial, is a rule kept in form only; so is a `picker` rate far below the `sampled` one in `mutants_survival`. The picker sizes its picks to the diff, with no fixed number (see [the picker](help:picker)): `picks` against `added_lines` is where a picker that picks too few for a large change, or too many for a small one, shows.
     /// - `growth_records`: how many growth records `.slimfit/growth/` holds: {const:GROWTH_RECORDS}. Beside `history`'s `prod` lines: lines that keep climbing while every record says `as_is` is a review kept in form only (see [the reviewer](help:reviewer)).
     /// - `next`: `slimfit next`.
@@ -562,6 +566,7 @@ fn help() -> Help {
         .constant("DEEPEN_DAYS", tasks::DEEPEN_DAYS)
         .constant("TREND_LANDINGS", tasks::TREND_LANDINGS)
         .constant("TREND_MIN", tasks::TREND_MIN)
+        .constant("TREND_DAYS", tasks::TREND_DAYS)
         .constant("TIME_NOISE", format!("{:.0}%", tasks::TIME_NOISE * 100.0))
         .constant("MERGE_OVERLAP", format!("{:.0}%", tasks::MERGE_OVERLAP * 100.0))
         .constant("COMMON_LINES", format!("{:.0}%", tasks::COMMON_LINES * 100.0))
@@ -589,6 +594,7 @@ fn help() -> Help {
         .constant("KEPT_FILE", keep::KEPT_FILE_HELP)
         .constant("KEPT_SPAN", keep::KEPT_SPAN_HELP)
         .constant("KEPT_MUTANT", keep::KEPT_MUTANT_HELP)
+        .constant("KEPT_LEVEL", keep::KEPT_LEVEL_HELP)
         .constant("KEPT_GROWTH", format!("{:.0}%", keep::KEPT_GROWTH * 100.0))
         .constant("KEPT_CHURN", keep::KEPT_CHURN)
         .constant("MEASURE_REFUSALS", measure::refusals_help())

@@ -237,6 +237,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                     "kept_files": s.base.kept_files,
                     "kept_spans": s.base.kept_spans,
                     "kept_mutants": s.base.kept_mutants,
+                    "kept_levels": s.base.kept_levels,
                     "measurement": measurement,
                     "next": "commit .slimfit/baseline.json; then `slimfit next`",
                 }),
@@ -266,6 +267,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                 "baseline": s.base.suites,
                 "loosened": s.base.loosened,
                 "history": history,
+                "trends": tasks::trends(&repo, &s.cfg, &s.base.kept_levels),
                 "mutants_records": records,
                 "growth_records": growth_records,
                 "next": "slimfit next",
@@ -1272,6 +1274,19 @@ mod answer_tests {
             serde_json::json!([{ "file": "src/lib.rs", "start": 5, "end": 9, "lines": 5, "function": "unused" }]);
         assert_eq!(spans, span, "{e:#}");
         assert!(tasks[0]["steps"].as_str().unwrap().contains("`git show <commit>`"), "{next:#}");
+        // `report` shows what the trend is read against beside `measured`.
+        let trend = &report["trends"]["rust"]["uncovered_lines"];
+        assert_eq!(
+            (trend["reference"].as_f64(), trend["accepted"].clone()),
+            (Some((measured - 2) as f64), Value::Null),
+            "{report:#}"
+        );
+        // The level accepted: the task stays away while it holds.
+        let keep = ["keep", "rust:uncovered_lines", "--kind", "rising-trend", "--reason", "host-only lines"];
+        let (kept, _) = slimfit_args(repo, &keep).unwrap();
+        assert_eq!(kept["kept_levels"][0]["level"].as_f64(), Some(last as f64), "{kept:#}");
+        let (next, _) = slimfit(repo, "next --all --kind rising-trend").unwrap();
+        assert_eq!(next["tasks"], serde_json::json!([]), "{next:#}");
         // A task, never a bound.
         let (held, code) = slimfit(repo, "check").unwrap();
         assert_eq!((code, held["verdict"]["ok"].as_bool()), (crate::EXIT_OK, Some(true)), "{held:#}");
