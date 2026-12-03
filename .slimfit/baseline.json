@@ -241,6 +241,14 @@
       "reason": "Runs only after measuring the tree a change starts from (a git worktree and that suite's real test run) when that run recorded no lines per test (a suite with no reach report): no fast test reaches it, and the warning plus skip it decides is visible only through that real run."
     }
   ],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 34.23,
+      "reason": "The rise from ~12.9 s (2026-11-20) came over slimfit#72-#99 (Nov 21-22) and has held at 28-35 s since: it bought the Go, Swift, Python, TypeScript and Kotlin presets driven end to end through stand-ins, mutants and growth records, keep verdicts, and the promotion sample. Of 35.5 s now (147 tests), 12.9 s is every_preset_through_its_standins (one walk over all presets, kept as slow in #105/#111/#120) and 15.6 s is 17 answer_tests of ~0.9 s each, each a real git repo driving the binary; the slowest were judged in slow-test tasks #153/#160/#166 and kept. No single test holds a cheap cut."
+    }
+  ],
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
