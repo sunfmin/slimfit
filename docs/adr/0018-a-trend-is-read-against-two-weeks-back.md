@@ -13,7 +13,8 @@ most seen), so the threshold cannot come down; a slow climb then never
 crosses it inside five landings. factorium's measured `test_seconds`
 went from 203-211 s (its first five landings that measured it, 11-20) to
 376-398 s (its last five, 12-03), 153 landings, with no `test_seconds`
-task and no five-landing window past 60% (slimfit#174 has the series).
+task and no five-landing window past 60% (`git log --first-parent -- .slimfit/baseline.json`, each
+landing's `measured.rust.test_seconds`).
 
 ## Decision
 
@@ -26,8 +27,8 @@ task and no five-landing window past 60% (slimfit#174 has the series).
   load, so the noise thresholds stay as they are (`TIME_NOISE`,
   `coverage_slack`). On factorium at 959e1d9bb6df: 206 s against 379 s,
   84%, a task; the last five alone, 377 -> 398 s, are not.
-- **14 days**: the span of slimfit#174's evidence (factorium 11-19 to 12-03,
-  daily means 194 s -> 376 s); long enough to hold many landings of a busy
+- **14 days**: the span of the evidence (factorium 11-19 to 12-03, its fast
+  gate's daily means 194 s -> 376 s); long enough to hold many landings of a busy
   repo, short enough that a person still remembers what the climb bought.
   The reference moves forward with the landings, so a climb read once
   stops being one 14 days after it stops.
