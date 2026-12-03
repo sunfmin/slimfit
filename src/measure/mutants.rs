@@ -5,7 +5,7 @@
 
 use super::removed::Reached;
 use super::{Resolver, Run, Scratch, quoted, tail, unreadable};
-use crate::config::{Config, MutantTests, Suite};
+use crate::config::{Config, MutantTests, Preset, Suite};
 use crate::fault::{self, Faults, fault};
 use crate::formats;
 use crate::git;
@@ -267,9 +267,10 @@ pub(super) struct Stop {
 }
 
 /// Whether a run of `suite` on `tested` can [`Stop`]: its mutants run
-/// through the shim.
+/// through the shim (the Rust preset's cargo-mutants).
 pub(super) fn stops(suite: &Suite, tested: &SuiteMeasurement, out: &Path) -> bool {
     suite.mutants_tests == MutantTests::Reached
+        && suite.preset == Preset::Rust
         && tested.reach.is_some()
         && crate::select::real_nextest(&out.join("shim")).is_some()
 }
@@ -412,11 +413,13 @@ fn anchored(name: &str) -> String {
     re + "$"
 }
 
-/// The environment in which cargo-mutants' `command` runs each mutant's
-/// tests only (ADR 0007): the plan, from the mutants it lists and the tests
-/// that ran each function, and the shim first on PATH. Empty, and every
-/// test runs, when the test run recorded no reach, the real nextest is not
-/// found, or the mutants cannot be listed; stderr says which.
+/// The environment in which the tool's `command` runs each mutant's tests
+/// only (ADR 0007): the plan, from the mutants it lists and the tests that
+/// ran each function. cargo-mutants (the Rust preset) runs it through the
+/// shim, first on PATH; any other tool reads the plan itself (the Go
+/// preset's mutator). Empty, and every test runs, when the test run
+/// recorded no reach, the real nextest is not found, or the mutants cannot
+/// be listed; stderr says which.
 fn selecting(
     run: &Run,
     tested: &SuiteMeasurement,
@@ -431,8 +434,12 @@ fn selecting(
     };
     let Some(reach) = &tested.reach else { return every("the test run recorded no test's functions".into()) };
     let shims = run.out.join("shim");
-    let Some(real) = crate::select::real_nextest(&shims) else {
-        return every(format!("no {} on PATH or in cargo's bin directory", crate::select::SHIM));
+    let real = match suite.preset {
+        Preset::Rust => match crate::select::real_nextest(&shims) {
+            Some(real) => Some(real),
+            None => return every(format!("no {} on PATH or in cargo's bin directory", crate::select::SHIM)),
+        },
+        _ => None,
     };
     let list = run.out.join("mutants.list.json");
     let listing = format!("{command} --list --json > {}", quoted(&list.to_string_lossy()));
@@ -441,7 +448,7 @@ fn selecting(
     let prefix = run.prefix();
     let mut plan = match crate::select::plan(&run.root, &listed, |f| format!("{prefix}{f}"), reach, &tested.tests) {
         Ok(p) if ok => p,
-        _ => return every(format!("cargo-mutants listed no mutants (log {})", log.display())),
+        _ => return every(format!("its mutation tool listed no mutants (log {})", log.display())),
     };
     let rank = |name: &str| picks.iter().position(|p| p.name == name);
     if let Some(s) = stop {
@@ -461,14 +468,14 @@ fn selecting(
     std::fs::create_dir_all(&shims)?;
     let plan_path = shims.join("plan.json");
     std::fs::write(&plan_path, serde_json::to_string_pretty(&plan)?)?;
-    std::os::unix::fs::symlink(std::env::current_exe()?, shims.join(crate::select::SHIM))?;
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let path = std::env::join_paths(std::iter::once(shims).chain(std::env::split_paths(&path)))?;
-    Ok(vec![
-        ("PATH".into(), path),
-        (crate::select::PLAN_ENV.into(), plan_path.into()),
-        (crate::select::NEXTEST_ENV.into(), real.into()),
-    ])
+    let mut env = vec![(crate::select::PLAN_ENV.into(), plan_path.into())];
+    if let Some(real) = real {
+        std::os::unix::fs::symlink(std::env::current_exe()?, shims.join(crate::select::SHIM))?;
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let path = std::env::join_paths(std::iter::once(shims).chain(std::env::split_paths(&path)))?;
+        env.extend([("PATH".into(), path), (crate::select::NEXTEST_ENV.into(), real.into())]);
+    }
+    Ok(env)
 }
 
 /// One run of the mutation tool, its paths resolved to the suite's files.

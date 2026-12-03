@@ -15,9 +15,8 @@
     "paragraph": 991
   },
   "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md": {
-    "bytes": 3661,
-    "local_refs": 5,
-    "paragraph": 642
+    "bytes": 3280,
+    "local_refs": 3
   },
   "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md": {
     "bytes": 4984,

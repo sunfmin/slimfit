@@ -19,3 +19,4 @@ ignore = ["src/help/**"]
 "docs/adr/0015-a-repo-may-hold-the-record-of-mutants-at-its-base-branch.md" = "adr"
 "docs/adr/0016-the-picker-sizes-its-picks-to-the-diff.md" = "adr"
 "docs/adr/0017-python-mutants-are-mutmuts-driven-as-cargo-mutants.md" = "adr"
+"docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md" = "adr"
