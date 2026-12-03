@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 7589,
-      "test_lines": 5849,
+      "prod_lines": 7588,
+      "test_lines": 5840,
       "tests": 143,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 5236,
+      "covered_lines": 5230,
       "uncovered_lines": 39
     }
   },
@@ -167,12 +167,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit::bin/slimfit::answer_tests::a_sampled_survivor_is_a_task_and_never_a_bound",
-      "hash": "9c7ef00c035101c8",
-      "reason": "setups conflict: a_pick_killed_after_it_survived_keeps_its_first_outcome rewrites the mutation tool's outcomes to catch 'replace is_adult -> bool with true', the mutant this test asserts survives the sample, and its survived-then-killed pick changes the picker tally (ran 1, survived 0) and the drawn pool this test asserts; no assertion of this test (sampled task, record-sample, same draw, check green, report sampled.ran, next sample empty) is made there"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
       "kind": "slow-test",
       "hash": "c003009fd0fe1eac",
@@ -250,8 +244,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 38,
-      "test_seconds": 29.886
+      "uncovered_lines": 39,
+      "test_seconds": 37.337
     }
   }
 }
