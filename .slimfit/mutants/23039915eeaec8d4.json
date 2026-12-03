@@ -1,0 +1,7 @@
+{
+  "tree": "cbbf557dfac3533dfebf90903d57e71430d0056a+d1fba762150c532c",
+  "picker": "codex:01a23ac1-ccf9-7c22-8841-765dfcdfc085:default",
+  "author": "claude-code:a90d4091-c5f0-55cd-915d-cda977c8b2e3:opus",
+  "none": "The Swift stand-in exercises report loading, diff-scoped listing, and exact-name execution, and no listed mutant reaches the new Swift scanner or runner.",
+  "added_lines": 14
+}
