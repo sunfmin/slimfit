@@ -847,7 +847,7 @@ mod t {
         let d = tempfile::tempdir().unwrap();
         crate::workspace::t::write(d.path(), &[("src/a.rs", "fn a() {}\n")]);
         let tree = Tree::at(d.path(), vec!["src/a.rs".into()]);
-        let cfg = Config::one("rust", crate::config::Preset::Rust);
+        let cfg = Config::one("rust", crate::preset::Preset::Rust);
         let first = tree.suite(&cfg, "rust").unwrap();
         assert_eq!((first.kind("src/a.rs"), first.totals.prod), (Some(Kind::Source), 1));
         crate::workspace::t::write(d.path(), &[("src/a.rs", "fn a() {}\nfn b() {}\n")]);

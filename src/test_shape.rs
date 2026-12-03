@@ -9,7 +9,7 @@
 //! redundant-test candidates: Rust and Go have a grammar here; Python's
 //! candidates, without one, are all `read`.
 
-use crate::config::Preset;
+use crate::preset::Preset;
 use serde::{Deserialize, Serialize};
 use tree_sitter::{Node, Parser};
 

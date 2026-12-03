@@ -2,12 +2,13 @@
 //! reports, and reduce them to `Measurement`. The result is cached under
 //! `.slimfit/out/` and reused while the tree is unchanged.
 
-use crate::config::{Config, Preset, Report, Suite};
+use crate::config::{Config, Report, Suite};
 use crate::fault::{self, Faults, fault};
 use crate::formats;
 use crate::landing::SuiteTree;
 use crate::loc::{Kind, Totals};
 use crate::model::*;
+use crate::preset::Preset;
 use crate::{go_source, python_source, rust_source};
 use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
@@ -957,7 +958,7 @@ pub(crate) mod t {
     #[test]
     fn each_tests_cpu_time_is_its_own_or_its_share_of_the_trees() {
         let tree = crate::landing::Tree::at(Path::new("/r"), vec![]);
-        let cfg = Config::one("rust", crate::config::Preset::Rust);
+        let cfg = Config::one("rust", crate::preset::Preset::Rust);
         let case = |id: &str, seconds| TestCase { id: id.into(), seconds, passed: true, cpu: 0.0 };
         let measure = |tests, test_cpu| {
             let timing = Timing { command_seconds: 9.87654, tree_cpu: 12.0, test_cpu };
@@ -997,7 +998,7 @@ pub(crate) mod t {
         std::fs::create_dir(repo.path().join("src")).unwrap();
         std::fs::write(repo.path().join("src/a.rs"), text).unwrap();
         let tree = crate::landing::Tree::at(repo.path(), vec!["src/a.rs".into()]);
-        let st = tree.suite(&Config::one("rust", crate::config::Preset::Rust), "rust").unwrap();
+        let st = tree.suite(&Config::one("rust", crate::preset::Preset::Rust), "rust").unwrap();
         let at = format!("{}/src/a.rs", repo.path().display());
         let f = |name: &str, line, symbol: &str| Function {
             file: at.clone(),
@@ -1054,7 +1055,7 @@ pub(crate) mod t {
     #[test]
     fn a_reach_report_is_read_when_written() {
         let dir = tempfile::tempdir().unwrap();
-        let mut suite = crate::config::preset(crate::config::Preset::Rust);
+        let mut suite = crate::preset::Preset::Rust.suite();
         let read = |s: &Suite| Run::new(dir.path(), s, dir.path().into()).reach();
         assert!(read(&suite).unwrap().is_none());
         std::fs::write(dir.path().join(crate::tools::REACH), "test calc\tx\n").unwrap();

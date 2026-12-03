@@ -7,11 +7,12 @@
 //! `add`'s three tests are half of them, not most: `add` is what they check,
 //! not shared setup (slimfit#91).
 
-use crate::config::{CheckConfig, Config, Preset, preset};
+use crate::config::{CheckConfig, Config};
 use crate::formats::{self, CoverageFormat, MutantsFormat, TestsFormat};
 use crate::landing::Tree;
 use crate::measure::{Timing, reduce};
 use crate::model::{Measurement, MutantStatus, SuiteMeasurement};
+use crate::preset::Preset;
 use crate::ratchet::{Baseline, check, ratchet};
 use crate::tasks::{TaskKind, of_measurement};
 use serde_json::{Value, json};
@@ -72,7 +73,7 @@ fn measure_with_coverage(
         x.file = st.resolver.resolve(&x.file).unwrap_or_else(|| x.file.clone());
     }
     // The Rust, Go and Python samples' test runs also record what each test ran.
-    let r = preset(p).reach_report;
+    let r = p.suite().reach_report;
     let reach = (!r.path.is_empty()).then(|| formats::read_reach(r.format, &here(read(lang, &["reach.txt"]))).unwrap());
     // The tests' CPU time as their wall time: the sample's reports hold no other.
     let tree_cpu = t.iter().map(|t| t.seconds).sum();
@@ -299,7 +300,7 @@ fn swift_sample() {
 /// `double`'s mutants.
 #[test]
 fn a_mutant_in_one_package_is_caught_by_another_packages_test() {
-    let suite = preset(Preset::Rust);
+    let suite = Preset::Rust.suite();
     assert!(suite.mutants_command.contains("--test-workspace=true"), "{}", suite.mutants_command);
     let m = formats::read_mutants(MutantsFormat::CargoMutants, &read("rust-workspace", &["outcomes.json"])).unwrap();
     let double: Vec<_> = m.iter().filter(|x| x.file == "core/src/lib.rs" && x.line == 4).collect();
