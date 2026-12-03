@@ -161,20 +161,35 @@ pub fn plan(
         if functions.iter().any(|f| f.file == file && f.start == start && f.end == end) {
             continue;
         }
-        let ran: Vec<&Vec<u32>> = reach
-            .functions
-            .get(&repo_path(file))
-            .map(|f| f.range(start..=end).map(|(_, t)| t).collect())
-            .unwrap_or_default();
         let source = std::fs::read_to_string(root.join(file)).unwrap_or_default();
-        let tests = if ran.is_empty() || crate::rust_source::is_const(&source, start, end) {
-            None
-        } else {
-            Some(ran.into_iter().flatten().copied().collect::<BTreeSet<u32>>().into_iter().collect())
+        let tests = match reach.functions.get(&repo_path(file)) {
+            _ if crate::rust_source::is_const(&source, start, end) => None,
+            Some(f) => {
+                let ran: Vec<&Vec<u32>> = f.range(start..=end).map(|(_, t)| t).collect();
+                (!ran.is_empty())
+                    .then(|| ran.into_iter().flatten().copied().collect::<BTreeSet<u32>>().into_iter().collect())
+            }
+            None if reach.functions.is_empty() => ran_lines(reach, &repo_path(file), start..=end),
+            None => None,
         };
         functions.push(PlanFunction { file: file.into(), start, end, tests });
     }
     Ok(Plan { root: root.into(), tests: plan_tests, functions, budget: None })
+}
+
+/// The tests that ran a line of `file` in `lines`, from the lines each test
+/// ran: where the coverage report names no function at all (Go's). `None`, every
+/// test, when that is not recorded, or when a test ran no line at all: its
+/// profile may have been unreadable.
+fn ran_lines(reach: &Reach, file: &str, lines: std::ops::RangeInclusive<u32>) -> Option<Vec<u32>> {
+    let each = reach.lines.as_ref()?;
+    if each.iter().any(|l| l.is_empty()) {
+        return None;
+    }
+    let ran = |l: &std::collections::BTreeMap<String, Vec<u32>>| {
+        l.get(file).is_some_and(|ls| ls.iter().any(|n| lines.contains(n)))
+    };
+    Some((0..each.len() as u32).filter(|i| ran(&each[*i as usize])).collect())
 }
 
 /// The tests to run in build directory `dir`, and why: `None` runs every
@@ -409,6 +424,31 @@ mod tests {
         let mut unknown = reach();
         unknown.functions.clear();
         let p = plan(dir.path(), &listed, |f| f.into(), &unknown, &tests).unwrap();
+        assert!(p.functions.iter().all(|f| f.tests.is_none()), "{p:?}");
+    }
+
+    /// Go's coverage names no function: the real list of the Go sample's
+    /// mutants gives each function's span, and its tests are those that
+    /// ran one of its lines; none ran `Unused`. A test that ran no line
+    /// (its profile may have been unreadable) makes every function unknown.
+    #[test]
+    fn plans_go_functions_from_the_lines_each_test_ran() {
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/go");
+        let listed = std::fs::read_to_string(sample.join("reports/mutants.list.json")).unwrap();
+        let t = |n: &str| ReachTest { binary: "example.com/calc".into(), name: n.into(), source: None };
+        let ran = |l: &[u32]| [("calc.go".to_string(), l.to_vec())].into();
+        let mut reach = Reach {
+            tests: vec![t("TestAdds"), t("TestAdult"), t("TestSlow")],
+            functions: Default::default(),
+            lines: Some(vec![ran(&[4]), ran(&[14]), ran(&[4])]),
+        };
+        let p = plan(&sample, &listed, |f| f.into(), &reach, &[]).unwrap();
+        let got: Vec<(u32, Option<Vec<u32>>)> = p.functions.iter().map(|f| (f.start, f.tests.clone())).collect();
+        let want =
+            [(3, Some(vec![0, 2])), (7, Some(vec![])), (13, Some(vec![1])), (17, Some(vec![])), (21, Some(vec![]))];
+        assert_eq!(got, want);
+        reach.lines.as_mut().unwrap()[2].clear();
+        let p = plan(&sample, &listed, |f| f.into(), &reach, &[]).unwrap();
         assert!(p.functions.iter().all(|f| f.tests.is_none()), "{p:?}");
     }
 

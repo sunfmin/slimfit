@@ -33,6 +33,7 @@ A mutation tool builds its mutants in a copy of the tree. Its first build compil
 
 - Rust: cargo-mutants' copy has no `target`, so its first build compiled every dependency: 94-115s on factorium, half of a 226s run of 17 mutants. The preset builds each mutant as the test run built (`cargo llvm-cov show-env`) into the test run's own target directory, so only the mutated crates compile: 9-11s, and the run took 126-136s. Copying `target` into the copy (`--copy-target`) gains nothing, since a target directory at a new path recompiles every crate with a build script; mutating in place (`--in-place`) builds cold too, and leaves the shim no unmutated tree to find the mutant by, so every mutant runs every test (335s). The next test run then recompiles the workspace's own crates once (35s on factorium), as it would after any edit.
 - Python: mutmut builds nothing; the driver copies the tree's files and mutmut runs the picks there, each with only the tests that ran its function, after one run of every test (its stats) and one of those the picks need. On slimfit's Python sample, `slimfit check --mutants` with two picks took 2.2s, and its listing alone 0.3s (no test runs).
+- Go: slimfit's mutator is built from source on each run (cached by `go` after the first), and each pick builds its package with the mutant through `go test -overlay`, then runs only the tests that ran its function, without copying the tree. On slimfit's Go sample at host load 13-15, `slimfit check --mutants` with two picks took 1.5s, and its listing alone 0.3-0.8s (no test runs; the first builds the mutator).
 - The other presets' first builds are not measured: time one `slimfit check --mutants <name>` on a small change.
 
 ## A mutant that hangs
@@ -40,7 +41,7 @@ A mutation tool builds its mutants in a copy of the tree. Its first build compil
 A mutant can make a test loop forever (`+=` to `*=` in a loop). Such a mutant counts as caught, but it costs whatever ends the test:
 
 - Without a timeout per test, the mutation tool's own timeout for the whole test run: cargo-mutants sets it from its unmutated baseline run (5× that run; 71s on factorium, so 3 hanging mutants were 213s of a 274s run), or 300s when that run is skipped.
-- {const:REACHED}: each test has its own timeout, {const:TIMEOUT_FLOOR}s plus {const:TIMEOUT_FACTOR}× its duration in the test run (`seconds` in the tests report), and the hanging test is ended then: on factorium 20-24s (tests of about 3.4s) instead of 71s, for the same verdicts. Only the tests that ran the mutant's function run at all, so a hang in one costs that test's timeout, not the suite's.
+- {const:REACHED}: each test has its own timeout, {const:TIMEOUT_FLOOR}s plus {const:TIMEOUT_FACTOR}× its duration in the test run (`seconds` in the tests report), and the hanging test is ended then: on factorium 20-24s (tests of about 3.4s) instead of 71s, for the same verdicts. Only the tests that ran the mutant's function run at all, so a hang in one costs that test's timeout, not the suite's. Go's mutator gives its one `go test` of them the sum of their timeouts.
 
 ## Before adopting slimfit on a repo
 

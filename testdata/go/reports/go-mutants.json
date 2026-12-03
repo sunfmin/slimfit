@@ -1,0 +1,252 @@
+{
+ "outcomes": [
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc.go:4:11: replace + with - in Add",
+     "file": "calc.go",
+     "span": {
+      "start": {
+       "line": 4,
+       "column": 11
+      },
+      "end": {
+       "line": 4
+      }
+     },
+     "function": {
+      "function_name": "Add",
+      "span": {
+       "start": {
+        "line": 3
+       },
+       "end": {
+        "line": 5
+       }
+      }
+     },
+     "replacement": "-",
+     "genre": "GoMutants"
+    }
+   },
+   "summary": "CaughtMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc.go:8:15: replace * with / in Unused",
+     "file": "calc.go",
+     "span": {
+      "start": {
+       "line": 8,
+       "column": 15
+      },
+      "end": {
+       "line": 8
+      }
+     },
+     "function": {
+      "function_name": "Unused",
+      "span": {
+       "start": {
+        "line": 7
+       },
+       "end": {
+        "line": 11
+       }
+      }
+     },
+     "replacement": "/",
+     "genre": "GoMutants"
+    }
+   },
+   "summary": "MissedMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc.go:9:21: replace + with - in Unused",
+     "file": "calc.go",
+     "span": {
+      "start": {
+       "line": 9,
+       "column": 21
+      },
+      "end": {
+       "line": 9
+      }
+     },
+     "function": {
+      "function_name": "Unused",
+      "span": {
+       "start": {
+        "line": 7
+       },
+       "end": {
+        "line": 11
+       }
+      }
+     },
+     "replacement": "-",
+     "genre": "GoMutants"
+    }
+   },
+   "summary": "MissedMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc.go:10:17: replace / with * in Unused",
+     "file": "calc.go",
+     "span": {
+      "start": {
+       "line": 10,
+       "column": 17
+      },
+      "end": {
+       "line": 10
+      }
+     },
+     "function": {
+      "function_name": "Unused",
+      "span": {
+       "start": {
+        "line": 7
+       },
+       "end": {
+        "line": 11
+       }
+      }
+     },
+     "replacement": "*",
+     "genre": "GoMutants"
+    }
+   },
+   "summary": "MissedMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc.go:14:13: replace >= with > in IsAdult",
+     "file": "calc.go",
+     "span": {
+      "start": {
+       "line": 14,
+       "column": 13
+      },
+      "end": {
+       "line": 14
+      }
+     },
+     "function": {
+      "function_name": "IsAdult",
+      "span": {
+       "start": {
+        "line": 13
+       },
+       "end": {
+        "line": 15
+       }
+      }
+     },
+     "replacement": ">",
+     "genre": "GoMutants"
+    }
+   },
+   "summary": "MissedMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc.go:14:13: replace >= with < in IsAdult",
+     "file": "calc.go",
+     "span": {
+      "start": {
+       "line": 14,
+       "column": 13
+      },
+      "end": {
+       "line": 14
+      }
+     },
+     "function": {
+      "function_name": "IsAdult",
+      "span": {
+       "start": {
+        "line": 13
+       },
+       "end": {
+        "line": 15
+       }
+      }
+     },
+     "replacement": "<",
+     "genre": "GoMutants"
+    }
+   },
+   "summary": "CaughtMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc.go:18:9: replace - with + in Negate",
+     "file": "calc.go",
+     "span": {
+      "start": {
+       "line": 18,
+       "column": 9
+      },
+      "end": {
+       "line": 18
+      }
+     },
+     "function": {
+      "function_name": "Negate",
+      "span": {
+       "start": {
+        "line": 17
+       },
+       "end": {
+        "line": 19
+       }
+      }
+     },
+     "replacement": "+",
+     "genre": "GoMutants"
+    }
+   },
+   "summary": "CaughtMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc.go:22:11: replace * with / in Triple",
+     "file": "calc.go",
+     "span": {
+      "start": {
+       "line": 22,
+       "column": 11
+      },
+      "end": {
+       "line": 22
+      }
+     },
+     "function": {
+      "function_name": "Triple",
+      "span": {
+       "start": {
+        "line": 21
+       },
+       "end": {
+        "line": 23
+       }
+      }
+     },
+     "replacement": "/",
+     "genre": "GoMutants"
+    }
+   },
+   "summary": "CaughtMutant"
+  }
+ ]
+}

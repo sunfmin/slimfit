@@ -1,9 +1,10 @@
 //! Stand-ins for the tools slimfit drives, for slimfit's own tests: one
 //! binary, linked under each tool's name (`cargo`, `cargo-nextest`,
-//! `llvm-profdata`, `llvm-cov`, `go`, `gremlins`, `swift`, `xcrun`, `muter`, `npx`,
+//! `llvm-profdata`, `llvm-cov`, `go`, `swift`, `xcrun`, `muter`, `npx`,
 //! `gradlew`, `uv`) into a directory placed
-//! first on PATH, and under a Go test binary's (`<package>.test`) where `go
-//! test -c` builds one. It reads the arguments as the real tool does, refuses
+//! first on PATH, under a Go test binary's (`<package>.test`) where `go
+//! test -c` builds one, and under the Go preset's mutator (`go-mutants`)
+//! where `go build` builds it. It reads the arguments as the real tool does, refuses
 //! (exit 64, no report) what the real tool would not take, and writes the
 //! real reports of `testdata/<language>/reports` where the real tool
 //! writes its own. Its state is one JSON file (see `state.rs`): every call
@@ -108,6 +109,8 @@ fn main() {
         "gradlew" if args.iter().any(|a| a == "pitest") => "gradlew pitest".to_string(),
         "gradlew" => "gradlew test".to_string(),
         "go" if args.iter().any(|a| a == "-c") => "go test -c".to_string(),
+        // The Go preset's mutator, run from where `go build` put it.
+        "go-mutants" => "go-mutants".to_string(),
         // A Go test binary: its step is the flag it was run with.
         t if t.ends_with(".test") => format!("{t} {}", args.first().map_or("", |a| a.split('=').next().unwrap_or(""))),
         "uv" => format!("uv {}", uv_program(args).map(|(p, _)| p).unwrap_or_default()),
@@ -126,7 +129,7 @@ fn main() {
         "cargo-nextest" => nextest(args, &dir, &state.reports, fault.first_test_fails),
         "go" => go(&sub, args, &dir, &state.reports),
         t if t.ends_with(".test") => go_test_binary(args, &state.reports),
-        "gremlins" => gremlins(&sub, args),
+        "go-mutants" => go_mutants(args, &dir, &state.reports),
         "swift" => swift(&sub, args, &dir),
         "xcrun" => xcrun(args, &dir),
         "muter" => muter(&sub, args),
@@ -714,6 +717,9 @@ fn go(sub: &str, args: &[String], dir: &Path, reports: &Path) -> Result<Work, Re
         println!("{}\t{}", package(), dir.display());
         return Ok(Work::default());
     }
+    if sub == "build" {
+        return go_build(args);
+    }
     sub_is(sub, "test")?;
     if args.iter().any(|a| a == "-c") {
         has(args, "-cover")?;
@@ -763,9 +769,52 @@ fn go_test_binary(args: &[String], reports: &Path) -> Result<Work, Refusal> {
     Ok(Work { files: vec![(profile.into(), format!("mode: set\n{section}"))], ..Work::default() })
 }
 
-fn gremlins(sub: &str, args: &[String]) -> Result<Work, Refusal> {
-    sub_is(sub, "unleash")?;
-    Ok(Work { copies: vec![("gremlins.json".into(), need(args, "--output")?.into())], ..Work::default() })
+/// `go build -o go-mutants .` in the directory the Go preset writes its
+/// mutator to, with no workspace or flags of the repo's: this stand-in,
+/// under the mutator's name.
+fn go_build(args: &[String]) -> Result<Work, Refusal> {
+    let out = need(args, "-o")?;
+    if out != "go-mutants" || args.last().map(String::as_str) != Some(".") {
+        return Err(format!("go build: only `-o go-mutants .` stands in, not {args:?}"));
+    }
+    if std::env::var("GOWORK").as_deref() != Ok("off") || std::env::var("GOFLAGS").as_deref() != Ok("") {
+        return Err("go build: the mutator builds with GOWORK=off and no GOFLAGS".into());
+    }
+    let here = std::env::current_dir().unwrap();
+    for f in ["main.go", "go.mod"] {
+        if !here.join(f).is_file() {
+            return Err(format!("go build: no {f}"));
+        }
+    }
+    let me = std::env::current_exe().unwrap();
+    let binary = here.join(out);
+    let prepare: Box<dyn FnOnce()> = Box::new(move || {
+        let _ = std::fs::remove_file(&binary);
+        std::os::unix::fs::symlink(me, binary).unwrap();
+    });
+    Ok(Work { prepare: vec![prepare], ..Work::default() })
+}
+
+/// The Go preset's mutator, given cargo-mutants' flags: lists the real
+/// list's mutants the diff touches, or writes the outcomes of those `-F`
+/// names to `--output`, keeping beside it the plan `$SLIMFIT_SELECT` names.
+fn go_mutants(args: &[String], dir: &Path, reports: &Path) -> Result<Work, Refusal> {
+    let output = PathBuf::from(need(args, "--output")?);
+    let diff = need(args, "--in-diff")?;
+    let text = std::fs::read_to_string(&diff).map_err(|e| format!("--in-diff {diff}: {e}"))?;
+    let list = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap();
+    let list = serde_json::from_str(&list).unwrap();
+    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, unviable: None };
+    if args.iter().any(|a| a == "--list") {
+        has(args, "--json")?;
+        return Ok(Work { stdout: Some("mutants.list.json".into()), named: Some(kept), ..Work::default() });
+    }
+    let mut files = Vec::new();
+    if let Some(plan) = std::env::var_os("SLIMFIT_SELECT") {
+        let text = std::fs::read_to_string(&plan).map_err(|e| format!("SLIMFIT_SELECT: {e}"))?;
+        files.push((output.with_file_name("standin-plan.json"), text));
+    }
+    Ok(Work { copies: vec![(GO_MUTANTS_OUTCOMES.into(), output)], named: Some(kept), files, ..Work::default() })
 }
 
 /// `swift test`: XCTest's xunit at the path given, swift-testing's beside

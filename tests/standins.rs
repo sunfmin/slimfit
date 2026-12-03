@@ -86,10 +86,11 @@ const GO: Lang = Lang {
         "go list",
         "go test -c",
     ],
-    mutants_tool: "gremlins",
-    mutants_step: "gremlins unleash",
+    // `go build` builds the preset's mutator, which runs it.
+    mutants_tool: "go",
+    mutants_step: "go-mutants",
     source: "calc.go",
-    mutates: None,
+    mutates: Some((|s| s.replace("return a + b", "return a + b // a change"), GO_PICK)),
 };
 const TYPESCRIPT: Lang = Lang {
     name: "typescript",
@@ -144,7 +145,7 @@ const PYTHON: Lang = Lang {
 /// The tools the stand-in binary answers to, and what slimfit and the
 /// presets' shell lines need from the host.
 const STANDINS: &[&str] =
-    &["cargo", "cargo-nextest", "llvm-profdata", "llvm-cov", "go", "gremlins", "swift", "xcrun", "muter", "npx", "uv"];
+    &["cargo", "cargo-nextest", "llvm-profdata", "llvm-cov", "go", "swift", "xcrun", "muter", "npx", "uv"];
 const HOST: &[&str] = &[
     "sh", "git", "find", "head", "basename", "mv", "cat", "sed", "grep", "xargs", "getconf", "cut", "sort", "mkdir",
     "nice",
@@ -1106,6 +1107,11 @@ fn redundant_test_walk() {
 /// A change's mutant of the Python sample's real list, which its tests catch.
 const PYTHON_PICK: &str = "src/calc.py:2:14: replace + with - in add";
 
+/// A change's mutants of the Go sample's real list: its tests catch the
+/// first, and miss the second (they test 30, not 18).
+const GO_PICK: &str = "calc.go:4:11: replace + with - in Add";
+const GO_SURVIVOR: &str = "calc.go:14:13: replace >= with > in IsAdult";
+
 /// Go's sample also: a command line the tool would not take is refused by
 /// its stand-in, so a preset that drifts from its tool fails here, not on
 /// a user's host.
@@ -1128,7 +1134,41 @@ fn go() {
     s.ok(&["keep", &before[0], "--reason", "it checks its own case"]);
     assert_eq!(candidates(&s.ok(&["next", "--all", "--kind", "redundant-test"])), before[1..]);
     s.take();
+    git(&s.repo, &["commit", "-qam", "kept"]);
+    git(&s.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    s.take();
     faults_reach_the_agent(&s, &GO);
+    // A change to `Add` and to `IsAdult`: the mutator lists the mutants of
+    // those lines, runs each pick by its name, and reports the one the
+    // sample's test of 30 misses as surviving.
+    let source = s.repo.join("calc.go");
+    let changed = std::fs::read_to_string(&source).unwrap().replace("return age >= 18", "return age >= 18 // a change");
+    std::fs::write(&source, changed).unwrap();
+    let listed = s.ok(&["check", "--mutants"]);
+    let names: Vec<&str> =
+        listed["candidates"]["go"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, [GO_PICK, GO_SURVIVOR, "calc.go:14:13: replace >= with < in IsAdult"], "{listed:#}");
+    let (code, check, _) = s.slimfit(&["check", "--mutants", GO_PICK, GO_SURVIVOR, "--why", "the sum", "the bound"]);
+    let outcomes: Vec<&str> =
+        check["mutated"]["go"]["picks"].as_array().unwrap().iter().map(|p| p["outcome"].as_str().unwrap()).collect();
+    assert_eq!((code, outcomes), (1, vec!["killed", "survived"]), "{check:#}");
+    // Each pick by its name, one `-F` each, with the plan of the tests that
+    // ran each function, from the lines each test ran: `Add` the three
+    // tests that call it, `IsAdult` its one.
+    let run = s.take().into_iter().rfind(|c| c.step == GO.mutants_step).unwrap();
+    assert_eq!(run.args.iter().filter(|a| *a == "-F").count(), 2, "{:?}", run.args);
+    let plan: Value = serde_json::from_str(&s.read(".slimfit/out/go/standin-plan.json")).unwrap();
+    let tests = |start: u64| -> Vec<String> {
+        let f = plan["functions"].as_array().unwrap().iter().find(|f| f["start"] == start).unwrap();
+        let named =
+            f["tests"].as_array().unwrap().iter().map(|i| plan["tests"][i.as_u64().unwrap() as usize]["name"].clone());
+        named.map(|n| n.as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(
+        (tests(3), tests(13)),
+        (vec!["TestAdds".to_string(), "TestAddsAgain".into(), "TestSlow".into()], vec!["TestAdult".to_string()])
+    );
+    git(&s.repo, &["checkout", "-q", "calc.go"]);
     let cfg = std::fs::read_to_string(s.repo.join("slimfit.toml")).unwrap();
     let cfg = cfg.replace(
         "preset = \"go\"",

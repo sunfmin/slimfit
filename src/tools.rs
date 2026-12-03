@@ -35,6 +35,11 @@ pub const SWIFT_PROFDATA: &str = ".build/debug/codecov/default.profdata";
 /// outcomes, under `$SLIMFIT_OUT`.
 pub const MUTMUT: &str = "mutmut==3.8.1";
 pub const MUTMUT_OUTCOMES: &str = "mutmut.json";
+/// The Go version the Go preset's mutator is built for (its `go.mod`): the
+/// one third-party input it has is the Go toolchain (ADR 0018). Where it
+/// writes the outcomes, under `$SLIMFIT_OUT`, and the program it builds.
+pub const GO_MUTANTS_GO: &str = "1.21";
+pub const GO_MUTANTS_OUTCOMES: &str = "go-mutants.json";
 /// The Rust, Go and Python presets' report of what each test ran, under
 /// `$SLIMFIT_OUT`.
 pub const REACH: &str = "reach.txt";
