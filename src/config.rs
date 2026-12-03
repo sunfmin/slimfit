@@ -311,7 +311,7 @@ const PYTHON_MUTANTS: &str = include_str!("presets/python-mutants.py");
 const GO_MUTANTS: &str = include_str!("presets/go-mutants.go");
 /// The Swift preset's mutants command: slimfit's own mutator, Foundation
 /// only, compiled with `swiftc`, which takes cargo-mutants' flags and writes
-/// its shapes (ADR 0019, see the program).
+/// its shapes (ADR 0020, see the program).
 const SWIFT_MUTANTS: &str = include_str!("presets/swift-mutants.swift");
 /// The Rust preset's mutants command. cargo-mutants builds each mutant in a
 /// copy of the tree with no `target`, so its first build compiled every

@@ -42,7 +42,7 @@ pub const GO_MUTANTS_GO: &str = "1.21";
 pub const GO_MUTANTS_OUTCOMES: &str = "go-mutants.json";
 /// The Swift language mode the Swift preset's mutator is compiled in
 /// (`swiftc -swift-version`): its one third-party input is the Swift
-/// toolchain (ADR 0019). Where it writes the outcomes, under `$SLIMFIT_OUT`.
+/// toolchain (ADR 0020). Where it writes the outcomes, under `$SLIMFIT_OUT`.
 pub const SWIFT_MUTANTS_SWIFT: &str = "5";
 pub const SWIFT_MUTANTS_OUTCOMES: &str = "swift-mutants.json";
 /// The Rust, Go and Python presets' report of what each test ran, under

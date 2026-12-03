@@ -144,7 +144,7 @@ const TOOLS: &[Tool] = &[
     // The Go preset's mutator, built from source (ADR 0018).
     Tool { needle: "go build", exe: Some("go"), install: GO_INSTALL },
     Tool { needle: "swift test", exe: Some("swift"), install: SWIFT_INSTALL },
-    // The Swift preset's mutator, compiled from source (ADR 0019).
+    // The Swift preset's mutator, compiled from source (ADR 0020).
     Tool { needle: "swiftc ", exe: Some("swiftc"), install: SWIFT_INSTALL },
     Tool { needle: "npx ", exe: Some("npx"), install: "install Node.js: `brew install node`" },
     Tool { needle: "uv run", exe: Some("uv"), install: "`brew install uv`" },

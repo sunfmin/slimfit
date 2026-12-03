@@ -1,0 +1,10 @@
+{
+  "tree": "293f11c3f8ab2d36d108589e0eb2b85b62f3b256+d1fba762150c532c",
+  "lines": 153,
+  "serves": "slimfit#174",
+  "considered": "the existing five-landing read (Landed, landed, rising), reused and extended rather than a second reader; the kept-verdict types (KeptSpan, KeptMutant) as the pattern for KeptLevel; report's history points, where a per-landing reference would repeat what trends shows once",
+  "reviewer": "codex:01a23aac-3f0e-7b63-92c6-c43599f01562:default",
+  "author": "claude-code:c78a9913-bf18-598e-bc3c-3bb84f63e08d:opus",
+  "cut": "In src/tasks.rs and src/keep.rs, replace KeptLevel::floor and report’s duplicate accepted-level lookup with one lookup per suite and metric, then pass the result to the shared threshold calculation. Validate and select the metric once in keep_level and pass it to tasks::level. In the src/tasks.rs dated-history test, create the baseline directory once and stage each real baseline before committing, which removes the empty initial commit and dummy baseline.",
+  "answer": "Did all three: KeptLevel::of is the one lookup, held in Read.accepted and used by Read::past and trends; keep_level selects the metric from TREND_METRICS once and tasks::level takes it as &'static str; the dated-history test makes .slimfit once, no empty commit or dummy baseline, and now builds its landings in one git fast-import."
+}

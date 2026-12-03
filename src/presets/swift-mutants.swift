@@ -1,5 +1,5 @@
 // The Swift preset's mutants command, driven as slimfit drives cargo-mutants
-// (ADR 0006-0008, 0019). Foundation only: it scans the Swift files a diff
+// (ADR 0006-0008, 0020). Foundation only: it scans the Swift files a diff
 // adds lines to and lists, on those lines, the token swaps muter makes
 // (relational operators: `==`/`!=`, `<=`/`>=`, `<`/`>`; logical
 // connectors: `&&`/`||`) and the arithmetic ones Go's mutator makes

@@ -102,6 +102,9 @@ fn keep(
         let fix = "drop `--kind slow-test`: it keeps a test, by a slow-test task's `test`";
         Err(fault::fault(format!("--kind slow-test keeps a test, and {at} is a span or a source file"), fix))
     };
+    if kind == KeepKind::RisingTrend {
+        return keep_level(s, at, reason);
+    }
     let slow = kind == KeepKind::SlowTest;
     if let Some((file, start, end)) = span_at(&at) {
         if slow {
@@ -159,6 +162,33 @@ fn keep(
     Ok(())
 }
 
+/// Records in `s`'s baseline that the level a trend `at` (`<suite>:<metric>`,
+/// or `<metric>` where one suite is configured) has risen to is accepted,
+/// for `reason`, in place of an earlier verdict on it: the level its
+/// rising-trend task reads now ([`tasks::level`]), from the landings.
+fn keep_level(s: &mut Session, at: String, reason: String) -> Result<()> {
+    let (suite, metric) = at.split_once(':').map_or((None, at.as_str()), |(s, m)| (Some(s), m));
+    let suites: Vec<&str> =
+        s.cfg.suites.iter().map(|c| c.name.as_str()).filter(|n| suite.is_none_or(|s| s == *n)).collect();
+    let known = tasks::TREND_METRICS.into_iter().find(|m| *m == metric);
+    let (&[suite], Some(metric)) = (&suites[..], known) else {
+        return Err(fault::fault(
+            format!("--kind rising-trend keeps a trend, and {at} names none of one suite"),
+            "name it as the rising-trend task's `evidence.keep` does: `<suite>:test_seconds` or `<suite>:uncovered_lines`",
+        ));
+    };
+    let Some(level) = tasks::level(&s.repo, suite, metric) else {
+        return Err(fault::fault(
+            format!("no landing's baseline measured {metric} of suite {suite}, so there is no level to accept"),
+            "keep it after a rising-trend task names it: its landings are what the level is read from",
+        ));
+    };
+    let (suite, metric) = (suite.to_string(), metric.to_string());
+    s.base.kept_levels.retain(|k| !(k.suite == suite && k.metric == metric));
+    s.base.kept_levels.push(KeptLevel { suite, metric, level, reason });
+    Ok(())
+}
+
 /// The span `keep` names as `<file>:<start>-<end>`, as an uncovered task's
 /// summary does; `None` for a test or a file.
 fn span_at(at: &str) -> Option<(&str, u32, u32)> {
@@ -194,6 +224,7 @@ pub enum KeepKind {
     #[default]
     RedundantTest,
     SlowTest,
+    RisingTrend,
 }
 
 impl KeepKind {
@@ -312,6 +343,29 @@ impl KeptMutant {
         self.names(suite, name) && self.hash == hash
     }
 }
+
+/// A risen level of a trend a person accepted (`slimfit keep <suite>:<metric>
+/// --kind rising-trend`): its rising-trend task stays away until the trend
+/// rises past it by the trend's noise.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct KeptLevel {
+    pub suite: String,
+    /// `test_seconds` or `uncovered_lines`.
+    pub metric: String,
+    /// The level accepted: what the task read as the trend's level then.
+    pub level: f64,
+    pub reason: String,
+}
+
+impl KeptLevel {
+    /// The level `levels` accept of `metric` in `suite`, if any.
+    pub fn of(levels: &[KeptLevel], suite: &str, metric: &str) -> Option<f64> {
+        levels.iter().find(|k| k.suite == suite && k.metric == metric).map(|k| k.level)
+    }
+}
+
+/// What a [`KeptLevel`] prints, as the command pages name it.
+pub const KEPT_LEVEL_HELP: &str = "each with `suite`, `metric` (`test_seconds` or `uncovered_lines`), `level` (the trend's level when kept) and `reason`";
 
 /// What a [`KeptMutant`] prints, as the command pages name it.
 pub const KEPT_MUTANT_HELP: &str = "each with `suite`, `mutant` (its name without its line and column), `hash` (of its function's text when kept) and `reason`";
