@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 7742,
-      "test_lines": 5976,
-      "tests": 146,
+      "prod_lines": 7775,
+      "test_lines": 6113,
+      "tests": 147,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 5344,
+      "covered_lines": 5371,
       "uncovered_lines": 39
     }
   },
@@ -194,6 +194,12 @@
       "seconds": 1.4329999999999998,
       "suite_seconds": 31.544,
       "reason": "its time is ~11 runs of the real slimfit against a real git repo (about 120 git processes) and a real worktree of the tree the change starts from; each run checks a step of the removed-tests flow end to end, so fewer would test less"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_promotion_samples_its_range_and_records_it_with_its_picks",
+      "hash": "fd2c427dc1288aca",
+      "reason": "No assertion maps: it checks a promotion's sample (draws, same tip draws the same, sample record beside the range's, report's sampled tally), while a_pick_killed_after_it_survived_keeps_its_first_outcome checks a pick's first outcome kept in its record and report. Setups conflict: promotion_repo with mutants_target versus sample_repo whose mutation tool's outcomes are rewritten mid-test, which would change the sampled survivors this test asserts; a merge would hide which behaviour failed."
     }
   ],
   "kept_files": [
@@ -244,8 +250,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 39,
-      "test_seconds": 34.23
+      "uncovered_lines": 40,
+      "test_seconds": 34.905
     }
   }
 }
