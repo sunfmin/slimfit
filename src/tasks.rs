@@ -1143,67 +1143,64 @@ mod t {
     fn a_slow_climb_is_a_task_until_its_level_is_accepted() {
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path();
-        crate::measure::t::git(repo, &["init", "-q"]);
+        crate::measure::t::git(repo, &["init", "-q", "-b", "main"]);
         let day = std::cell::Cell::new(0);
-        std::fs::create_dir_all(repo.join(".slimfit")).unwrap();
-        let land = |secs: f64| {
-            let measured = json!({ "s": { "uncovered_lines": 10, "test_seconds": secs } });
-            let b = json!({ "suites": {}, "measured": measured, "landing": day.get() });
-            std::fs::write(repo.join(crate::ratchet::FILE), b.to_string()).unwrap();
-            crate::measure::t::git(repo, &["add", "."]);
-            let date = format!("@{} +0000", 1_700_000_000 + day.get() * 86_400);
-            day.set(day.get() + 1);
-            let ok = std::process::Command::new("git")
-                .args(["-c", "user.email=t@slimfit", "-c", "user.name=t", "commit", "-qm", "landing"])
-                .env("GIT_COMMITTER_DATE", &date)
+        // Landings a day apart, each `secs` measured, all in one `git fast-import`; `with` adds a file.
+        let land = |secs: &[f64], with: Option<(usize, &str)>| {
+            use std::io::Write;
+            let mut stream = String::new();
+            for (i, secs) in secs.iter().enumerate() {
+                let measured = json!({ "s": { "uncovered_lines": 10, "test_seconds": secs } });
+                let b = json!({ "suites": {}, "measured": measured, "landing": day.get() }).to_string();
+                let at = 1_700_000_000 + day.get() * 86_400;
+                stream += &format!("commit refs/heads/main\ncommitter t <t@slimfit> {at} +0000\ndata 7\nlanding\n");
+                if i == 0 && day.get() > 0 {
+                    stream += "from refs/heads/main^0\n";
+                }
+                day.set(day.get() + 1);
+                stream += &format!("M 644 inline {}\ndata {}\n{b}\n", crate::ratchet::FILE, b.len());
+                if let Some((_, text)) = with.filter(|w| w.0 == i) {
+                    stream += &format!("M 644 inline tests/slow.rs\ndata {}\n{text}\n", text.len());
+                }
+            }
+            let mut git = std::process::Command::new("git")
+                .args(["fast-import", "--quiet"])
                 .current_dir(repo)
-                .status()
+                .stdin(std::process::Stdio::piped())
+                .spawn()
                 .unwrap();
-            assert!(ok.success());
+            git.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
+            assert!(git.wait().unwrap().success());
         };
         let s = suite([("slow", 0.9, vec![2])]);
         let check = crate::config::CheckConfig::default();
-        let tasks = |kept: &[KeptLevel]| {
-            let ts = rising(repo, &check, &s, &landed(repo), kept);
-            ts.into_iter().map(|t| t.evidence).collect::<Vec<_>>()
-        };
+        let tasks = |landings: &Landings, kept: &[KeptLevel]| rising(repo, &check, &s, landings, kept);
         // Swings of 50% on a flat level, over 20 days: noise, read either way.
-        for i in 0..20 {
-            land(if i % 2 == 0 { 1.0 } else { 1.5 });
-        }
-        assert_eq!(tasks(&[]), Vec::<Value>::new());
+        land(&(0..20).map(|i| if i % 2 == 0 { 1.0 } else { 1.5 }).collect::<Vec<_>>(), None);
+        assert!(tasks(&landed(repo), &[]).is_empty());
         // 20 days more, 6% a landing: 26% over any 5, 79% from the median 14 days back.
-        for i in 0..20 {
-            if i == 6 {
-                // A change to the slow test's file, within the reference's landings, long before the last five.
-                std::fs::create_dir_all(repo.join("tests")).unwrap();
-                std::fs::write(repo.join("tests/slow.rs"), "fn slow() {}\n").unwrap();
-            }
-            land(1.06f64.powi(i));
-        }
-        let ts = rising(repo, &check, &s, &landed(repo), &[]);
+        // With a change to the slow test's file within the reference's landings, long before the last five.
+        land(&(0..20).map(|i| 1.06f64.powi(i)).collect::<Vec<_>>(), Some((6, "fn slow() {}")));
+        let landings = landed(repo);
+        let ts = tasks(&landings, &[]);
+        assert_eq!(ts.len(), 1, "{ts:#?}");
         assert!(ts[0].summary.contains("median of the last 5"), "{}", ts[0].summary);
-        let e = tasks(&[]);
-        assert_eq!(e.len(), 1, "{e:#?}");
-        assert_eq!(e[0]["tests"], json!([{ "test": "t::slow", "seconds": 0.9 }]), "{:#}", e[0]);
+        let e = &ts[0].evidence;
+        assert_eq!(e["tests"], json!([{ "test": "t::slow", "seconds": 0.9 }]), "{e:#}");
         let round = |v: &Value| (v.as_f64().unwrap() * 100.0).round() / 100.0;
-        assert_eq!((round(&e[0]["reference"]), round(&e[0]["now"])), (1.5, 2.69), "{:#}", e[0]);
-        assert_eq!((e[0]["metric"].clone(), e[0]["keep"].clone()), (json!("test_seconds"), json!("s:test_seconds")));
+        assert_eq!((round(&e["reference"]), round(&e["now"])), (1.5, 2.69), "{e:#}");
+        assert_eq!((e["metric"].clone(), e["keep"].clone()), (json!("test_seconds"), json!("s:test_seconds")));
         let level = level(repo, "s", "test_seconds").unwrap();
         assert_eq!((level * 100.0).round() / 100.0, 3.03);
         let kept = |level| KeptLevel { suite: "s".into(), metric: "test_seconds".into(), level, reason: "r".into() };
-        assert_eq!(tasks(&[kept(level)]), Vec::<Value>::new());
+        assert!(tasks(&landings, &[kept(level)]).is_empty());
         let other = |suite: &str, metric: &str| KeptLevel { suite: suite.into(), metric: metric.into(), ..kept(100.0) };
-        assert_eq!(tasks(&[other("s", "uncovered_lines"), other("t", "test_seconds")]).len(), 1);
+        assert_eq!(tasks(&landings, &[other("s", "uncovered_lines"), other("t", "test_seconds")]).len(), 1);
         // Within the noise over the level accepted: still away. Past it: back.
-        for _ in 0..3 {
-            land(level * 1.5);
-        }
-        assert_eq!(tasks(&[kept(level)]), Vec::<Value>::new());
-        for _ in 0..3 {
-            land(level * 1.7);
-        }
-        assert_eq!(tasks(&[kept(level)]).len(), 1);
+        land(&[level * 1.5; 3], None);
+        assert!(tasks(&landed(repo), &[kept(level)]).is_empty());
+        land(&[level * 1.7; 3], None);
+        assert_eq!(tasks(&landed(repo), &[kept(level)]).len(), 1);
     }
 
     /// A slow test kept as slow is not proposed as slow while its share of
