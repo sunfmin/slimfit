@@ -1103,6 +1103,37 @@ mod t {
         assert_eq!((tests, files), (json!([{ "test": "t::fast", "seconds": 0.1 }]), vec!["tests/fast.rs".to_string()]));
     }
 
+    /// The reference read is held to its noise exactly as the last landings
+    /// are: a median at the noise is no task, one past it is; where both
+    /// reads rise, the summary names the last landings. A median of an even
+    /// count is the mean of its middle two.
+    #[test]
+    fn a_reference_is_read_median_to_median_past_its_noise() {
+        assert_eq!((median(vec![4.0, 1.0, 3.0, 2.0]), median(vec![])), (Some(2.5), None));
+        let at = |i: usize, u: u64| Landed {
+            commit: format!("c{i}"),
+            date: String::new(),
+            subject: String::new(),
+            measured: [("s".to_string(), Measured { uncovered_lines: u, test_seconds: None, untimed: None })].into(),
+        };
+        let landings = |reference: &[u64], recent: &[u64]| Landings {
+            reference: reference.iter().enumerate().map(|(i, u)| at(i, *u)).collect(),
+            recent: recent.iter().enumerate().map(|(i, u)| at(i + 10, *u)).collect(),
+        };
+        let s = SuiteMeasurement { reach: None, ..suite([]) };
+        let check = crate::config::CheckConfig { coverage_slack: 1, ..Default::default() };
+        let summaries = |reference: &[u64], recent: &[u64]| -> Vec<String> {
+            let tasks = rising(Path::new("/nonexistent"), &check, &s, &landings(reference, recent), &[]);
+            tasks.into_iter().map(|t| t.summary).collect()
+        };
+        assert_eq!(summaries(&[10; 5], &[11; 5]), Vec::<String>::new());
+        assert!(summaries(&[10; 5], &[12; 5])[0].contains("median of the last 5"));
+        assert_eq!(
+            summaries(&[10; 5], &[10, 12, 12, 12, 12]),
+            ["uncovered_lines rose from 10 to 12 over the last 5 landings, c10 to c14"]
+        );
+    }
+
     /// A slow climb no TREND_LANDINGS landings show (6% a landing, a day
     /// apart) is a task, read from the median of the landings TREND_DAYS
     /// back to the median of the last ones; a swing within the
