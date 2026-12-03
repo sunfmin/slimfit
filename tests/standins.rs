@@ -123,10 +123,11 @@ const SWIFT: Lang = Lang {
     test_steps: &["swift test", "xcrun llvm-cov"],
     runs_tests: "swift test",
     reach_steps: &[],
-    mutants_tool: "muter",
-    mutants_step: "muter run",
+    // `swiftc` compiles the preset's mutator, which runs it.
+    mutants_tool: "swiftc",
+    mutants_step: "swift-mutants",
     source: "Sources/Calc/Calc.swift",
-    mutates: None,
+    mutates: Some((|s| s.replace("return a + b", "return a + b // a change"), SWIFT_PICK)),
 };
 const PYTHON: Lang = Lang {
     name: "python",
@@ -145,7 +146,7 @@ const PYTHON: Lang = Lang {
 /// The tools the stand-in binary answers to, and what slimfit and the
 /// presets' shell lines need from the host.
 const STANDINS: &[&str] =
-    &["cargo", "cargo-nextest", "llvm-profdata", "llvm-cov", "go", "swift", "xcrun", "muter", "npx", "uv"];
+    &["cargo", "cargo-nextest", "llvm-profdata", "llvm-cov", "go", "swift", "swiftc", "xcrun", "npx", "uv"];
 const HOST: &[&str] = &[
     "sh", "git", "find", "head", "basename", "mv", "cat", "sed", "grep", "xargs", "getconf", "cut", "sort", "mkdir",
     "nice",
@@ -359,9 +360,10 @@ fn every_preset_through_its_standins() {
     rust_runs_every_test_whatever_fails();
 
     go();
+    swift();
     python();
     redundant_test_walk();
-    for lang in [&TYPESCRIPT, &KOTLIN, &SWIFT] {
+    for lang in [&TYPESCRIPT, &KOTLIN] {
         let s = Sample::new(lang);
         measures_through_its_tools(&s, lang, false);
         faults_reach_the_agent(&s, lang);
@@ -496,7 +498,7 @@ fn faults(json: &Value) -> String {
 /// their reports (a mutants tool's exit is covered in `rust`). No report
 /// is, and the error names the report and ends with the tool's own words.
 /// The mutants tool runs only on a change, and only where it can list its
-/// mutants and run them by name (Rust's and Python's); its listing runs
+/// mutants and run them by name (all but TypeScript's and Kotlin's); its listing runs
 /// first, and fails only with a failing exit.
 fn faults_reach_the_agent(s: &Sample, lang: &Lang) {
     let mutates = lang.mutates.is_some();
@@ -512,8 +514,10 @@ fn faults_reach_the_agent(s: &Sample, lang: &Lang) {
     } else {
         &["next", "--fresh"]
     };
-    let missing = if mutates { "listed no mutants of the change" } else { "_report at" };
     for tool in tools {
+        // The listing runs first: only the mutants tool missing fails it.
+        let missing =
+            if mutates && tool == lang.mutants_tool { "listed no mutants of the change" } else { "_report at" };
         let link = s.unlink(tool);
         s.error(args, &[missing, "fix: fix the command's failure in its log", tool]);
         s.relink(&link);
@@ -1111,6 +1115,51 @@ const PYTHON_PICK: &str = "src/calc.py:2:14: replace + with - in add";
 /// first, and miss the second (they test 30, not 18).
 const GO_PICK: &str = "calc.go:4:11: replace + with - in Add";
 const GO_SURVIVOR: &str = "calc.go:14:13: replace >= with > in IsAdult";
+
+/// A change's mutants of the Swift sample's real list: its tests catch the
+/// first, and miss the second (they test 18, where `<=` holds too).
+const SWIFT_PICK: &str = "Sources/Calc/Calc.swift:2:14: replace + with - in add";
+const SWIFT_SURVIVOR: &str = "Sources/Calc/Calc.swift:11:47: replace >= with <= in isAdult";
+
+/// Swift's sample: a change's mutants are listed by the preset's mutator,
+/// each pick runs by its name, and the one the sample's test of 18 misses
+/// is reported as surviving; `ratchet` then writes the change's record.
+fn swift() {
+    let s = Sample::new(&SWIFT);
+    measures_through_its_tools(&s, &SWIFT, false);
+    git(&s.repo, &["commit", "-qam", "measured"]);
+    git(&s.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    s.take();
+    faults_reach_the_agent(&s, &SWIFT);
+    let source = s.repo.join(SWIFT.source);
+    let changed = std::fs::read_to_string(&source).unwrap().replace("age >= 18 }", "age >= 18 } // a change");
+    std::fs::write(&source, changed).unwrap();
+    let listed = s.ok(&["check", "--mutants"]);
+    let names: Vec<&str> =
+        listed["candidates"]["swift"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, [SWIFT_PICK, SWIFT_SURVIVOR], "{listed:#}");
+    let (code, check, _) =
+        s.slimfit(&["check", "--mutants", SWIFT_PICK, SWIFT_SURVIVOR, "--why", "the sum", "the bound"]);
+    let outcomes: Vec<&str> =
+        check["mutated"]["swift"]["picks"].as_array().unwrap().iter().map(|p| p["outcome"].as_str().unwrap()).collect();
+    assert_eq!((code, outcomes), (1, vec!["killed", "survived"]), "{check:#}");
+    // Each pick by its name, one `-F` each.
+    let run = s.take().into_iter().rfind(|c| c.step == SWIFT.mutants_step).unwrap();
+    assert_eq!(run.args.iter().filter(|a| *a == "-F").count(), 2, "{:?}", run.args);
+    let ratchet = s.ok(&[
+        "ratchet",
+        "--loosen",
+        "survived_mutants",
+        "--reason",
+        "a stand-in's survivor",
+        "--picker",
+        "p:1:m",
+        "--author",
+        "a:2:m",
+    ]);
+    let records = std::fs::read_dir(s.repo.join(".slimfit/mutants")).unwrap().count();
+    assert_eq!(records, 1, "{ratchet:#}");
+}
 
 /// Go's sample also: a command line the tool would not take is refused by
 /// its stand-in, so a preset that drifts from its tool fails here, not on

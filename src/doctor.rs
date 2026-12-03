@@ -132,6 +132,8 @@ struct Tool {
 
 /// Go, for its tests and the mutator its preset builds (`go.mod`'s version or later).
 const GO_INSTALL: &str = "`brew install go`";
+/// Swift, for its tests and the mutator its preset compiles.
+const SWIFT_INSTALL: &str = "install Xcode, or a Swift toolchain from swift.org";
 
 const TOOLS: &[Tool] = &[
     Tool { needle: "cargo ", exe: Some("cargo"), install: "install Rust: `curl https://sh.rustup.rs -sSf | sh`" },
@@ -141,8 +143,9 @@ const TOOLS: &[Tool] = &[
     Tool { needle: "go test", exe: Some("go"), install: GO_INSTALL },
     // The Go preset's mutator, built from source (ADR 0018).
     Tool { needle: "go build", exe: Some("go"), install: GO_INSTALL },
-    Tool { needle: "swift test", exe: Some("swift"), install: "install Xcode, or a Swift toolchain from swift.org" },
-    Tool { needle: "muter", exe: Some("muter"), install: "`brew install muter-mutation-testing/formulae/muter`" },
+    Tool { needle: "swift test", exe: Some("swift"), install: SWIFT_INSTALL },
+    // The Swift preset's mutator, compiled from source (ADR 0020).
+    Tool { needle: "swiftc ", exe: Some("swiftc"), install: SWIFT_INSTALL },
     Tool { needle: "npx ", exe: Some("npx"), install: "install Node.js: `brew install node`" },
     Tool { needle: "uv run", exe: Some("uv"), install: "`brew install uv`" },
     Tool { needle: "gradlew", exe: None, install: "`brew install openjdk@21`, then set `JAVA_HOME` to it" },
@@ -638,7 +641,7 @@ mod tests {
         assert_eq!(named, ["cargo-llvm-cov", "cargo-nextest", "cargo-mutants"], "{f:#?}");
         assert!(f[0].what.contains("test command") && f[2].what.contains("mutants command"), "{f:#?}");
         assert!(f[0].fix.contains("cargo install cargo-llvm-cov"), "{f:#?}");
-        for (preset, missing) in [("go", "go"), ("swift", "muter"), ("kotlin", "a JDK")] {
+        for (preset, missing) in [("go", "go"), ("swift", "swiftc"), ("kotlin", "a JDK")] {
             let r = repo(&[(config::FILE, &format!("[[suite]]\nname = \"s\"\npreset = \"{preset}\"\n"))]);
             let bin = every_tool();
             let mut h = host(&bin);

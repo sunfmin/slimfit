@@ -1,10 +1,10 @@
 //! Stand-ins for the tools slimfit drives, for slimfit's own tests: one
 //! binary, linked under each tool's name (`cargo`, `cargo-nextest`,
-//! `llvm-profdata`, `llvm-cov`, `go`, `swift`, `xcrun`, `muter`, `npx`,
+//! `llvm-profdata`, `llvm-cov`, `go`, `swift`, `swiftc`, `xcrun`, `npx`,
 //! `gradlew`, `uv`) into a directory placed
 //! first on PATH, under a Go test binary's (`<package>.test`) where `go
-//! test -c` builds one, and under the Go preset's mutator (`go-mutants`)
-//! where `go build` builds it. It reads the arguments as the real tool does, refuses
+//! test -c` builds one, and under the Go and Swift presets' mutators
+//! (`go-mutants`, `swift-mutants`) where `go build` and `swiftc` build them. It reads the arguments as the real tool does, refuses
 //! (exit 64, no report) what the real tool would not take, and writes the
 //! real reports of `testdata/<language>/reports` where the real tool
 //! writes its own. Its state is one JSON file (see `state.rs`): every call
@@ -109,8 +109,8 @@ fn main() {
         "gradlew" if args.iter().any(|a| a == "pitest") => "gradlew pitest".to_string(),
         "gradlew" => "gradlew test".to_string(),
         "go" if args.iter().any(|a| a == "-c") => "go test -c".to_string(),
-        // The Go preset's mutator, run from where `go build` put it.
-        "go-mutants" => "go-mutants".to_string(),
+        // The Go and Swift presets' mutators, run from where their build put them.
+        "go-mutants" | "swift-mutants" => tool.clone(),
         // A Go test binary: its step is the flag it was run with.
         t if t.ends_with(".test") => format!("{t} {}", args.first().map_or("", |a| a.split('=').next().unwrap_or(""))),
         "uv" => format!("uv {}", uv_program(args).map(|(p, _)| p).unwrap_or_default()),
@@ -129,10 +129,11 @@ fn main() {
         "cargo-nextest" => nextest(args, &dir, &state.reports, fault.first_test_fails),
         "go" => go(&sub, args, &dir, &state.reports),
         t if t.ends_with(".test") => go_test_binary(args, &state.reports),
-        "go-mutants" => go_mutants(args, &dir, &state.reports),
+        "go-mutants" => mutator(args, &dir, &state.reports, GO_MUTANTS_OUTCOMES),
         "swift" => swift(&sub, args, &dir),
+        "swiftc" => swiftc(args),
+        "swift-mutants" => mutator(args, &dir, &state.reports, SWIFT_MUTANTS_OUTCOMES),
         "xcrun" => xcrun(args, &dir),
-        "muter" => muter(&sub, args),
         "gradlew" => gradlew(args),
         "npx" => npx(&sub, args),
         "uv" => uv(args, &dir, &state.reports),
@@ -786,19 +787,38 @@ fn go_build(args: &[String]) -> Result<Work, Refusal> {
             return Err(format!("go build: no {f}"));
         }
     }
-    let me = std::env::current_exe().unwrap();
-    let binary = here.join(out);
-    let prepare: Box<dyn FnOnce()> = Box::new(move || {
-        let _ = std::fs::remove_file(&binary);
-        std::os::unix::fs::symlink(me, binary).unwrap();
-    });
-    Ok(Work { prepare: vec![prepare], ..Work::default() })
+    Ok(Work { prepare: vec![built(here.join(out))], ..Work::default() })
 }
 
-/// The Go preset's mutator, given cargo-mutants' flags: lists the real
-/// list's mutants the diff touches, or writes the outcomes of those `-F`
-/// names to `--output`, keeping beside it the plan `$SLIMFIT_SELECT` names.
-fn go_mutants(args: &[String], dir: &Path, reports: &Path) -> Result<Work, Refusal> {
+/// Puts this stand-in where a mutator's build writes the mutator.
+fn built(binary: PathBuf) -> Box<dyn FnOnce()> {
+    let me = std::env::current_exe().unwrap();
+    Box::new(move || {
+        let _ = std::fs::remove_file(&binary);
+        std::os::unix::fs::symlink(me, binary).unwrap();
+    })
+}
+
+/// `swiftc -swift-version <the pinned one> -o swift-mutants main.swift` in
+/// the directory the Swift preset writes its mutator to: this stand-in,
+/// under the mutator's name.
+fn swiftc(args: &[String]) -> Result<Work, Refusal> {
+    let want = ["-swift-version", SWIFT_MUTANTS_SWIFT, "-o", "swift-mutants", "main.swift"];
+    if args != want {
+        return Err(format!("swiftc: only {want:?} stands in, not {args:?}"));
+    }
+    let here = std::env::current_dir().unwrap();
+    if !here.join("main.swift").is_file() {
+        return Err("swiftc: no main.swift".into());
+    }
+    Ok(Work { prepare: vec![built(here.join("swift-mutants"))], ..Work::default() })
+}
+
+/// The Go or Swift preset's mutator, given cargo-mutants' flags: lists the
+/// real list's mutants the diff touches, or writes the real `outcomes` of
+/// those `-F` names to `--output`, keeping beside it the plan
+/// `$SLIMFIT_SELECT` names.
+fn mutator(args: &[String], dir: &Path, reports: &Path, outcomes: &str) -> Result<Work, Refusal> {
     let output = PathBuf::from(need(args, "--output")?);
     let diff = need(args, "--in-diff")?;
     let text = std::fs::read_to_string(&diff).map_err(|e| format!("--in-diff {diff}: {e}"))?;
@@ -814,7 +834,7 @@ fn go_mutants(args: &[String], dir: &Path, reports: &Path) -> Result<Work, Refus
         let text = std::fs::read_to_string(&plan).map_err(|e| format!("SLIMFIT_SELECT: {e}"))?;
         files.push((output.with_file_name("standin-plan.json"), text));
     }
-    Ok(Work { copies: vec![(GO_MUTANTS_OUTCOMES.into(), output)], named: Some(kept), files, ..Work::default() })
+    Ok(Work { copies: vec![(outcomes.into(), output)], named: Some(kept), files, ..Work::default() })
 }
 
 /// `swift test`: XCTest's xunit at the path given, swift-testing's beside
@@ -866,19 +886,6 @@ fn xcrun(args: &[String], dir: &Path) -> Result<Work, Refusal> {
         }
     }
     Ok(Work { stdout: Some("lcov.info".into()), ..Work::default() })
-}
-
-fn muter(sub: &str, args: &[String]) -> Result<Work, Refusal> {
-    match sub {
-        "init" => Ok(Work { copies: vec![("../muter.conf.yml".into(), "muter.conf.yml".into())], ..Work::default() }),
-        "run" => {
-            if value(args, "--format").as_deref() != Some("json") {
-                return Err("no --format json".into());
-            }
-            Ok(Work { copies: vec![("muter-survived.json".into(), need(args, "--output")?.into())], ..Work::default() })
-        }
-        _ => Err(format!("no subcommand {sub:?}")),
-    }
 }
 
 /// `./gradlew <task>...`: each task's report where its plugin writes it.
