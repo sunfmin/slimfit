@@ -123,25 +123,25 @@ impl crate::cli::GrowthArgs {
     /// net. Which flags need which, clap holds; refused here: a field not
     /// one line, or the reviewer the author.
     pub fn record(&self, tree: &str, lines: i64) -> Result<Record> {
-        let given = [&self.serves, &self.considered, &self.reviewer, &self.author].map(|v| Some(v.clone()));
-        let verdict = [&self.as_is, &self.cut, &self.answer];
-        if given.iter().chain(verdict).any(|v| v.is_some() && one_line(v).is_none()) {
-            return Err(crate::fault::fault(
-                "a growth record with a field that is not one line",
-                format!("{JUSTIFY_GROWTH}; `slimfit record-growth --help` lists the flags"),
-            ));
-        }
-        let [serves, considered, reviewer, author] = given.map(|v| one_line(&v).unwrap_or_default());
+        let line = |v: &str| {
+            Some(v.trim()).filter(|v| !v.is_empty() && !v.contains('\n')).map(String::from).ok_or_else(|| {
+                crate::fault::fault(
+                    "a growth record with a field that is not one line",
+                    format!("{JUSTIFY_GROWTH}; `slimfit record-growth --help` lists the flags"),
+                )
+            })
+        };
+        let maybe = |v: &Option<String>| v.as_deref().map(line).transpose();
         let r = Record {
             tree: tree.into(),
             lines,
-            serves,
-            considered,
-            reviewer,
-            author,
-            as_is: one_line(&self.as_is),
-            cut: one_line(&self.cut),
-            answer: one_line(&self.answer),
+            serves: line(&self.serves)?,
+            considered: line(&self.considered)?,
+            reviewer: line(&self.reviewer)?,
+            author: line(&self.author)?,
+            as_is: maybe(&self.as_is)?,
+            cut: maybe(&self.cut)?,
+            answer: maybe(&self.answer)?,
         };
         if !r.reviewed_by_another() {
             return Err(crate::fault::fault(
@@ -151,9 +151,4 @@ impl crate::cli::GrowthArgs {
         }
         Ok(r)
     }
-}
-
-/// `v` trimmed, when it is one line and not blank.
-fn one_line(v: &Option<String>) -> Option<String> {
-    v.as_deref().map(str::trim).filter(|v| !v.is_empty() && !v.contains('\n')).map(String::from)
 }

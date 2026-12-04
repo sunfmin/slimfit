@@ -532,9 +532,8 @@ mod answer_tests {
         let f = faults(repo, "record-mutants --picker p --author a");
         assert!(f[0].fault.contains("survived_mutants") && f[0].fix.contains("--loosen survived_mutants"), "{f:?}");
         assert!(!repo.join(crate::landing::DIR).exists(), "a refused record-mutants writes no record");
-        // The records' flags are not `ratchet`'s: it names the command that takes them.
-        let f = faults(repo, "ratchet --loosen survived_mutants --reason r --picker p");
-        assert!(f[0].fault.contains("`--picker`") && f[0].fix.contains("`slimfit record-mutants`"), "{f:?}");
+        // The records' flags are not `ratchet`'s.
+        assert!(faults(repo, "ratchet --picker p")[0].fault.contains("unexpected argument '--picker'"));
         slimfit(repo, "ratchet --loosen survived_mutants --reason r").unwrap();
         let (out, _) = slimfit(repo, "record-mutants --picker p --author a").unwrap();
         let record = out["record"].as_str().unwrap().to_string();

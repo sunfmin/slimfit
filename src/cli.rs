@@ -702,17 +702,6 @@ pub(crate) fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
             "measure the change's mutants instead: `slimfit check --mutants` (then `slimfit next` for its tasks)",
         ));
     }
-    if args.iter().skip(1).any(|a| a == "ratchet")
-        && let Some((flag, cmd)) = moved_from_ratchet(&args)
-    {
-        return Err(fault::fault(
-            format!("`ratchet` takes no `{flag}`: it writes the baseline, not the change's records"),
-            format!(
-                "write the record with `slimfit {cmd}` and those flags (`slimfit {cmd} --help`); run `slimfit \
-                 ratchet` without them"
-            ),
-        ));
-    }
     if let Some(cmd) = args.iter().skip(1).find(|a| *a == "next" || *a == "ratchet" || *a == "record-mutants")
         && args.iter().any(|a| a == "--mutants")
     {
@@ -759,21 +748,6 @@ pub(crate) fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         Cmd::Help { .. } => unreachable!("`parse` answers it"),
     };
     Ok((at.repo.clone(), cli.command))
-}
-
-/// The first of `args` that is a flag of a record's command and not of
-/// `ratchet`, which wrote the records once, with that command's name.
-fn moved_from_ratchet(args: &[std::ffi::OsString]) -> Option<(String, String)> {
-    let cli = <Cli as clap::CommandFactory>::command();
-    let longs = |name: &str| -> Vec<String> {
-        let cmd = cli.find_subcommand(name).expect("a command of slimfit");
-        cmd.get_arguments().filter_map(|a| a.get_long()).map(|l| format!("--{l}")).collect()
-    };
-    let ratchet = longs("ratchet");
-    let flag = |a: &std::ffi::OsString| a.to_str().map(|a| a.split('=').next().unwrap_or(a).to_string());
-    args.iter().filter_map(flag).filter(|f| !ratchet.contains(f)).find_map(|f| {
-        ["record-mutants", "record-growth"].into_iter().find(|c| longs(c).contains(&f)).map(|c| (f, c.to_string()))
-    })
 }
 
 /// The command line, read against the manual. What `--help`, `-h` and
