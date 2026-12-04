@@ -795,7 +795,7 @@ mod tests {
     /// group, every placeholder and topic link names something, every shared
     /// flag comes from agent-help. One fault is let through, `ratchet`'s
     /// options past agent-help's bound, at exactly the count it has, until
-    /// its records move to a command of their own (slimfit#192).
+    /// the change's records move to a command of their own.
     #[test]
     fn the_manual_is_whole() {
         let Err(error) = agent_help::check(&super::help()) else { return };
