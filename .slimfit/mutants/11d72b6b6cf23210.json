@@ -1,0 +1,7 @@
+{
+  "tree": "fee927d05a020a92af0691eb75006796fc40c3ab+d1fba762150c532c",
+  "picker": "codex:01a23f46-d9a4-7333-abba-70865d3e41ae:default",
+  "author": "claude-code:c8c1f1c8-cfc2-5a87-81a6-1eb7b88e0131:opus",
+  "none": "Every candidate replaces the entire command dispatcher with null JSON and a fixed exit code, so any test that checks a command’s JSON response will kill all three.",
+  "added_lines": 9
+}
