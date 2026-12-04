@@ -1,0 +1,34 @@
+{
+  "tree": "37cf6ffa21123ae377eeb3dd99cc1f4fc05bf399+d1fba762150c532c",
+  "picker": "codex:01a23f60-2b52-7661-8856-6935d401545e:default",
+  "author": "claude-code:fd07eeac-58c5-563e-bb6c-982d85f61e6f:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/ratchet.rs:620:13: replace || with && in recordable",
+        "why": "A mixed-suite run should accept a clean suite alongside a suite whose survivors were loosened, while the shown boundary tests use one suite.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/main.rs:227:25: replace && with || in run",
+        "why": "A mutant-record dry run could preview the correct file while silently clearing first outcomes needed by the real write.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/main.rs:227:46: replace == with != in run",
+        "why": "The written record could contain the correct first outcomes while leaving them cached for the next record.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/cli.rs:705:85: replace || with && in read",
+        "why": "Passing `--mutants` directly to `record-mutants` could lose its dedicated diagnostic while valid record commands still pass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 144
+}

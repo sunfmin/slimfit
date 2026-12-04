@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 7791,
-      "test_lines": 6120,
+      "prod_lines": 7829,
+      "test_lines": 6112,
       "tests": 147,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 5378,
+      "covered_lines": 5390,
       "uncovered_lines": 39
     }
   },
@@ -143,30 +143,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit::bin/slimfit::answer_tests::a_landing_recorded_after_mutants_keeps_its_time",
-      "hash": "bd2a516880a73055",
-      "reason": "No assertion maps: it checks test_seconds kept across a --mutants run and the test_seconds rising-trend, driven by a clock in the test command; the other checks mutants_target at a base. Setups conflict: mutants_target=base removes the per-landing record this test's ratchet makes, and growth_allowance=4 fails its three landings."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit::bin/slimfit::answer_tests::a_kept_span_returns_once_a_line_of_it_changes",
-      "hash": "327e1b31d50049d9",
-      "reason": "No assertion maps: it checks keep of an uncovered span, its refusal, its replacement, its return on an edit and the ratchet dropping it; the other checks empty answers on an uninitialised repo. Setups conflict: this one needs covered_sample's coverage paths and an init commit, under which the other's next --all counts (only slow-test) no longer hold."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit::bin/slimfit::answer_tests::new_uncovered_lines_are_named_not_failed",
-      "hash": "243284a356cfe7b1",
-      "reason": "No assertion maps: it checks uncovered_lines rising without failing check, new_spans, the ratchet keeping the low bound and refusing to loosen it; the other checks the no-name --mutants listing with mutants_command=true and that nothing is measured. Setups conflict: this one measures (covered_sample, a target lacking unused's body), the other must measure nothing."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
-      "hash": "c003009fd0fe1eac",
-      "reason": "no assertion maps: it checks the mutants record (ADR 0008), the other the growth record (ADR 0012); the setups conflict, since the other's growth_allowance = 4 would fail this test's merged 6-line landing with unrecorded_growth, and one test would hide which gate failed"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
       "kind": "slow-test",
       "hash": "c003009fd0fe1eac",
@@ -194,12 +170,6 @@
       "seconds": 1.4329999999999998,
       "suite_seconds": 31.544,
       "reason": "its time is ~11 runs of the real slimfit against a real git repo (about 120 git processes) and a real worktree of the tree the change starts from; each run checks a step of the removed-tests flow end to end, so fewer would test less"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit::bin/slimfit::answer_tests::a_promotion_samples_its_range_and_records_it_with_its_picks",
-      "hash": "fd2c427dc1288aca",
-      "reason": "No assertion maps: it checks a promotion's sample (draws, same tip draws the same, sample record beside the range's, report's sampled tally), while a_pick_killed_after_it_survived_keeps_its_first_outcome checks a pick's first outcome kept in its record and report. Setups conflict: promotion_repo with mutants_target versus sample_repo whose mutation tool's outcomes are rewritten mid-test, which would change the sampled survivors this test asserts; a merge would hide which behaviour failed."
     }
   ],
   "kept_files": [
@@ -258,8 +228,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 40,
-      "test_seconds": 40.91
+      "uncovered_lines": 41,
+      "test_seconds": 36.91
     }
   }
 }
