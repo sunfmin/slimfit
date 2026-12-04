@@ -103,18 +103,18 @@ impl Record {
         serde_json::from_str::<Record>(text).is_ok_and(|r| r.picked_by_another())
     }
 
-    /// The record `ratchet` writes of `m`: its picks, or, with
-    /// `no_mutants`, why none was picked; `None` when there is neither.
+    /// The record `record-mutants` writes of `m`: its picks, or, with
+    /// `no_mutants`, why none was picked; refused when there is neither.
     /// Either names its picker and the change's author, who differ
     /// (slimfit#58), and from the landing `held`, the source lines it adds
     /// (`added_lines`) and the tests it removes (`removed_tests`).
     pub fn of(
         m: &Measurement,
         no_mutants: Option<String>,
-        picker: Option<String>,
-        author: Option<String>,
+        picker: &str,
+        author: &str,
         held: Option<Held>,
-    ) -> Result<Option<Record>> {
+    ) -> Result<Record> {
         let picks: BTreeMap<String, Vec<Pick>> = m
             .suites
             .iter()
@@ -137,16 +137,13 @@ impl Record {
             none => none,
         };
         if picks.is_empty() && none.is_none() {
-            if picker.is_some() || author.is_some() {
-                return Err(fault(
-                    "--picker or --author, but no record to name them in: this tree's measurement ran no picks",
-                    "run the picks first (`slimfit check --mutants <name>... --why <why>...`), or add `--no-mutants \
-                     \"<the picker's why>\"`",
-                ));
-            }
-            return Ok(None);
+            return Err(fault(
+                "no picks to record: this tree's measurement ran none",
+                "run the picks first (`slimfit check --mutants <name>... --why <why>...`), or add `--no-mutants \
+                 \"<the picker's why>\"`",
+            ));
         }
-        let id = |v: Option<String>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty() && !v.contains('\n'));
+        let id = |v: &str| Some(v.trim().to_string()).filter(|v| !v.is_empty() && !v.contains('\n'));
         let record = Record {
             tree: m.tree.clone(),
             picker: id(picker).unwrap_or_default(),
@@ -165,10 +162,10 @@ impl Record {
             return Err(fault(
                 what,
                 "ask a second agent to pick, never yourself: it reads the goal (`slimfit help picker`), the change's \
-                 diff and the candidates, nothing else; then `slimfit ratchet --picker <its id> --author <yours>`",
+                 diff and the candidates, nothing else; then `slimfit record-mutants --picker <its id> --author <yours>`",
             ));
         }
-        Ok(Some(record))
+        Ok(record)
     }
 }
 
@@ -185,31 +182,24 @@ pub fn file_in(dir: &str, record: &impl Serialize) -> Result<(String, String)> {
     Ok((format!("{dir}/{}.json", hash(&text)), text))
 }
 
-/// The records one `ratchet` writes of a change beside the baseline, each as
-/// its path in the repo and its text; `None` where its flags ask for none.
-pub struct ChangeRecords {
-    pub mutants: Option<(String, String)>,
-    pub growth: Option<(String, String)>,
-}
-
-impl crate::cli::RecordArgs {
-    /// The records these flags ask for of `m`, the measurement of `tree` in
-    /// `repo`: its mutants record (with each pick's first outcome) and its
-    /// growth record, refused as `Record::of` and `GrowthArgs::record` refuse.
-    /// The landing is read only when a record is asked for; `--author` given
-    /// with only a growth record's flags names no mutants record.
-    pub fn records(self, repo: &Path, cfg: &Config, tree: &Tree, m: &Measurement) -> Result<ChangeRecords> {
-        let crate::cli::RecordArgs { no_mutants, picker, author, growth } = self;
-        let asked = growth.serves.is_some() || picker.is_some() || no_mutants.is_some();
-        let held = if asked { hold(repo, cfg, tree, false)? } else { None };
-        let grown = held.as_ref().map_or(0, |h| h.growth);
-        let growth = growth.record(&m.tree, grown, author.as_deref())?;
-        let growth = growth.map(|r| file_in(crate::growth::DIR, &r)).transpose()?;
-        let author = author.filter(|_| growth.is_none() || picker.is_some() || no_mutants.is_some());
-        let mutants = Record::of(m, no_mutants, picker, author, held)?;
-        let mutants = mutants.map(|r| file_in(DIR, &r.with_firsts(repo))).transpose()?;
-        Ok(ChangeRecords { mutants, growth })
-    }
+/// The change's record of its mutants, as `record-mutants` writes it of `m`,
+/// the measurement of `tree` in `repo`: its path in the repo and its text,
+/// each pick with its first outcome; refused as `Record::of` refuses.
+/// Refused too when `ratchet` would refuse `m` but for the survivors the
+/// change loosened in the baseline since it starts.
+pub fn record_mutants(
+    s: &crate::session::Session,
+    m: &Measurement,
+    no_mutants: Option<String>,
+    picker: &str,
+    author: &str,
+) -> Result<(String, String)> {
+    let held = hold(&s.repo, &s.cfg, &s.tree, false)?;
+    let from = held.as_ref().map(|h| h.from.as_str());
+    let at_from = from.map(|f| git::files_at(&s.repo, f, &[crate::ratchet::FILE.into()])).transpose()?;
+    let at_from = at_from.into_iter().flatten().flatten().next().and_then(|t| serde_json::from_str(&t).ok());
+    crate::ratchet::recordable(&s.base, &at_from.unwrap_or_default(), m, &s.cfg.check)?;
+    file_in(DIR, &Record::of(m, no_mutants, picker, author, held)?.with_firsts(&s.repo))
 }
 
 /// The `.json` files in the working copy's `dir`: (path in the repo, text).
@@ -763,24 +753,21 @@ mod t {
             };
             Measurement { tree: "t".into(), with_mutants: picked, suites: vec![s] }
         };
-        let of = |picked, none: Option<&str>, picker: Option<&str>, author: Option<&str>| {
-            Record::of(&m(picked), none.map(Into::into), picker.map(Into::into), author.map(Into::into), None)
+        let of = |picked, none: Option<&str>, picker, author| {
+            Record::of(&m(picked), none.map(Into::into), picker, author, None)
         };
-        let refused = |r: Result<Option<Record>>| crate::fault::of(r.unwrap_err()).remove(0).fault;
-        assert!(refused(of(true, Some("x"), Some("p"), Some("a"))).contains("ran picked mutants"));
+        let refused = |r: Result<Record>| crate::fault::of(r.unwrap_err()).remove(0).fault;
+        assert!(refused(of(true, Some("x"), "p", "a")).contains("ran picked mutants"));
         for blank in [" ", "a\nb"] {
-            assert_eq!(refused(of(false, Some(blank), Some("p"), Some("a"))), "--no-mutants without a reason");
+            assert_eq!(refused(of(false, Some(blank), "p", "a")), "--no-mutants without a reason");
         }
-        for (picker, author) in [(Some("p"), Some("a")), (Some("p"), None), (None, Some("a"))] {
-            assert!(refused(of(false, None, picker, author)).contains("no record to name them in"));
-        }
-        assert_eq!(of(false, None, None, None).unwrap(), None);
+        assert!(refused(of(false, None, "p", "a")).contains("no picks to record"));
         for (picked, none) in [(true, None), (false, Some("x"))] {
-            for (picker, author) in [(None, None), (Some("p"), None), (None, Some("a")), (Some(" "), Some("a"))] {
+            for (picker, author) in [("", ""), ("p", ""), ("", "a"), (" ", "a"), ("p\nq", "a")] {
                 assert!(refused(of(picked, none, picker, author)).contains("without `--picker` and `--author`"));
             }
-            assert!(refused(of(picked, none, Some("me"), Some(" me "))).contains("--picker is the change's author"));
-            let r = of(picked, none, Some(" p "), Some("a")).unwrap().unwrap();
+            assert!(refused(of(picked, none, "me", " me ")).contains("--picker is the change's author"));
+            let r = of(picked, none, " p ", "a").unwrap();
             assert_eq!(
                 (r.picker.as_str(), r.author.as_str(), r.none.is_some(), r.picks.len()),
                 ("p", "a", !picked, picked as usize)
@@ -788,7 +775,7 @@ mod t {
         }
         // From the landing, the lines it adds; the working copy's records list picks against them, by path.
         let held = Held { lines: 40, ..Default::default() };
-        let r = Record::of(&m(true), None, Some("p".into()), Some("a".into()), Some(held)).unwrap().unwrap();
+        let r = Record::of(&m(true), None, "p", "a", Some(held)).unwrap();
         assert_eq!(r.added_lines, Some(40));
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join(DIR)).unwrap();

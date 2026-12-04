@@ -12,7 +12,7 @@
 
 **Task list**: what `slimfit next` answers of a measurement: the tasks of the kind asked, cheapest first and capped per kind and suite, their counts before the cap, the redundant-test candidates, the notes on what was not measured and the `next` step. `tasks::next` is the one place it is built; the command only measures. _Avoid_: task queue, todo.
 
-**Change records**: the mutants record and the growth record one `slimfit ratchet` writes of a change beside the baseline, as `--picker`/`--no-mutants` and the growth flags ask, under one `--author`. `RecordArgs::records` (in `landing`) is the one place they are built from a measurement and the landing; the command only writes those not there yet. _Avoid_: ratchet files.
+**Change records**: the mutants record (`slimfit record-mutants`, built by `landing::record_mutants` from the measurement and the landing) and the growth record (`slimfit record-growth`, built by `GrowthArgs::record` from the landing alone) of a change, each a file named by its contents, kept apart from the baseline `slimfit ratchet` writes; a command writes its record only when it is not there yet. _Avoid_: ratchet files.
 
 **Candidate listing**: what `slimfit check --mutants` with no name answers of a change: its candidates per suite, each removed test once in a table they index, grouped per function past the budget, or one function's in full under `--function`, with the `next` step for the picker. `listing::of` is the one place it is built and `Listing::next` the one place its `next` is said; the command only adds the landing. _Avoid_: mutant list, candidates dump.
 

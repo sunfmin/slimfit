@@ -112,39 +112,36 @@ pub fn grown(repo: &Path, cfg: &Config, tree: &Tree, l: &Landing) -> Result<BTre
 /// What clears `unrecorded_growth`: the rule of every change past the allowance.
 pub const JUSTIFY_GROWTH: &str = "first cut what you can yourself; then ask a second agent, never yourself, \
      giving it only the goal (`slimfit help reviewer`) and the change's diff (`git diff <landing.from>`); when it \
-     answers as-is, `slimfit ratchet --serves \"<the issue>\" --considered \"<the code you weighed reusing or \
+     answers as-is, `slimfit record-growth --serves \"<the issue>\" --considered \"<the code you weighed reusing or \
      deleting>\" --as-is \"<its why>\" --reviewer <its id> --author <yours>`; when it names cuts, make them (if the \
-     change then grows no more than the allowance, no record is due) or answer each, then `slimfit ratchet --serves \
-     ... --considered ... --cut \"<what it named>\" --answer \"<what you did, or why not>\" --reviewer <its id> \
-     --author <yours>`; then commit .slimfit/growth/ with the change";
+     change then grows no more than the allowance, no record is due) or answer each, then `slimfit record-growth \
+     --serves ... --considered ... --cut \"<what it named>\" --answer \"<what you did, or why not>\" --reviewer <its \
+     id> --author <yours>`; then commit .slimfit/growth/ with the change";
 
 impl crate::cli::GrowthArgs {
-    /// The growth record these flags ask for, of `tree`, which adds `lines`
-    /// net, made by `author`; `None` when none is asked for. Which flags need
-    /// which, clap holds; refused here: a field not one line, no `--author`,
-    /// or the reviewer the author.
-    pub fn record(&self, tree: &str, lines: i64, author: Option<&str>) -> Result<Option<Record>> {
-        if self.serves.is_none() {
-            return Ok(None);
-        }
-        let author = author.map(String::from);
-        let given = [&self.serves, &self.considered, &self.reviewer, &author, &self.as_is, &self.cut, &self.answer];
-        if author.is_none() || given.iter().any(|v| v.is_some() && one_line(v).is_none()) {
-            return Err(crate::fault::fault(
-                "a growth record without `--author`, or with a field that is not one line",
-                format!("{JUSTIFY_GROWTH}; `slimfit ratchet --help` lists the flags"),
-            ));
-        }
+    /// The growth record these flags give, of `tree`, which adds `lines`
+    /// net. Which flags need which, clap holds; refused here: a field not
+    /// one line, or the reviewer the author.
+    pub fn record(&self, tree: &str, lines: i64) -> Result<Record> {
+        let line = |v: &str| {
+            Some(v.trim()).filter(|v| !v.is_empty() && !v.contains('\n')).map(String::from).ok_or_else(|| {
+                crate::fault::fault(
+                    "a growth record with a field that is not one line",
+                    format!("{JUSTIFY_GROWTH}; `slimfit record-growth --help` lists the flags"),
+                )
+            })
+        };
+        let maybe = |v: &Option<String>| v.as_deref().map(line).transpose();
         let r = Record {
             tree: tree.into(),
             lines,
-            serves: one_line(&self.serves).unwrap_or_default(),
-            considered: one_line(&self.considered).unwrap_or_default(),
-            reviewer: one_line(&self.reviewer).unwrap_or_default(),
-            author: one_line(&author).unwrap_or_default(),
-            as_is: one_line(&self.as_is),
-            cut: one_line(&self.cut),
-            answer: one_line(&self.answer),
+            serves: line(&self.serves)?,
+            considered: line(&self.considered)?,
+            reviewer: line(&self.reviewer)?,
+            author: line(&self.author)?,
+            as_is: maybe(&self.as_is)?,
+            cut: maybe(&self.cut)?,
+            answer: maybe(&self.answer)?,
         };
         if !r.reviewed_by_another() {
             return Err(crate::fault::fault(
@@ -152,11 +149,6 @@ impl crate::cli::GrowthArgs {
                 JUSTIFY_GROWTH.to_string(),
             ));
         }
-        Ok(Some(r))
+        Ok(r)
     }
-}
-
-/// `v` trimmed, when it is one line and not blank.
-fn one_line(v: &Option<String>) -> Option<String> {
-    v.as_deref().map(str::trim).filter(|v| !v.is_empty() && !v.contains('\n')).map(String::from)
 }

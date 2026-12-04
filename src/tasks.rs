@@ -265,8 +265,8 @@ fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&crate::lan
                      nothing observable, `slimfit ratchet --loosen survived_mutants --reason \"<why>\"`; one on a removed \
                      test's line (`removed`, indexes into `removed_tests`) is a test removed too many: put it back, or assert what it \
                      changes in the test it was merged into. Then \
-                     `slimfit ratchet --picker <its id> --author <yours>` writes the record; when it picked none, \
-                     `slimfit ratchet --no-mutants \"<its why>\" --picker <its id> --author <yours>`. Commit \
+                     `slimfit record-mutants --picker <its id> --author <yours>` writes the record; when it picked none, \
+                     `slimfit record-mutants --no-mutants \"<its why>\" --picker <its id> --author <yours>`. Commit \
                      .slimfit/ with the change."
                     .into(),
                 accept: TaskKind::PickMutants.accept().into(),
