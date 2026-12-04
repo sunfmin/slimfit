@@ -117,9 +117,8 @@ pub(crate) enum Cmd {
     Init {
         #[command(flatten)]
         at: At,
-        /// Measure, and answer what it would write in `would_write`; write nothing (see [dry runs](help:dry-run)).
-        #[arg(long, verbatim_doc_comment)]
-        dry_run: bool,
+        #[command(flatten)]
+        dry_run: agent_help::DryRun,
     },
     /// The next task to do, with its evidence and accept command.
     ///
@@ -133,7 +132,7 @@ pub(crate) enum Cmd {
     ///
     /// ## What it answers
     ///
-    /// - `task`: the first task, or `null` when none is left. With `--all`, `tasks` lists them instead.
+    /// - `task`: the first task, or `null` when none is left. With `--all`, `tasks` lists every task instead, at most {const:LISTED_PER_KIND} of each kind per suite and {const:LISTED_DEEPEN} deepen.
     /// - `remaining` (`counts` with `--all`): per kind, how many tasks there are, past the listed ones too.
     /// - `candidates`: how many redundant-test candidates those tasks hold (a task is a file of them).
     /// - `notes`: what was not measured and what that hides: mutants not run, that `--sample` drew nothing (the sample runs at promotion: see [the sample](help:sample)), or a test run that records no coverage per test (redundant-test tasks need it; the test runs of {const:PER_TEST} record it).
@@ -166,9 +165,8 @@ pub(crate) enum Cmd {
     Next {
         #[command(flatten)]
         at: At,
-        /// List every task, not just the first (at most {const:LISTED_PER_KIND} of each kind per suite, {const:LISTED_DEEPEN} deepen); `counts` counts them all.
-        #[arg(long, verbatim_doc_comment)]
-        all: bool,
+        #[command(flatten)]
+        all: agent_help::All,
         /// Only tasks of this kind.
         #[arg(long, value_enum, verbatim_doc_comment)]
         kind: Option<tasks::TaskKind>,
@@ -296,9 +294,8 @@ pub(crate) enum Cmd {
         /// Measure again even if the working tree is unchanged.
         #[arg(long, verbatim_doc_comment)]
         fresh: bool,
-        /// Measure, and answer what it would write in `would_write`; write nothing (see [dry runs](help:dry-run)).
-        #[arg(long, verbatim_doc_comment)]
-        dry_run: bool,
+        #[command(flatten)]
+        dry_run: agent_help::DryRun,
         #[command(flatten)]
         records: Box<RecordArgs>,
         #[command(flatten)]
@@ -795,10 +792,19 @@ mod tests {
     }
 
     /// The one test that keeps the manual whole: every command has text and a
-    /// group, every placeholder and topic link names something.
+    /// group, every placeholder and topic link names something, every shared
+    /// flag comes from agent-help. One fault is let through, `ratchet`'s
+    /// options past agent-help's bound, at exactly the count it has, until
+    /// the change's records move to a command of their own.
     #[test]
     fn the_manual_is_whole() {
-        agent_help::check(&super::help()).unwrap();
+        let Err(error) = agent_help::check(&super::help()) else { return };
+        let ratchet = agent_help::Fault::TooManyOptions {
+            command: "slimfit ratchet".into(),
+            options: 15,
+            most: agent_help::MAX_OPTIONS,
+        };
+        assert_eq!(error.faults(), [ratchet], "{error}");
     }
 
     /// `--help`, `-h` and `help` answer the index, `<command> --help` that

@@ -59,7 +59,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
     let head = git::open(&start)?;
     let repo = head.top.clone();
     match command {
-        Cmd::Init { dry_run, .. } => {
+        Cmd::Init { dry_run: agent_help::DryRun { dry_run }, .. } => {
             let mut writes = Writes { repo: &repo, dry_run, would: Default::default() };
             let created = !repo.join(config::FILE).exists();
             let cfg = if created {
@@ -98,7 +98,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                 EXIT_OK,
             ))
         }
-        Cmd::Next { all, kind, fresh, sample, .. } => {
+        Cmd::Next { all: agent_help::All { all }, kind, fresh, sample, .. } => {
             let s = Session::open(&head)?;
             let m = s.measure(measure::Options { fresh, ..Default::default() })?;
             let mut list = tasks::next(&repo, &s.tree, &s.cfg, &m, &s.base, kind)?;
@@ -171,7 +171,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                 code,
             ))
         }
-        Cmd::Ratchet { loosen, reason, fresh, dry_run, records, against, .. } => {
+        Cmd::Ratchet { loosen, reason, fresh, dry_run: agent_help::DryRun { dry_run }, records, against, .. } => {
             let s = Session::open(&head)?.against(against.target);
             let old = &s.base;
             // Timed as a gate times it: a test run inside `--mutants` takes the
