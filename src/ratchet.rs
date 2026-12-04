@@ -430,8 +430,8 @@ pub const PICK_THE_MUTANTS: &str = "list the change's mutants (`slimfit check --
      to pick, never yourself: give it the goal (`slimfit help picker`), the change's diff and the candidates, nothing \
      of your reasoning; run its picks at background priority, never in a gate: `factorium worker exclusive \
      --background -- slimfit check --mutants <name>... --why <why>...` (outside factorium, `nice -n 19 slimfit check \
-     ...`), then `slimfit ratchet --picker <its id> --author <yours>`; or, when it says nothing in the change is worth \
-     a mutant, `slimfit ratchet --no-mutants \"<its why>\" --picker <its id> --author <yours>`; then commit \
+     ...`), then `slimfit record-mutants --picker <its id> --author <yours>`; or, when it says nothing in the change is worth \
+     a mutant, `slimfit record-mutants --no-mutants \"<its why>\" --picker <its id> --author <yours>`; then commit \
      .slimfit/mutants/ with the change";
 
 /// What times a tree's tests after `--mutants` ran them (`untimed`).
@@ -607,6 +607,22 @@ pub fn ratchet(
     let mut next = Baseline::next(base, suites, m);
     next.loosened.extend(loosenings);
     Ok(next)
+}
+
+/// Whether the record of `m` may be written over `base`: as `ratchet` would
+/// take `m`, a survivor taken only where the change loosened its suite's
+/// `survived_mutants` to at least that many, in a loosening `from` (the
+/// baseline where the change starts) lacks.
+pub fn recordable(base: &Baseline, from: &Baseline, m: &Measurement, cfg: &CheckConfig) -> Result<()> {
+    let loosened = |s: &SuiteMeasurement| {
+        let n = survivors(s).unwrap_or(0.0);
+        n == 0.0
+            || base.loosened.iter().any(|l| {
+                l.metric == Bound::SurvivedMutants && l.suite == s.suite && l.to >= n && !from.loosened.contains(l)
+            })
+    };
+    let loosen = if m.suites.iter().all(loosened) { &[Bound::SurvivedMutants][..] } else { &[] };
+    ratchet(base, m, cfg, loosen, Some("loosened by the change")).map(drop)
 }
 
 #[cfg(test)]
@@ -904,6 +920,12 @@ mod t {
         assert_eq!((l.metric, l.from, l.to, l.reason.as_str()), (Bound::SurvivedMutants, 0.0, 2.0, "equivalent"));
         let clean = ratchet(&base(m(10, 10.0)), &measurement(m(10, 10.0), Some(0)), &cfg, &[], None).unwrap();
         assert!(clean.loosened.is_empty());
+        // Recorded only once the change loosened them, to at least as many: a loosening the start held does not.
+        let start = base(m(10, 10.0));
+        assert!(recordable(&next, &start, &two, &cfg).is_ok());
+        assert!(recordable(&start, &start, &two, &cfg).is_err());
+        assert!(recordable(&next, &next, &two, &cfg).is_err());
+        assert!(recordable(&next, &start, &measurement(m(10, 10.0), Some(3)), &cfg).is_err());
         let never = ratchet(&base(m(10, 10.0)), &two, &cfg, &[Bound::UnrecordedMutants], Some("x")).unwrap_err();
         let f = crate::fault::of(never);
         assert!(f.iter().any(|f| f.fault.contains("never loosened") && f.fix.contains("--background")), "{f:?}");

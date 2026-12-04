@@ -781,10 +781,10 @@ fn rust(s: &Sample, printed: &mut Vec<(&'static str, Value)>) {
     let diff = std::fs::read_to_string(s.repo.join(".slimfit/out/rust/change.diff")).unwrap();
     let added: Vec<&str> = diff.lines().filter(|l| l.starts_with("@@ ")).collect();
     assert_eq!(added, ["@@ -1,0 +2,1 @@", "@@ -4,0 +6,1 @@", "@@ -9,0 +12,1 @@"], "{diff}");
-    let ratchet =
-        run("ratchet", &["--loosen", "survived_mutants", "--reason", "test", "--picker", "p", "--author", "a"], 0);
-    let record = ratchet["record"].as_str().unwrap();
-    assert!(record.starts_with(".slimfit/mutants/") && s.repo.join(record).exists(), "{ratchet:#}");
+    run("ratchet", &["--loosen", "survived_mutants", "--reason", "test"], 0);
+    let recorded = run("record-mutants", &["--picker", "p", "--author", "a"], 0);
+    let record = recorded["record"].as_str().unwrap();
+    assert!(record.starts_with(".slimfit/mutants/") && s.repo.join(record).exists(), "{recorded:#}");
     run("report", &["--points", "1"], 0);
     sampled(s);
     // A second `fn slow` its path cannot tell apart: no text to keep it by.
@@ -1010,7 +1010,8 @@ fn every_printed_key_is_on_its_page(printed: &[(&'static str, Value)]) {
                 "why",
                 "outcome",
             ],
-            "ratchet" => &["from", "reason", "record"],
+            "ratchet" => &["from", "reason"],
+            "record-mutants" => &["record", "changed"],
             "doctor" => &["findings", "kind", "suite", "what", "fix", "host", "load", "cores", "next"],
             "keep" => &[
                 "kept",
@@ -1033,7 +1034,7 @@ fn every_printed_key_is_on_its_page(printed: &[(&'static str, Value)]) {
             missing.push(format!("{cmd}: {k}"));
         }
     }
-    assert_eq!(by_cmd.len(), 7, "{:?}", by_cmd.keys());
+    assert_eq!(by_cmd.len(), 8, "{:?}", by_cmd.keys());
     assert!(missing.is_empty(), "printed but not named on the command's page:\n{}", missing.join("\n"));
 }
 
@@ -1092,14 +1093,15 @@ fn redundant_test_walk() {
         let n = s.take().iter().filter(|c| c.step == PYTHON.runs_tests).count();
         runs.push(format!("{cmd}: {n}"));
     };
-    s.ok(&["ratchet", "--no-mutants", "a copy deleted", "--picker", "p:1:m", "--author", "a:2:m"]);
-    suite_runs("slimfit ratchet");
+    s.ok(&["ratchet"]);
+    s.ok(&["record-mutants", "--no-mutants", "a copy deleted", "--picker", "p:1:m", "--author", "a:2:m"]);
+    suite_runs("slimfit ratchet, record-mutants");
     git(&s.repo, &["add", "-A"]);
     git(&s.repo, &["commit", "-qm", "delete a copy"]);
     suite_runs("git commit");
     let gate = s.ok(&["check", "--fresh"]);
     suite_runs("slimfit check --fresh (the gate)");
-    assert_eq!(runs, ["slimfit ratchet: 1", "git commit: 0", "slimfit check --fresh (the gate): 1"]);
+    assert_eq!(runs, ["slimfit ratchet, record-mutants: 1", "git commit: 0", "slimfit check --fresh (the gate): 1"]);
     // No failing test; `new_spans` on `uncovered_lines` when it rose; `test_seconds` against the baseline.
     let verdict = &gate["verdict"];
     assert_eq!((&verdict["ok"], &gate["metrics"]["python"]["failures"]), (&true.into(), &0.into()), "{gate:#}");
@@ -1146,19 +1148,10 @@ fn swift() {
     // Each pick by its name, one `-F` each.
     let run = s.take().into_iter().rfind(|c| c.step == SWIFT.mutants_step).unwrap();
     assert_eq!(run.args.iter().filter(|a| *a == "-F").count(), 2, "{:?}", run.args);
-    let ratchet = s.ok(&[
-        "ratchet",
-        "--loosen",
-        "survived_mutants",
-        "--reason",
-        "a stand-in's survivor",
-        "--picker",
-        "p:1:m",
-        "--author",
-        "a:2:m",
-    ]);
+    s.ok(&["ratchet", "--loosen", "survived_mutants", "--reason", "a stand-in's survivor"]);
+    let recorded = s.ok(&["record-mutants", "--picker", "p:1:m", "--author", "a:2:m"]);
     let records = std::fs::read_dir(s.repo.join(".slimfit/mutants")).unwrap().count();
-    assert_eq!(records, 1, "{ratchet:#}");
+    assert_eq!(records, 1, "{recorded:#}");
 }
 
 /// Go's sample also: a command line the tool would not take is refused by

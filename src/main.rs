@@ -171,35 +171,18 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                 code,
             ))
         }
-        Cmd::Ratchet { loosen, reason, fresh, dry_run: agent_help::DryRun { dry_run }, records, against, .. } => {
+        Cmd::Ratchet { loosen, reason, fresh, dry_run: agent_help::DryRun { dry_run }, against, .. } => {
             let s = Session::open(&head)?.against(against.target);
             let old = &s.base;
             // Timed as a gate times it: a test run inside `--mutants` takes the
             // time of one of the same files, or runs again (slimfit#74).
             let m = s.measure(measure::Options { fresh, dry_run, timed: true, ..Default::default() })?;
             let new = ratchet::ratchet(old, &m, &s.cfg.check, &loosen, reason.as_deref())?;
-            let landing::ChangeRecords { mutants: record, growth: growth_record } =
-                records.records(&repo, &s.cfg, &s.tree, &m)?;
             let mut writes = Writes { repo: &repo, dry_run, would: Default::default() };
             let mut changed = false;
             // Nothing to ratchet is an answer, not a failure.
             if new != *old {
                 writes.put(ratchet::FILE, &ratchet::render(&new)?)?;
-                changed = true;
-            }
-            if let Some((path, text)) = &record
-                && !repo.join(path).exists()
-            {
-                writes.put(path, text)?;
-                if !dry_run {
-                    landing::forget_firsts(&repo)?;
-                }
-                changed = true;
-            }
-            if let Some((path, text)) = &growth_record
-                && !repo.join(path).exists()
-            {
-                writes.put(path, text)?;
                 changed = true;
             }
             // The sample `check --sample` ran over this range at HEAD (ADR 0011).
@@ -220,11 +203,38 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                     "changed": changed,
                     "baseline": new.suites,
                     "loosened": new.loosened,
-                    "record": record.map(|(path, _)| path),
-                    "growth_record": growth_record.map(|(path, _)| path),
                     "sample": sample.map(|(path, _)| path),
                     "next": next,
                 })),
+                EXIT_OK,
+            ))
+        }
+        Cmd::RecordMutants {
+            no_mutants,
+            picker,
+            author,
+            fresh,
+            dry_run: agent_help::DryRun { dry_run },
+            against,
+            ..
+        } => {
+            let s = Session::open(&head)?.against(against.target);
+            // Untimed: the picks' own run is recorded as it is, its tests not run again.
+            let m = s.measure(measure::Options { fresh, dry_run, ..Default::default() })?;
+            let (path, text) = landing::record_mutants(&s, &m, no_mutants, &picker, &author)?;
+            let answer =
+                record(&repo, dry_run, &path, &text, "commit .slimfit/mutants/ with the change; then `slimfit next`")?;
+            if !dry_run && answer["changed"] == true {
+                landing::forget_firsts(&repo)?;
+            }
+            Ok((answer, EXIT_OK))
+        }
+        Cmd::RecordGrowth { growth, dry_run: agent_help::DryRun { dry_run }, .. } => {
+            let s = Session::open(&head)?;
+            let lines = landing::hold(&repo, &s.cfg, &s.tree, false)?.map_or(0, |h| h.growth);
+            let (path, text) = landing::file_in(growth::DIR, &growth.record(&s.tree.wt.key, lines)?)?;
+            Ok((
+                record(&repo, dry_run, &path, &text, "commit .slimfit/growth/ with the change; then `slimfit next`")?,
                 EXIT_OK,
             ))
         }
@@ -312,6 +322,17 @@ fn mutated_of(m: &model::Measurement) -> serde_json::Value {
 
 /// The files a command writes, by path in the repo: written at once, or in
 /// a dry run only collected, those that would change, for its answer.
+/// The answer of a command that writes one record, `text` at `path`:
+/// written unless the same record is there.
+fn record(repo: &std::path::Path, dry_run: bool, path: &str, text: &str, next: &str) -> Result<serde_json::Value> {
+    let changed = !repo.join(path).exists();
+    let mut writes = Writes { repo, dry_run, would: Default::default() };
+    if changed {
+        writes.put(path, text)?;
+    }
+    Ok(writes.answer(json!({ "record": path, "changed": changed, "next": next })))
+}
+
 struct Writes<'a> {
     repo: &'a std::path::Path,
     dry_run: bool,
@@ -505,15 +526,17 @@ mod answer_tests {
         let metrics: Vec<&str> =
             out["verdict"]["violations"].as_array().unwrap().iter().filter_map(|v| v["metric"].as_str()).collect();
         assert_eq!((code, outcomes, metrics), (1, vec!["killed", "survived"], vec!["survived_mutants"]), "{out:#}");
-        let loose = "ratchet --loosen survived_mutants --reason r";
         // The author does not pick (slimfit#58): a record without a picker is refused (`Record::of` holds the rest).
-        let f = faults(repo, loose);
-        assert!(
-            f[0].fault.contains("without `--picker` and `--author`") && f[0].fix.contains("`slimfit help picker`"),
-            "{f:?}"
-        );
-        assert!(!repo.join(crate::landing::DIR).exists(), "a refused ratchet writes no record");
-        let (out, _) = slimfit(repo, &format!("{loose} --picker p --author a")).unwrap();
+        assert!(faults(repo, "record-mutants --author a")[0].fix.contains("--picker <ID>"));
+        // Nor is a survivor recorded before it is killed or loosened, as `ratchet` would refuse it.
+        let f = faults(repo, "record-mutants --picker p --author a");
+        assert!(f[0].fault.contains("survived_mutants") && f[0].fix.contains("--loosen survived_mutants"), "{f:?}");
+        assert!(!repo.join(crate::landing::DIR).exists(), "a refused record-mutants writes no record");
+        // The records' flags are not `ratchet`'s: it names the command that takes them.
+        let f = faults(repo, "ratchet --loosen survived_mutants --reason r --picker p");
+        assert!(f[0].fault.contains("`--picker`") && f[0].fix.contains("`slimfit record-mutants`"), "{f:?}");
+        slimfit(repo, "ratchet --loosen survived_mutants --reason r").unwrap();
+        let (out, _) = slimfit(repo, "record-mutants --picker p --author a").unwrap();
         let record = out["record"].as_str().unwrap().to_string();
         assert!(record.starts_with(".slimfit/mutants/"), "{out:#}");
         let text = std::fs::read_to_string(repo.join(&record)).unwrap();
@@ -535,9 +558,9 @@ mod answer_tests {
         let fix = held(crate::EXIT_VIOLATION)["verdict"]["violations"][0]["fix"].clone();
         assert!(fix.as_str().unwrap().contains("no record of its mutants that names a picker other"), "{fix}");
         git(repo, &["rm", "-qf", &unnamed.to_string_lossy()]);
-        assert!(faults(repo, "ratchet --no-mutants")[0].fault.contains("a value is required"));
+        assert!(faults(repo, "record-mutants --no-mutants")[0].fault.contains("a value is required"));
         let no_mutants =
-            ["ratchet", "--no-mutants", "a constant: no decision to mutate", "--picker", "p", "--author", "b"];
+            ["record-mutants", "--no-mutants", "a constant: no decision to mutate", "--picker", "p", "--author", "b"];
         let (out, _) = slimfit_args(repo, &no_mutants).unwrap();
         let none = std::fs::read_to_string(repo.join(out["record"].as_str().unwrap())).unwrap();
         assert!(none.contains("\"none\": \"a constant: no decision to mutate\"") && !none.contains("picks"), "{none}");
@@ -583,7 +606,7 @@ mod answer_tests {
     /// (`[check] mutants_target`): a landing's plain `check`
     /// owes none, nor does `next` ask; `check --target <base>` owes one for
     /// every landing since, until a promotion's picks over the whole range
-    /// are recorded with `ratchet --target <base>`. The range's growth is
+    /// are recorded with `record-mutants --target <base>`. The range's growth is
     /// its landings', not held again.
     #[test]
     fn a_record_held_at_the_base_covers_every_landing_since() {
@@ -642,8 +665,8 @@ mod answer_tests {
         assert!(names.contains(&pick), "{names:?}");
         let (out, _) = slimfit_args(repo, &["check", "--mutants", pick, "--why", "w", "--target", "base"]).unwrap();
         assert_eq!(out["mutated"]["rust"]["picks"][0]["outcome"], "survived", "{out:#}");
-        let ratchet = "ratchet --target base --loosen survived_mutants --reason r --picker p --author a";
-        let (out, _) = slimfit(repo, ratchet).unwrap();
+        slimfit(repo, "ratchet --target base --loosen survived_mutants --reason r").unwrap();
+        let (out, _) = slimfit(repo, "record-mutants --target base --picker p --author a").unwrap();
         assert!(out["record"].as_str().unwrap().starts_with(".slimfit/mutants/"), "{out:#}");
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "the promotion's record"]);
@@ -656,7 +679,7 @@ mod answer_tests {
     /// Deleting `adult`, the one test of `is_adult`: the gate fails as
     /// `unrecorded_mutants`, `next` asks for picks among the mutants of the
     /// lines it ran (each naming it), the tool is given those lines, and a
-    /// pick the tests left miss fails, so `ratchet` refuses it. Deleting
+    /// pick the tests left miss fails, so `record-mutants` refuses it. Deleting
     /// `adds_again`, whose lines `adds` runs too: its pick is killed, and the
     /// record, naming the removed test, passes the gate.
     #[test]
@@ -740,9 +763,9 @@ mod answer_tests {
         let missed = "src/lib.rs:12:9: replace >= with < in is_adult";
         let (out, code) = slimfit_args(repo, &["check", "--mutants", missed, "--why", "the age bound"]).unwrap();
         assert_eq!((code, violations(&out)), (crate::EXIT_VIOLATION, vec!["survived_mutants".to_string()]), "{out:#}");
-        let f = faults(repo, "ratchet --picker p --author a");
+        let f = faults(repo, "record-mutants --picker p --author a");
         assert!(f.iter().any(|f| f.fault.contains("survived_mutants")), "{f:?}");
-        assert!(!repo.join(crate::landing::DIR).exists(), "a refused ratchet writes no record");
+        assert!(!repo.join(crate::landing::DIR).exists(), "a refused record-mutants writes no record");
 
         git(repo, &["checkout", "-q", "--", "src/lib.rs"]);
         git(repo, &["checkout", "-qb", "b", "target"]);
@@ -766,7 +789,8 @@ mod answer_tests {
         assert!(listed["next"].as_str().unwrap().starts_with("ask a second agent"), "{listed:#}");
         let (out, code) = slimfit_args(repo, &["check", "--mutants", killed, "--why", "the sum"]).unwrap();
         assert_eq!(code, crate::EXIT_OK, "{out:#}");
-        let (out, _) = slimfit(repo, "ratchet --picker p --author a").unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        let (out, _) = slimfit(repo, "record-mutants --picker p --author a").unwrap();
         let record = std::fs::read_to_string(repo.join(out["record"].as_str().unwrap())).unwrap();
         let record: Value = serde_json::from_str(&record).unwrap();
         assert_eq!(record["removed_tests"], json!({ "rust": ["src/lib.rs:33: adds_again"] }), "{record:#}");
@@ -870,18 +894,21 @@ mod answer_tests {
         // The author does not judge its own growth, and a record says what it serves and what was weighed.
         let full = ["--serves", "#75", "--considered", "add() does not do it", "--reviewer", "r", "--author", "a"];
         let refused =
-            |args: &[&str]| crate::fault::of(slimfit_args(repo, &[&["ratchet"][..], args].concat()).unwrap_err());
+            |args: &[&str]| crate::fault::of(slimfit_args(repo, &[&["record-growth"][..], args].concat()).unwrap_err());
         let f = refused(&["--as-is", "x", "--author", "a"]);
         assert!(f[0].fix.contains("--serves <ISSUE>") && f[0].fix.contains("--reviewer <ID>"), "{f:?}");
         assert!(refused(&[&full[..], &["--cut", "two()"]].concat())[0].fix.contains("--answer <WHAT>"));
-        assert!(refused(&[&full[..6], &["--as-is", "x"]].concat())[0].fault.contains("without `--author`"));
+        assert!(refused(&[&full[..6], &["--as-is", "x"]].concat())[0].fix.contains("--author <ID>"));
         let blank = [&["--serves", " "], &full[2..], &["--as-is", "x"]].concat();
-        assert!(refused(&blank)[0].fault.contains("a field that is not one line"));
+        assert!(refused(&blank)[0].fault.contains("a field that is not one line"), "{:?}", refused(&blank));
         let mine = [&full[..6], &["--author", "r", "--as-is", "x"]].concat();
         assert!(refused(&mine)[0].fault.contains("--reviewer is the change's author"));
-        assert!(!repo.join(growth::DIR).exists(), "a refused ratchet writes no record");
-        let (out, _) = slimfit_args(repo, &[&["ratchet"][..], &full, &["--as-is", "each fn is new"]].concat()).unwrap();
-        let record = out["growth_record"].as_str().unwrap();
+        assert!(!repo.join(growth::DIR).exists(), "a refused record-growth writes no record");
+        let grow = [&["record-growth"][..], &full, &["--as-is", "each fn is new"]].concat();
+        let (out, _) = slimfit_args(repo, &[&grow[..], &["--dry-run"]].concat()).unwrap();
+        assert!(!repo.join(growth::DIR).exists() && out["would_write"].as_object().unwrap().len() == 1, "{out:#}");
+        let (out, _) = slimfit_args(repo, &grow).unwrap();
+        let record = out["record"].as_str().unwrap();
         let text = std::fs::read_to_string(repo.join(record)).unwrap();
         assert!(text.contains("\"lines\": 6") && text.contains("\"reviewer\": \"r\""), "{text}");
         git(repo, &["add", "-A"]);
@@ -1026,8 +1053,9 @@ mod answer_tests {
         git(repo, &["commit", "-qm", "target"]);
         git(repo, &["branch", "target"]);
         std::fs::write(&lib, &text).unwrap();
-        let (out, _) =
-            slimfit_args(repo, &["ratchet", "--no-mutants", "arithmetic", "--picker", "p", "--author", "a"]).unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        let none = ["record-mutants", "--no-mutants", "arithmetic", "--picker", "p", "--author", "a"];
+        let (out, _) = slimfit_args(repo, &none).unwrap();
         assert!(out["record"].is_string(), "{out:#}");
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "a"]);
@@ -1095,7 +1123,9 @@ mod answer_tests {
         let lib = repo.join("src/lib.rs");
         std::fs::write(&lib, std::fs::read_to_string(&lib).unwrap().replace("doubled + 7", "doubled + 8")).unwrap();
         assert!(proposed(repo));
-        slimfit_args(repo, &["ratchet", "--no-mutants", "a constant", "--picker", "p", "--author", "a"]).unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        slimfit_args(repo, &["record-mutants", "--no-mutants", "a constant", "--picker", "p", "--author", "a"])
+            .unwrap();
         // The other suite's verdict is not this measurement's to judge: it stays.
         let left = crate::ratchet::load(repo).unwrap().kept_spans;
         assert_eq!(left.iter().map(|k| k.suite.as_str()).collect::<Vec<_>>(), ["go"]);
@@ -1169,8 +1199,9 @@ mod answer_tests {
         assert_eq!(again["sampled"], out["sampled"]);
 
         // Recorded beside the range's picks, and committed with them.
-        let (out, _) = slimfit(repo, "ratchet --target base --picker p --author a").unwrap();
+        let (out, _) = slimfit(repo, "ratchet --target base").unwrap();
         assert_eq!(out["sample"], json!(path), "{out:#}");
+        let (out, _) = slimfit(repo, "record-mutants --target base --picker p --author a").unwrap();
         assert!(out["record"].as_str().unwrap().starts_with(".slimfit/mutants/"), "{out:#}");
         let written: crate::measure::sample::Sample =
             serde_json::from_str(&std::fs::read_to_string(repo.join(&path)).unwrap()).unwrap();
@@ -1378,7 +1409,8 @@ mod answer_tests {
             if !gated {
                 set(secs);
             }
-            slimfit(repo, "ratchet --picker p --author a").unwrap();
+            slimfit(repo, "ratchet").unwrap();
+            slimfit(repo, "record-mutants --picker p --author a").unwrap();
             git(repo, &["add", "-A"]);
             git(repo, &["commit", "-qm", &format!("landing {n}")]);
             crate::ratchet::load(repo).unwrap().measured["rust"].test_seconds
@@ -1449,7 +1481,7 @@ mod answer_tests {
             (crate::EXIT_OK, Some("killed")),
             "{out:#}"
         );
-        let (out, _) = slimfit(repo, "ratchet --picker p --author a").unwrap();
+        let (out, _) = slimfit(repo, "record-mutants --picker p --author a").unwrap();
         let record: crate::landing::Record =
             serde_json::from_str(&std::fs::read_to_string(repo.join(out["record"].as_str().unwrap())).unwrap())
                 .unwrap();

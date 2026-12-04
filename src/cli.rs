@@ -12,16 +12,16 @@ use std::path::PathBuf;
 /// You (the agent) change code; slimfit measures each change and ratchets the result. Never argue with a number: change the code until `slimfit check` passes. Run `slimfit <command> --help` before a command's first run. Your judgment calls are yours; slimfit checks that you made them, not that they were right. What matters most, first:
 ///
 /// 1. FAST TESTS COME FIRST. slimfit must not slow the feedback loop. A gate runs the tests at most once. `slimfit check` IS a test run (instrumented, about 1.5× a plain run): it replaces the project's own test run in that gate, never adds to it.
-/// 2. MUTANTS NEVER IN A GATE, ONLY ON A CHANGE, AND ONLY THOSE A SECOND AGENT PICKS. Mutation testing is expensive: never put it in a gate that holds up a landing or a promotion. slimfit never mutates the whole codebase, nor every mutant of a change: a second agent, never you who made the change, picks the few worth running, given only [the picker's goal](help:picker), your diff and the candidates. `slimfit check --mutants` lists the change's mutants (nothing builds); the picker sizes its picks to the diff, with no fixed number, each with its own why; you run them at background priority (in factorium: `factorium worker exclusive --background -- slimfit check --mutants <name>... --why <why>...`); then `slimfit ratchet --picker <its id> --author <yours>` records the picks, why, who picked and their outcomes in `.slimfit/mutants/`, and you commit that with the change. When the picker finds nothing worth a mutant, `slimfit ratchet --no-mutants "<its why>" --picker <its id> --author <yours>` records that instead. The guarantee is the picks, not every mutant: the gate holds only that a record exists and names a picker other than its author, without running a mutant: its plain `slimfit check` fails while the change adds source lines and no such record (see [what the gate holds](help:mutants-scope)). A repo may hold the record at its base branch instead (`[check] mutants_target`): one record per promotion, over every landing since, picked by the promotion's worker with `--target`. Not as idle work: it commits nothing, so nothing it measures is recorded.
+/// 2. MUTANTS NEVER IN A GATE, ONLY ON A CHANGE, AND ONLY THOSE A SECOND AGENT PICKS. Mutation testing is expensive: never put it in a gate that holds up a landing or a promotion. slimfit never mutates the whole codebase, nor every mutant of a change: a second agent, never you who made the change, picks the few worth running, given only [the picker's goal](help:picker), your diff and the candidates. `slimfit check --mutants` lists the change's mutants (nothing builds); the picker sizes its picks to the diff, with no fixed number, each with its own why; you run them at background priority (in factorium: `factorium worker exclusive --background -- slimfit check --mutants <name>... --why <why>...`); then `slimfit record-mutants --picker <its id> --author <yours>` records the picks, why, who picked and their outcomes in `.slimfit/mutants/`, and you commit that with the change. When the picker finds nothing worth a mutant, `slimfit record-mutants --no-mutants "<its why>" --picker <its id> --author <yours>` records that instead. The guarantee is the picks, not every mutant: the gate holds only that a record exists and names a picker other than its author, without running a mutant: its plain `slimfit check` fails while the change adds source lines and no such record (see [what the gate holds](help:mutants-scope)). A repo may hold the record at its base branch instead (`[check] mutants_target`): one record per promotion, over every landing since, picked by the promotion's worker with `--target`. Not as idle work: it commits nothing, so nothing it measures is recorded.
 /// 3. A NEW TEST MUST BE FAST TOO. When goals conflict, cover a line with a fast test or delete the code; never with a slow test. This holds for uncovered and surviving-mutant tasks alike. A test that covers a line asserts what the line decides: one that only runs it is no fix, and no bound asks for it (`check` fails on no coverage number).
-/// 4. CODE GROWS ONLY FOR A REASON A SECOND AGENT ACCEPTED. A change that adds more than `growth_allowance` source lines net (by default {const:GROWTH_ALLOWANCE}; code it deletes counts against them) carries a growth record in `.slimfit/growth/`: the issue it serves, the existing code you weighed reusing or deleting, and the verdict of a second agent, never you, given only [the reviewer's goal](help:reviewer) and your diff: `as-is` with its why, or what to cut, which you then do or answer. `slimfit ratchet --serves ... --considered ... --as-is "<its why>" --reviewer <its id> --author <yours>` writes it. The gate's plain `slimfit check` fails without one (`unrecorded_growth`), never on the number alone.
+/// 4. CODE GROWS ONLY FOR A REASON A SECOND AGENT ACCEPTED. A change that adds more than `growth_allowance` source lines net (by default {const:GROWTH_ALLOWANCE}; code it deletes counts against them) carries a growth record in `.slimfit/growth/`: the issue it serves, the existing code you weighed reusing or deleting, and the verdict of a second agent, never you, given only [the reviewer's goal](help:reviewer) and your diff: `as-is` with its why, or what to cut, which you then do or answer. `slimfit record-growth --serves ... --considered ... --as-is "<its why>" --reviewer <its id> --author <yours>` writes it. The gate's plain `slimfit check` fails without one (`unrecorded_growth`), never on the number alone.
 ///
 /// ## The loop
 ///
 /// 1. `slimfit next`: one task, with its kind, evidence, files, steps and accept command.
 /// 2. Do exactly that task, nothing else.
 /// 3. Run the task's accept command ({const:ACCEPT_COMMANDS}). When the change adds source lines, also have a second agent pick its mutants, and run them at background priority (rule 2; `slimfit next` gives that as a `pick-mutants` task); when it adds more than the growth allowance net, have a second agent judge whether it could be smaller (rule 4; a `justify-growth` task).
-/// 4. `slimfit ratchet`: lock the gain into `.slimfit/baseline.json` (and, after `--mutants <name>...` or with `--no-mutants "<why>"`, with `--picker` and `--author`, write the change's record in `.slimfit/mutants/`: the gate's `check` fails without it, see [what the gate holds](help:mutants-scope); and with `--serves`, `--considered`, a verdict and `--reviewer`, the growth record in `.slimfit/growth/`, see [the reviewer](help:reviewer)).
+/// 4. `slimfit ratchet`: lock the gain into `.slimfit/baseline.json`. After the picks ran (or the picker found none worth one), `slimfit record-mutants` writes the change's record in `.slimfit/mutants/`: the gate's `check` fails without it, see [what the gate holds](help:mutants-scope); after the reviewer's verdict, `slimfit record-growth` writes the growth record in `.slimfit/growth/`, see [the reviewer](help:reviewer).
 /// 5. Commit the code and `.slimfit/` together (one task, one commit); back to 1.
 ///
 /// When setting up slimfit on a repo or a host, run `slimfit doctor` first and do each finding's `fix`. Before adopting slimfit on a repo, read [costs](help:costs) and [setting up in factorium](help:factorium).
@@ -181,11 +181,11 @@ pub(crate) enum Cmd {
     ///
     /// ## When to run it
     ///
-    /// After each change, and as a task's `accept` command. In a gate, in place of the project's own test run: `slimfit check` IS that test run, instrumented (see [setting up in factorium](help:factorium)). `--mutants` is run by the agent on its own change: first with no name, to list the mutants a second agent picks from (see [the picker](help:picker)); then with its picks, at background priority (in factorium, `factorium worker exclusive --background -- slimfit check --mutants <name>... --why <why>...`), before `slimfit ratchet`; never in a gate, not as idle work. The plain `check` in the gate holds that the change adds a record of them: `unrecorded_mutants` (see [what the gate holds](help:mutants-scope)), unless the repo holds it at its base branch (`mutants_target` under `[check]`: then only `check --target <that branch>` holds it, for every landing since); and, when it adds more than `growth_allowance` source lines net, a growth record: `unrecorded_growth` (see [the reviewer](help:reviewer)).
+    /// After each change, and as a task's `accept` command. In a gate, in place of the project's own test run: `slimfit check` IS that test run, instrumented (see [setting up in factorium](help:factorium)). `--mutants` is run by the agent on its own change: first with no name, to list the mutants a second agent picks from (see [the picker](help:picker)); then with its picks, at background priority (in factorium, `factorium worker exclusive --background -- slimfit check --mutants <name>... --why <why>...`), before `slimfit record-mutants`; never in a gate, not as idle work. The plain `check` in the gate holds that the change adds a record of them: `unrecorded_mutants` (see [what the gate holds](help:mutants-scope)), unless the repo holds it at its base branch (`mutants_target` under `[check]`: then only `check --target <that branch>` holds it, for every landing since); and, when it adds more than `growth_allowance` source lines net, a growth record: `unrecorded_growth` (see [the reviewer](help:reviewer)).
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `slimfit.toml`, `.slimfit/baseline.json`, which files in `.slimfit/mutants/` and `.slimfit/growth/` the change adds, and the files the change touches as they were where it starts. It measures the working tree, or reuses the measurement in `.slimfit/out/` when the tree is unchanged since it was taken, and writes nothing but that cache, the suites' reports and logs beside it, and with `--mutants` each pick's first outcome since the last record (`.slimfit/out/first-outcomes.json`, read by `slimfit ratchet`). The baseline is never written: `slimfit ratchet` does that.
+    /// It reads `slimfit.toml`, `.slimfit/baseline.json`, which files in `.slimfit/mutants/` and `.slimfit/growth/` the change adds, and the files the change touches as they were where it starts. It measures the working tree, or reuses the measurement in `.slimfit/out/` when the tree is unchanged since it was taken, and writes nothing but that cache, the suites' reports and logs beside it, and with `--mutants` each pick's first outcome since the last record (`.slimfit/out/first-outcomes.json`, read by `slimfit record-mutants`). The baseline is never written: `slimfit ratchet` does that.
     ///
     /// ## What it holds
     ///
@@ -230,7 +230,7 @@ pub(crate) enum Cmd {
         /// With `--mutants` and no name: list only the candidates of this function (`<file>: <function>`, as a grouped listing's `functions` names it), in full (repeatable).
         #[arg(long, value_name = "FILE: FUNCTION", requires = "mutants", verbatim_doc_comment)]
         function: Vec<String>,
-        /// Why each pick is worth running, one line per `--mutants` name, in their order; kept in the record `slimfit ratchet` writes.
+        /// Why each pick is worth running, one line per `--mutants` name, in their order; kept in the record `slimfit record-mutants` writes.
         #[arg(long, num_args = 1.., value_name = "WHY", verbatim_doc_comment)]
         why: Vec<String>,
         /// Also draw and run an unbiased sample of N viable mutants of the range, none of them picked, out of the loop: at a promotion only, with `--target` naming `[check] mutants_target` (refused otherwise), beside the picks (see [the sample](help:sample)). `slimfit ratchet --target` then records it.
@@ -246,22 +246,20 @@ pub(crate) enum Cmd {
     ///
     /// ## When to run it
     ///
-    /// After a task's `accept` command passes, then commit `.slimfit/baseline.json` with the change it records (one task, one commit); a `redundant-test` task ratchets before its gate instead, whose `slimfit check` is its accept. On a change that adds source lines, run a second agent's picks of its mutants first (see [the picker](help:picker)), `slimfit check --mutants <name>... --why <why>...` at background priority (in factorium, `factorium worker exclusive --background -- slimfit check --mutants ...`): never in a gate, not as idle work. After it passes, it reuses that measurement and writes the change's record in a file of its own in `.slimfit/mutants/`: commit it with the change, or the gate's `check` fails (see [what the gate holds](help:mutants-scope)). When the picker finds nothing worth a mutant, `--no-mutants "<its why>"` writes a record of that instead. Either record names who picked and who made the change (`--picker`, `--author`). A survivor that changes nothing observable is accepted with `--loosen survived_mutants --reason "<why>"`. On a change that adds more than `growth_allowance` source lines net, after a second agent judged whether it could be smaller (see [the reviewer](help:reviewer)), `--serves`, `--considered`, `--as-is` (or `--cut` with `--answer`) and `--reviewer` write its growth record: commit it with the change, or the gate's `check` fails.
+    /// After a task's `accept` command passes, then commit `.slimfit/baseline.json` with the change it records (one task, one commit); a `redundant-test` task ratchets before its gate instead, whose `slimfit check` is its accept. A survivor of a change's picks that changes nothing observable is accepted with `--loosen survived_mutants --reason "<why>"`. The change's records, of its mutants and of its growth, are written by `slimfit record-mutants` and `slimfit record-growth`, not here.
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `slimfit.toml` and `.slimfit/baseline.json`, measures (or reuses the measurement in `.slimfit/out/` when the tree is unchanged), and writes `.slimfit/baseline.json`: each bound at the better of baseline and now, a loosened bound at now, with its reason, and beside the bounds `measured`, per suite the `uncovered_lines` and `test_seconds` measured now (`slimfit report` shows them landing by landing, and `slimfit next` gives a run of rises as a `rising-trend` task). When the measurement ran picked mutants, or with `--no-mutants`, it also writes `.slimfit/mutants/<hash>.json`, the change's record: the tree it was made of, `picker` and `author` (the ids given), and per suite the picks ({const:PICK}), or `none`, the reason none was picked; named by its contents; each pick's `first_outcome` is its outcome on the first `check --mutants` that ran it since the last record, kept in `.slimfit/out/` until this record is written, so a survivor killed before the record still counts as one (see [what the gate holds](help:mutants-scope)). With any growth flag, it also writes `.slimfit/growth/<hash>.json`, the growth record: the tree, `lines` (the source lines the change adds net now), `serves`, `considered`, `reviewer`, `author`, and `as_is`, or `cut` and `answer`; named by its contents (see [the reviewer](help:reviewer)). When `slimfit check --sample` ran at this HEAD over the same range (`--target`), it also writes `.slimfit/samples/<tip>.json`, the sample's record (see [the sample](help:sample)). With `--dry-run` it writes nothing, and caches no measurement (see [dry runs](help:dry-run)).
+    /// It reads `slimfit.toml` and `.slimfit/baseline.json`, measures (or reuses the measurement in `.slimfit/out/` when the tree is unchanged), and writes `.slimfit/baseline.json`: each bound at the better of baseline and now, a loosened bound at now, with its reason, and beside the bounds `measured`, per suite the `uncovered_lines` and `test_seconds` measured now (`slimfit report` shows them landing by landing, and `slimfit next` gives a run of rises as a `rising-trend` task). When `slimfit check --sample` ran at this HEAD over the same range (`--target`), it also writes `.slimfit/samples/<tip>.json`, the sample's record (see [the sample](help:sample)). With `--dry-run` it writes nothing, and caches no measurement (see [dry runs](help:dry-run)).
     ///
     /// ## What it answers
     ///
     /// - `changed`: whether the baseline moved. `false` is nothing to ratchet: an answer (exit {const:EXIT_OK}), and the baseline is not rewritten.
     /// - `baseline`: per suite, {const:METRICS}.
     /// - `loosened`: every loosening kept in the baseline, {const:LOOSENING}.
-    /// - `record`: after `--mutants <name>...` or with `--no-mutants`, the change's record, `.slimfit/mutants/<hash>.json`; `null` when there is none.
-    /// - `growth_record`: with a growth flag, the growth record, `.slimfit/growth/<hash>.json`; `null` when there is none.
     /// - `sample`: after `slimfit check --sample <N> --target <mutants_target>` of this HEAD, the sample's record, `.slimfit/samples/<tip>.json`, written with `--target` naming the same branch; `null` when there is none (see [the sample](help:sample)).
     /// - `next`: commit, then `slimfit next` (or, when nothing changed, just `slimfit next`).
-    /// - `would_write`: with `--dry-run` only, each file it would change (`.slimfit/baseline.json`, the record), with its whole new text.
+    /// - `would_write`: with `--dry-run` only, each file it would change (`.slimfit/baseline.json`, the sample's record), with its whole new text.
     ///
     /// ## What it may refuse
     ///
@@ -269,17 +267,14 @@ pub(crate) enum Cmd {
     ///
     /// - A bound got worse: `failures` and `unrecorded_mutants` always; any other unless `--loosen` names it.
     /// - `--loosen` without `--reason`; `--loosen failures` (make them pass instead), `--loosen unrecorded_mutants` (pick and record the mutants instead) and `--loosen unrecorded_growth` (record the review instead).
-    /// - A growth record without `--serves`, `--considered`, `--reviewer`, `--author` and a verdict (`--as-is`, or `--cut` with `--answer`), each one line; or with `--reviewer` equal to `--author`: a second agent judges (see [the reviewer](help:reviewer)).
-    /// - `--no-mutants` without a one-line reason, or of a measurement that ran picks (their record is the one).
-    /// - A record without `--picker` and `--author` (one line each), or with the two equal: a second agent picks (see [the picker](help:picker)); and either flag with no record to write.
+    /// - A flag of a change's record: those belong to `slimfit record-mutants` and `slimfit record-growth`.
     /// - {const:MEASURE_REFUSALS}
     ///
     /// ## What trips you up
     ///
     /// - It runs no mutant, and takes no `--mutants`: mutants run one way, `slimfit check --mutants` at background priority, and `ratchet` reuses that measurement while the tree is unchanged. A second path would run them at the agent's own priority.
-    /// - When the tests ran inside `--mutants` and no gate's run timed the same files, it runs the tests again, at your priority, to time them (see [host load](help:host-load)): run it as you run a gate, not at background priority.
-    /// - A `ratchet` of a measurement without picks, and without `--no-mutants`, writes no record: the gate's `check` fails on a change that adds source lines until one is committed.
-    /// - The two records are separate: one `ratchet` may write both, with one `--author`, or each on its own.
+    /// - When the tests ran inside `--mutants` and no gate's run timed the same files, it runs the tests again, at your priority, to time them (see [host load](help:host-load)), keeping the mutants: run it as you run a gate, not at background priority.
+    /// - It writes no record of the change's mutants: the gate's `check` fails on a change that adds source lines until `slimfit record-mutants` writes one and it is committed.
     /// - {const:CACHE_PITFALL}
     #[command(next_help_heading = "Run by the agent, in the loop", verbatim_doc_comment)]
     Ratchet {
@@ -297,9 +292,94 @@ pub(crate) enum Cmd {
         #[command(flatten)]
         dry_run: agent_help::DryRun,
         #[command(flatten)]
-        records: Box<RecordArgs>,
+        against: Against,
+    },
+    /// Writes the change's record of its mutants: the picks a second agent chose and their outcomes, or why none is worth one.
+    ///
+    /// ## When to run it
+    ///
+    /// On a change that adds source lines or removes tests, after a second agent picked its mutants (see [the picker](help:picker)) and you ran its picks, `slimfit check --mutants <name>... --why <why>...` at background priority (in factorium, `factorium worker exclusive --background -- slimfit check --mutants ...`): never in a gate, not as idle work. It reuses that measurement and writes the record; commit it with the change, or the gate's `check` fails (see [what the gate holds](help:mutants-scope)). When the picker finds nothing worth a mutant, `--no-mutants "<its why>"` records that instead, and no mutant runs. A pick that survived is killed first, or loosened with `slimfit ratchet --loosen survived_mutants --reason "<why>"`. A promotion of a repo that holds the record at its base branch records its range with `--target <mutants_target>`.
+    ///
+    /// ## What it reads and writes
+    ///
+    /// It reads `slimfit.toml`, `.slimfit/baseline.json`, the change's landing (as `slimfit check`'s `landing`) and the tree's measurement in `.slimfit/out/` (measuring it, without mutants, when there is none), and writes `.slimfit/mutants/<hash>.json`, the change's record: the tree it was made of, `picker` and `author` (the ids given), per suite the picks ({const:PICK}), or `none`, the reason none was picked, the source lines the change adds (`added_lines`) and the tests it removes (`removed_tests`); named by its contents. Each pick's `first_outcome` is its outcome on the first `check --mutants` that ran it since the last record, kept in `.slimfit/out/` until this record is written, so a survivor killed before the record still counts as one. With `--dry-run` it writes nothing, and caches no measurement (see [dry runs](help:dry-run)).
+    ///
+    /// ## What it answers
+    ///
+    /// - `record`: the record's path, `.slimfit/mutants/<hash>.json`.
+    /// - `changed`: whether it was written now; `false` when the same record is already there.
+    /// - `next`: commit `.slimfit/mutants/` with the change, then `slimfit next`.
+    /// - `would_write`: with `--dry-run` only, the record, with its whole text.
+    ///
+    /// ## What it may refuse
+    ///
+    /// It writes nothing when it refuses.
+    ///
+    /// - No `--picker` or `--author` (one line each), or the two equal: a second agent picks (see [the picker](help:picker)).
+    /// - A measurement that ran no picks, without `--no-mutants`; `--no-mutants` without a one-line reason, or of a measurement that ran picks (their record is the one).
+    /// - A measurement `slimfit ratchet` would refuse: a test that fails, or a pick that survived, unless the baseline holds a loosening of its suite's `survived_mutants` to at least that many that the baseline where the change starts lacks (kill it, or `slimfit ratchet --loosen survived_mutants --reason "<why>"` first).
+    /// - {const:MEASURE_REFUSALS}
+    ///
+    /// ## What trips you up
+    ///
+    /// - It runs no mutant, and takes no `--mutants`: it records the cached `slimfit check --mutants` of this same tree. An edit after that run changes the tree: run the picks again, or the record has none.
+    /// - `--fresh` measures without mutants: the picks' run is gone, so only `--no-mutants` records then.
+    /// - {const:CACHE_PITFALL}
+    #[command(name = "record-mutants", next_help_heading = "Run by the agent, in the loop", verbatim_doc_comment)]
+    RecordMutants {
+        #[command(flatten)]
+        at: At,
+        /// Record that nothing in the change is worth a mutant, and why (one line): the picker's answer when it picks none. No mutant runs.
+        #[arg(long, value_name = "WHY", verbatim_doc_comment)]
+        no_mutants: Option<String>,
+        /// Who picked the mutants this record holds (or said none is worth one): the second agent, by an id its caller gives, such as its session id with harness and model; kept in the record (see [the picker](help:picker)).
+        #[arg(long, value_name = "ID", required = true, verbatim_doc_comment)]
+        picker: String,
+        /// Who made the change, by an id given as `--picker`'s is; kept in the record. It must differ from `--picker`.
+        #[arg(long, value_name = "ID", required = true, verbatim_doc_comment)]
+        author: String,
+        /// Measure again even if the working tree is unchanged.
+        #[arg(long, verbatim_doc_comment)]
+        fresh: bool,
+        #[command(flatten)]
+        dry_run: agent_help::DryRun,
         #[command(flatten)]
         against: Against,
+    },
+    /// Writes the change's growth record: the issue it serves, what you weighed instead, and a second agent's verdict on its size.
+    ///
+    /// ## When to run it
+    ///
+    /// On a change that adds more than `growth_allowance` source lines net (`slimfit check`'s `landing.growth`), after a second agent judged whether it could be smaller (see [the reviewer](help:reviewer)): `--as-is "<its why>"` when it answered as-is; `--cut "<what it named>" --answer "<what you did, or why not>"` when it named cuts you made or answered and the change still grows past the allowance. Commit the record with the change, or the gate's `check` fails (`unrecorded_growth`).
+    ///
+    /// ## What it reads and writes
+    ///
+    /// It reads `slimfit.toml` and the change's landing (as `slimfit check`'s `landing`, from git: it measures nothing, so it takes seconds), and writes `.slimfit/growth/<hash>.json`, the growth record: the tree, `lines` (the source lines the change adds net now), `serves`, `considered`, `reviewer`, `author`, and `as_is`, or `cut` and `answer`; named by its contents. With `--dry-run` it writes nothing (see [dry runs](help:dry-run)).
+    ///
+    /// ## What it answers
+    ///
+    /// - `record`: the record's path, `.slimfit/growth/<hash>.json`.
+    /// - `changed`: whether it was written now; `false` when the same record is already there.
+    /// - `next`: commit `.slimfit/growth/` with the change, then `slimfit next`.
+    /// - `would_write`: with `--dry-run` only, the record, with its whole text.
+    ///
+    /// ## What it may refuse
+    ///
+    /// It writes nothing when it refuses.
+    ///
+    /// - A record without `--serves`, `--considered`, `--reviewer`, `--author` and a verdict (`--as-is`, or `--cut` with `--answer`), each one line; or with `--reviewer` equal to `--author`: a second agent judges (see [the reviewer](help:reviewer)).
+    ///
+    /// ## What trips you up
+    ///
+    /// - `lines` is the change's growth when it is written: an edit after it changes the number, not the record. The gate holds that a record is there, never which lines it covers.
+    #[command(name = "record-growth", next_help_heading = "Run by the agent, in the loop", verbatim_doc_comment)]
+    RecordGrowth {
+        #[command(flatten)]
+        at: At,
+        #[command(flatten)]
+        growth: GrowthArgs,
+        #[command(flatten)]
+        dry_run: agent_help::DryRun,
     },
     /// Records that a candidate is kept as it is: a redundant test, a slow test, a file a deepen task proposed, an uncovered span, a sampled survivor that is an equivalent mutant, or the level a rising trend reached. It is not proposed again until it changes as below.
     ///
@@ -440,44 +520,30 @@ pub(crate) struct Against {
     pub target: Option<String>,
 }
 
-/// The records `ratchet` writes of the change beside the baseline: its
-/// mutants record and its growth record, under one `--author`.
-#[derive(clap::Args, Default)]
-pub(crate) struct RecordArgs {
-    /// Record that nothing in the change is worth a mutant, and why (one line): the picker's answer when it picks none. No mutant runs.
-    #[arg(long, value_name = "WHY", verbatim_doc_comment)]
-    pub no_mutants: Option<String>,
-    /// Who picked the mutants this record holds (or said none is worth one): the second agent, by an id its caller gives, such as its session id with harness and model; kept in the record (see [the picker](help:picker)).
-    #[arg(long, value_name = "ID", verbatim_doc_comment)]
-    pub picker: Option<String>,
-    /// Who made the change, by an id given as `--picker`'s is; kept in the record (and in the growth record). It must differ from `--picker` (and from `--reviewer`).
-    #[arg(long, value_name = "ID", verbatim_doc_comment)]
-    pub author: Option<String>,
-    #[command(flatten)]
-    pub growth: GrowthArgs,
-}
-
-/// The growth record `ratchet` writes: any of these flags asks for one.
+/// The growth record `record-growth` writes, as its flags give it.
 #[derive(clap::Args, Default)]
 pub(crate) struct GrowthArgs {
     /// The issue the change's growth serves (one line); kept in the growth record (see [the reviewer](help:reviewer)).
-    #[arg(long, value_name = "ISSUE", requires_all = ["considered", "reviewer", "verdict"], verbatim_doc_comment)]
-    pub serves: Option<String>,
+    #[arg(long, value_name = "ISSUE", required = true, verbatim_doc_comment)]
+    pub serves: String,
     /// What existing code you weighed reusing or deleting instead of adding (one line); kept in the growth record.
-    #[arg(long, value_name = "WHAT", requires = "serves", verbatim_doc_comment)]
-    pub considered: Option<String>,
+    #[arg(long, value_name = "WHAT", required = true, verbatim_doc_comment)]
+    pub considered: String,
     /// The reviewer's verdict that the change cannot be smaller, with its why (one line).
-    #[arg(long, value_name = "WHY", group = "verdict", requires = "serves", verbatim_doc_comment)]
+    #[arg(long, value_name = "WHY", required_unless_present = "cut", conflicts_with = "cut", verbatim_doc_comment)]
     pub as_is: Option<String>,
     /// What the reviewer named to cut (one line); needs `--answer`.
-    #[arg(long, value_name = "WHAT", group = "verdict", requires_all = ["answer", "serves"], verbatim_doc_comment)]
+    #[arg(long, value_name = "WHAT", requires = "answer", verbatim_doc_comment)]
     pub cut: Option<String>,
     /// What you did about each cut `--cut` names, or why not (one line).
     #[arg(long, value_name = "WHAT", requires = "cut", verbatim_doc_comment)]
     pub answer: Option<String>,
-    /// Who judged the growth: the second agent, by an id its caller gives, as `--picker`'s is; kept in the growth record. It must differ from `--author`.
-    #[arg(long, value_name = "ID", requires = "serves", verbatim_doc_comment)]
-    pub reviewer: Option<String>,
+    /// Who judged the growth: the second agent, by an id its caller gives, such as its session id with harness and model; kept in the growth record. It must differ from `--author`.
+    #[arg(long, value_name = "ID", required = true, verbatim_doc_comment)]
+    pub reviewer: String,
+    /// Who made the change, by an id given as `--reviewer`'s is; kept in the growth record.
+    #[arg(long, value_name = "ID", required = true, verbatim_doc_comment)]
+    pub author: String,
 }
 
 #[doc = include_str!("help/costs.md")]
@@ -636,7 +702,18 @@ pub(crate) fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
             "measure the change's mutants instead: `slimfit check --mutants` (then `slimfit next` for its tasks)",
         ));
     }
-    if let Some(cmd) = args.iter().skip(1).find(|a| *a == "next" || *a == "ratchet")
+    if args.iter().skip(1).any(|a| a == "ratchet")
+        && let Some((flag, cmd)) = moved_from_ratchet(&args)
+    {
+        return Err(fault::fault(
+            format!("`ratchet` takes no `{flag}`: it writes the baseline, not the change's records"),
+            format!(
+                "write the record with `slimfit {cmd}` and those flags (`slimfit {cmd} --help`); run `slimfit \
+                 ratchet` without them"
+            ),
+        ));
+    }
+    if let Some(cmd) = args.iter().skip(1).find(|a| *a == "next" || *a == "ratchet" || *a == "record-mutants")
         && args.iter().any(|a| a == "--mutants")
     {
         return Err(fault::fault(
@@ -675,11 +752,28 @@ pub(crate) fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
         | Cmd::Next { at, .. }
         | Cmd::Check { at, .. }
         | Cmd::Ratchet { at, .. }
+        | Cmd::RecordMutants { at, .. }
+        | Cmd::RecordGrowth { at, .. }
         | Cmd::Keep { at, .. }
         | Cmd::Report { at, .. } => at,
         Cmd::Help { .. } => unreachable!("`parse` answers it"),
     };
     Ok((at.repo.clone(), cli.command))
+}
+
+/// The first of `args` that is a flag of a record's command and not of
+/// `ratchet`, which wrote the records once, with that command's name.
+fn moved_from_ratchet(args: &[std::ffi::OsString]) -> Option<(String, String)> {
+    let cli = <Cli as clap::CommandFactory>::command();
+    let longs = |name: &str| -> Vec<String> {
+        let cmd = cli.find_subcommand(name).expect("a command of slimfit");
+        cmd.get_arguments().filter_map(|a| a.get_long()).map(|l| format!("--{l}")).collect()
+    };
+    let ratchet = longs("ratchet");
+    let flag = |a: &std::ffi::OsString| a.to_str().map(|a| a.split('=').next().unwrap_or(a).to_string());
+    args.iter().filter_map(flag).filter(|f| !ratchet.contains(f)).find_map(|f| {
+        ["record-mutants", "record-growth"].into_iter().find(|c| longs(c).contains(&f)).map(|c| (f, c.to_string()))
+    })
 }
 
 /// The command line, read against the manual. What `--help`, `-h` and
@@ -793,18 +887,11 @@ mod tests {
 
     /// The one test that keeps the manual whole: every command has text and a
     /// group, every placeholder and topic link names something, every shared
-    /// flag comes from agent-help. One fault is let through, `ratchet`'s
-    /// options past agent-help's bound, at exactly the count it has, until
-    /// the change's records move to a command of their own.
+    /// flag comes from agent-help, and no command takes more options than
+    /// agent-help's bound.
     #[test]
     fn the_manual_is_whole() {
-        let Err(error) = agent_help::check(&super::help()) else { return };
-        let ratchet = agent_help::Fault::TooManyOptions {
-            command: "slimfit ratchet".into(),
-            options: 15,
-            most: agent_help::MAX_OPTIONS,
-        };
-        assert_eq!(error.faults(), [ratchet], "{error}");
+        agent_help::check(&super::help()).unwrap();
     }
 
     /// `--help`, `-h` and `help` answer the index, `<command> --help` that
