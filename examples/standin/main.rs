@@ -322,11 +322,14 @@ fn cargo(sub: &str, args: &[String], dir: &Path, reports: &Path) -> Result<Work,
             let (reports, dir) = (reports.to_path_buf(), dir.to_path_buf());
             let skip = value(args, "--baseline").is_some_and(|b| b == "skip");
             let only = kept.clone();
+            let build_flags = cargo_build_flags(args);
             let test_args = values(args, "--cargo-test-arg");
             Ok(Work {
                 copies: vec![("outcomes.json".into(), outcomes)],
                 exit: if missed { 2 } else { 0 },
-                prepare: vec![Box::new(move || test_mutants(&reports, &dir, &out, skip, &only, &test_args))],
+                prepare: vec![Box::new(move || {
+                    test_mutants(&reports, &dir, &out, skip, &only, &build_flags, &test_args)
+                })],
                 named: Some(kept),
                 ..Work::default()
             })
@@ -343,15 +346,33 @@ fn cargo(sub: &str, args: &[String], dir: &Path, reports: &Path) -> Result<Work,
     }
 }
 
+/// cargo's build flags among cargo-mutants' `args` (`--features`,
+/// `--all-features`, `--no-default-features`), each as one argument: it
+/// gives them to every build and test run of a mutant.
+fn cargo_build_flags(args: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = values(args, "--features").into_iter().map(|f| format!("--features={f}")).collect();
+    out.extend(args.iter().filter(|a| *a == "--all-features" || *a == "--no-default-features").cloned());
+    out
+}
+
 /// cargo-mutants' build and test phases, as `--test-tool nextest` runs them: in a build
 /// directory under `out`, unmutated first unless `skip`, then once per
 /// mutant of the real list `kept` keeps, in the list's order, with the
 /// lines its diff takes out put back as its diff puts them in, `cargo
-/// nextest run --no-run`, then, if that built, `cargo nextest run` and
-/// `test_args` (its `--cargo-test-arg`s); the
+/// nextest run --no-run`, then, if that built, `cargo nextest run`, each
+/// with `build_flags`, and the run with `test_args` (its
+/// `--cargo-test-arg`s); the
 /// names of those that did not build are written to `kept.unviable`. Only
 /// when there is a `cargo-nextest` to run.
-fn test_mutants(reports: &Path, dir: &Path, out: &Path, skip: bool, kept: &Kept, test_args: &[String]) {
+fn test_mutants(
+    reports: &Path,
+    dir: &Path,
+    out: &Path,
+    skip: bool,
+    kept: &Kept,
+    build_flags: &[String],
+    test_args: &[String],
+) {
     let on_path =
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|d| d.join("cargo-nextest").is_file());
     if !on_path {
@@ -365,6 +386,7 @@ fn test_mutants(reports: &Path, dir: &Path, out: &Path, skip: bool, kept: &Kept,
             .args(["nextest", "run"])
             .args(phase)
             .args(["--verbose", "--package=calc@0.1.0"])
+            .args(build_flags)
             .args(if phase.is_empty() { test_args } else { &[] })
             .current_dir(&build)
             .status()
@@ -519,6 +541,9 @@ fn nextest(args: &[String], dir: &Path, reports: &Path, first_fails: bool) -> Re
         return Ok(Work { exit, ..Work::default() });
     };
     has(args, "--workspace-remap")?;
+    if let Some(f) = args.iter().find(|a| CARGO_BUILD_FLAGS.contains(&a.split('=').next().unwrap_or(""))) {
+        return Err(format!("the argument '--archive-file <PATH>' cannot be used with '{f}'"));
+    }
     let into = into.ok_or("no --extract-to")?;
     let text = std::fs::read_to_string(dir.join(&archive)).map_err(|e| format!("--archive-file {archive}: {e}"))?;
     let (path, binary) = text.split_once('\n').ok_or("--archive-file: not a stand-in's archive")?;
@@ -540,6 +565,10 @@ fn nextest(args: &[String], dir: &Path, reports: &Path, first_fails: bool) -> Re
         ..Work::default()
     })
 }
+
+/// cargo's build flags, which nextest refuses beside `--archive-file`: the
+/// archive was built with its own.
+const CARGO_BUILD_FLAGS: &[&str] = &["--features", "-F", "--all-features", "--no-default-features"];
 
 /// nextest's flags of a run's failures; it takes each once, and a number
 /// of failures (`--max-fail`) beside no other.

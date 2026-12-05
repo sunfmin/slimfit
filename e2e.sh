@@ -20,6 +20,12 @@
 #   next --all                → a `surviving-mutant` task in the injected
 #                               file, from the same measurement (cached; no
 #                               mutant runs again)
+# For rust, a function and its test that build only with a cargo feature,
+# which the suite's `test_args` names (`--features extra`):
+#   check                     → that test ran, in the JUnit report, the reach
+#                               and the coverage
+#   check --mutants <a pick>  → (E2E_MUTANTS=1) a mutant of that function,
+#                               killed by that test
 # A language whose toolchain for this run is incomplete (cargo-mutants too
 # under E2E_MUTANTS=1) is skipped, and the skip names what is missing.
 # Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python]...
@@ -132,6 +138,23 @@ for lang in $langs; do
       fi
       "$bin" next --all 2>/dev/null | json '[t["files"] for t in d["tasks"] if t["kind"] == "surviving-mutant"]' \
         | grep -qF "$(source_of "$lang")" || { echo "no surviving-mutant task in $(source_of "$lang")" >&2; exit 1; }
+    fi
+    if [ "$lang" = rust ]; then
+      printf '\n#[cfg(feature = "extra")]\npub fn quadruple(x: i64) -> i64 {\n    x * 4\n}\n\n#[cfg(feature = "extra")]\n#[test]\nfn quadruples() {\n    assert_eq!(quadruple(3), 12);\n}\n' >> src/lib.rs
+      perl -0pi -e 's/^(preset = "rust"\n)/$1test_args = "--features extra"\n/m' slimfit.toml
+      grep -qx 'test_args = "--features extra"' slimfit.toml || { echo "e2e: no rust suite in slimfit.toml" >&2; exit 1; }
+      "$bin" check >"$out/feature.json" 2>"$out/feature.log" || :
+      grep -q 'name="quadruples"' target/nextest/default/junit.xml \
+        && grep -q 'quadruples' .slimfit/out/rust/reach.txt \
+        && grep -q '^FNDA:[1-9][0-9]*,.*quadruple' .slimfit/out/rust/lcov.info \
+        || { echo "e2e rust: the feature's test did not run" >&2; tail -20 "$out/feature.log"; exit 1; }
+      if [ "${E2E_MUTANTS:-}" = 1 ]; then
+        "$bin" check --mutants >"$out/feature-list.json" 2>>"$out/feature.log" || { tail -20 "$out/feature.log"; exit 1; }
+        fpick=$(json "[c['name'] for c in d['candidates']['rust'] if c['function'] == 'quadruple'][0]" <"$out/feature-list.json")
+        "$bin" check --mutants "$fpick" --why "its result" >"$out/feature-change.json" 2>>"$out/feature.log" || :
+        json "[p['outcome'] for p in d['mutated']['rust']['picks']]" <"$out/feature-change.json" \
+          | grep -qx "\['killed'\]" || { echo "e2e rust: the feature's mutant was not killed" >&2; cat "$out/feature-change.json"; tail -20 "$out/feature.log"; exit 1; }
+      fi
     fi
     echo "e2e $lang: ok ($(( $(date +%s) - start ))s)"
   ) || { echo "e2e $lang: FAILED"; failed=1; }

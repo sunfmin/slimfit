@@ -796,11 +796,15 @@ fn rust(s: &Sample, printed: &mut Vec<(&'static str, Value)>) {
 /// mutant's, expanded as the commands run (a filterset from a file, which
 /// a change to the file changes): only the tests it leaves run, under its
 /// profile, whose JUnit report is read; and they run from copies of the
-/// test binaries outside the build directory (which holds none).
+/// test binaries outside the build directory (which holds none). cargo's
+/// build flags among them (`-F extra`) go instead to every build: the
+/// archive's, and each mutant's build and test run (as cargo-mutants'
+/// own `--features`, its `-F` being a name's regex), never to nextest's
+/// run of the archive, which refuses them.
 fn rust_test_args() {
     let s = Sample::new(&RUST);
     let toml = "[[suite]]\nname = \"rust\"\npreset = \"rust\"\n\
-                test_args = '--profile fast -E \"not ($(cat .config/slow-tests))\"'\n";
+                test_args = '-F extra --profile fast -E \"not ($(cat .config/slow-tests))\"'\n";
     std::fs::write(s.repo.join("slimfit.toml"), toml).unwrap();
     std::fs::create_dir_all(s.repo.join(".config")).unwrap();
     std::fs::write(s.repo.join(".config/nextest.toml"), "[profile.fast]\nslow-timeout = \"30s\"\n").unwrap();
@@ -809,7 +813,10 @@ fn rust_test_args() {
     git(&s.repo, &["add", "-A"]);
     git(&s.repo, &["commit", "-qm", "fast tests"]);
     let ran = |s: &Sample| -> Vec<String> {
-        let run = s.take().into_iter().find(|c| c.step == "cargo-nextest nextest").unwrap();
+        let calls = s.take();
+        let archive = calls.iter().find(|c| c.step == "cargo llvm-cov").unwrap();
+        assert!(archive.args.windows(2).any(|w| w == ["--features", "extra"]), "{archive:?}");
+        let run = calls.into_iter().find(|c| c.step == "cargo-nextest nextest").unwrap();
         let profile = run.args.iter().skip_while(|a| *a != "--profile").nth(1).cloned();
         assert_eq!(profile.as_deref(), Some("fast"), "{run:?}");
         let map = s.read(".slimfit/out/rust/tests.map");
@@ -836,6 +843,10 @@ fn rust_test_args() {
     let mutants = calls.iter().rfind(|c| c.step == "cargo mutants").unwrap();
     let given: Vec<&str> = mutants.args.iter().filter_map(|a| a.strip_prefix("--cargo-test-arg=")).collect();
     assert_eq!(given, ["--profile", "fast", "-E", "not (test(=tests::slow))"], "{mutants:?}");
+    assert!(mutants.args.windows(2).any(|w| w == ["--features", "extra"]), "{mutants:?}");
+    let runs =
+        calls.iter().filter(|c| c.step == "cargo-nextest nextest" && c.args.contains(&"--package=calc@0.1.0".into()));
+    assert!(runs.clone().count() > 1 && runs.clone().all(|c| c.args.contains(&"--features=extra".into())), "{calls:?}");
     let run = calls.iter().rfind(|c| c.step == "cargo-nextest nextest" && !c.args.contains(&"--no-run".into()));
     let run = run.unwrap();
     assert_eq!(run.args.iter().filter(|a| *a == "-E").count(), 1, "{run:?}");

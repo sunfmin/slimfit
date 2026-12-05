@@ -2,8 +2,9 @@
 # instrumented, into the target directory the mutants build in too, and
 # archives them; nextest runs them from the archive's copy in
 # $SLIMFIT_OUT, so a build there cannot take a test binary away mid-run.
-# The suite's `test_args` ($SLIMFIT_TEST_ARGS, expanded here) go to that
-# run: a profile, a filterset. nextest runs every test through runner.sh,
+# The suite's `test_args` go to that run (a profile, a filterset), but
+# cargo's build flags among them (a feature) go to the archive's build
+# instead: nextest refuses them beside the archive. nextest runs every test through runner.sh,
 # which gives the test (and each process it starts) a profile of its own;
 # the merged coverage reads them all; then llvm-cov says, of each test's
 # profiles, which functions and lines it ran (ADR 0007), as many tests at
@@ -39,7 +40,7 @@ if [ -n "${NEXTEST_TEST_NAME:-}" ]; then
 fi
 exec "$@"
 RUNNER
-cat > "$SLIMFIT_OUT/lines.sh" <<'LINES' &&
+cat > "$SLIMFIT_OUT/lines.sh" <<'LINES' || exit
 # Line $1 of tests.map: its test, then the LCOV of what its profiles ran
 # (only the lines and functions that ran), or `unreadable`. The objects are
 # the test's binary and the archive's other binaries, which the test may
@@ -60,8 +61,10 @@ else
   printf 'unreadable %s\n' "$key"
 fi
 LINES
-eval "set -- ${SLIMFIT_TEST_ARGS:-}" &&
-cargo llvm-cov nextest-archive --workspace --archive-file "$SLIMFIT_OUT/tests.tar.zst" &&
+{RUST_ARGS}
+eval "set -- $build" &&
+cargo llvm-cov nextest-archive --workspace --archive-file "$SLIMFIT_OUT/tests.tar.zst" "$@" &&
+eval "set -- $test" &&
 mkdir -p "$SLIMFIT_OUT/bin" "$SLIMFIT_OUT/profiles" || exit
 # Every test runs, whatever fails: a test not run would be missing from
 # the coverage and the reach (slimfit#79). `test_args` that say when a

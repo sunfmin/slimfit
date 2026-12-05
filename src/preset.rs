@@ -79,7 +79,8 @@ impl Preset {
                 test_command: RUST_TEST
                     .replace("{NEXTEST_JUNIT}", NEXTEST_JUNIT)
                     .replace("{REACH}", REACH)
-                    .replace("{TEST_CPU}", TEST_CPU),
+                    .replace("{TEST_CPU}", TEST_CPU)
+                    .replace("{RUST_ARGS}", RUST_ARGS),
                 // Under whichever profile `test_args` names: the run clears every
                 // profile's report first, so only its own is left.
                 tests_report: report(TestsFormat::Junit, &format!("{NEXTEST_STORE}/*/{NEXTEST_JUNIT}")),
@@ -89,7 +90,7 @@ impl Preset {
                 // already showed the tree green (ADR 0007). Each mutant builds as the
                 // test run built, into its target directory, so only the mutated
                 // crates compile: no cold first build (ADR 0007).
-                mutants_command: RUST_MUTANTS.into(),
+                mutants_command: RUST_MUTANTS.replace("{RUST_ARGS}", RUST_ARGS),
                 mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{CARGO_MUTANTS_OUTCOMES}")),
                 mutants_diff_flag: "--in-diff".into(),
                 mutants_pick_flag: "-F".into(),
@@ -205,6 +206,9 @@ pub(crate) const RUST_TESTS: &[&str] =
 /// The Rust preset's test command: a profile per test beside the merged
 /// coverage, and which functions each test ran (ADR 0007).
 const RUST_TEST: &str = include_str!("presets/rust-test.sh");
+/// The Rust preset's split of a suite's `test_args` into cargo's build flags
+/// and the rest, which its test and mutants commands each begin with.
+const RUST_ARGS: &str = include_str!("presets/rust-args.sh");
 const GO_TEST: &str = include_str!("presets/go-test.sh");
 const PYTHON_TEST: &str = include_str!("presets/python-test.sh");
 /// The Python preset's mutants command: slimfit's driver of mutmut, which
@@ -229,9 +233,12 @@ const SWIFT_MUTANTS: &str = include_str!("presets/swift-mutants.swift");
 /// target directory) is left out: a mutant's test processes keep the one
 /// they had, unset in an agent's shell, so they write their profiles in
 /// the copy, which cargo-mutants deletes. `test_args` go to each mutant's
-/// test run as cargo-mutants' `--cargo-test-arg`s.
-const RUST_MUTANTS: &str = "eval \"set -- ${SLIMFIT_TEST_ARGS:-}\" && n=$# && \
-    for a in \"$@\"; do set -- \"$@\" \"--cargo-test-arg=$a\"; done && shift $n || exit 64; \
+/// test run as cargo-mutants' `--cargo-test-arg`s, but cargo's build flags
+/// among them go as cargo-mutants' own, which it gives to each mutant's
+/// build and test run alike.
+const RUST_MUTANTS: &str = "{RUST_ARGS}eval \"set -- $test\" && n=$# && \
+    for a in \"$@\"; do set -- \"$@\" \"--cargo-test-arg=$a\"; done && shift $n && \
+    eval \"set -- $build \\\"\\$@\\\"\" || exit 64; \
     eval \"$(cargo llvm-cov show-env --sh 2>/dev/null | sed '/^export LLVM_PROFILE_FILE=/d')\"; \
     if [ -n \"${CARGO_LLVM_COV_TARGET_DIR:-}\" ]; then \
     export CARGO_TARGET_DIR=\"$CARGO_LLVM_COV_TARGET_DIR/llvm-cov-target\"; fi; \
