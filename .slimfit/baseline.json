@@ -164,6 +164,24 @@
       "test": "slimfit::bin/slimfit::tasks::t::redundant_tests_are_proposed_from_per_test_lines",
       "hash": "c6a3a00ee1b2e067",
       "reason": "Its assertions (subset/overlap pairs, kept verdicts by suite and hash, no per-test lines => none) are unit facts of redundant(); the standins run asserts none of them"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
+      "hash": "335760c50c325f3a",
+      "reason": "no assertion maps: it checks the record of mutants a landing owes (picks, survivors, picker, merge, report counts); growth_past_the_allowance checks only unrecorded_growth and growth records. Setups conflict: that test's growth_allowance=4 would fail this one's 6-line merged landing as unrecorded_growth"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_landing_recorded_after_mutants_keeps_its_time",
+      "hash": "b6691fd5ce558c3b",
+      "reason": "no assertion maps: it checks the test_seconds a landing's ratchet keeps after a --mutants run and their rising-trend; a_record_held_at_the_base checks mutants_target ranges. Setups conflict: this one fakes the test command's CPU clock and owes a record per landing, which [check] mutants_target=base removes"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_promotion_samples_its_range_and_records_it_with_its_picks",
+      "hash": "f0057590a486d14d",
+      "reason": "no assertion maps: it checks a promotion's --sample draw, its record and report's sampled tally; a_pick_killed_after_it_survived checks first_outcome kept across reruns. Setups conflict: that test swaps the mutation tool's outcomes file, which changes the sample's survivors, and runs without mutants_target, which the sample needs"
     }
   ],
   "kept_files": [
