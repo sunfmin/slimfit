@@ -1012,10 +1012,12 @@ pub(crate) mod t {
         let cpu: Vec<f64> = s.tests.iter().map(|t| (t.cpu * 1e6).round() / 1e6).collect();
         assert_eq!(cpu, [0.012, 0.006, 0.006]);
         assert_eq!((s.startup_seconds, s.metrics.test_seconds), (1.176, 0.024));
+        assert_eq!(serde_json::to_value(&s).unwrap()["startup_seconds"], 1.176);
         assert!(crate::tasks::of_measurement(&s, &Default::default()).is_empty());
         for command_seconds in [0.03, 0.0] {
             let s = measure(command_seconds);
             assert_eq!((s.startup_seconds, s.metrics.test_seconds), (0.0, 1.2));
+            assert!(serde_json::to_value(&s).unwrap().get("startup_seconds").is_none());
         }
     }
 
