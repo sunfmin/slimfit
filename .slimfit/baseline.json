@@ -198,6 +198,14 @@
       "commits_90d": 98,
       "commits_total": 98,
       "reason": "The binary's dispatcher: each Cmd arm is only its command's effect sequence (open the session, measure, call the deciding module, write, answer); the deciding has moved out over four deepen rounds (keep::record, tasks::next, RecordArgs::records, Listing::next). What remains is wiring plus Writes (dry-run writes) and init's gitignore, about 10 lines each; moving them would add a module without hiding a decision. Most churn is answer_tests, the binary's end-to-end tests, which belong beside run."
+    },
+    {
+      "suite": "rust",
+      "file": "src/cli.rs",
+      "prod_lines": 359,
+      "commits_90d": 52,
+      "commits_total": 52,
+      "reason": "Already deep: main reaches it through one call, read(args) -> (repo, Cmd), plus the exit codes and languages(); behind read are clap's parse, the manual (topics, tables and every {const:} bound into help()), the fast path that skips rendering the manual, help/topic answers, and the refusals of gone flags, all private. Its prod lines are mostly the commands' help pages, which CLAUDE.md puts here as the manual's one home beside the flags they describe; the churn is features changing their pages, not callers reaching in. Moving pages to src/help/*.md would split a command's flags from their text, and splitting help() or the arg structs into modules would add pass-throughs without hiding more."
     }
   ],
   "kept_spans": [
