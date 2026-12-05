@@ -1,0 +1,7 @@
+{
+  "tree": "8eb6ec2087d91235256e2a9da961dfdc87efe400+d1fba762150c532c",
+  "picker": "codex:01a245ad-404b-7262-a208-309388b0a9e9:default",
+  "author": "claude-code:5ab152ea-48a6-5420-a26b-f0f43f68f043:opus",
+  "none": "The feature tests require both Rust preset commands to run and forward the feature flag, so deleting either command or replacing the suite with defaults would fail those tests.",
+  "added_lines": 7
+}
