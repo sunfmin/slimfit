@@ -250,14 +250,14 @@ pub(crate) enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `slimfit.toml` and `.slimfit/baseline.json`, measures (or reuses the measurement in `.slimfit/out/` when the tree is unchanged), and writes `.slimfit/baseline.json`: each bound at the better of baseline and now, a loosened bound at now, with its reason, and beside the bounds `measured`, per suite the `uncovered_lines` and `test_seconds` measured now (`slimfit report` shows them landing by landing, and `slimfit next` gives a run of rises as a `rising-trend` task). When `slimfit check --sample` ran at this HEAD over the same range (`--target`), it also writes `.slimfit/samples/<tip>.json`, the sample's record (see [the sample](help:sample)). With `--dry-run` it writes nothing, and caches no measurement (see [dry runs](help:dry-run)).
+    /// It reads `slimfit.toml` and `.slimfit/baseline.json`, measures (or reuses the measurement in `.slimfit/out/` when the tree is unchanged), and writes `.slimfit/baseline.json`: each bound at the better of baseline and now, a loosened bound at now, with its reason, and beside the bounds `measured`, per suite the `uncovered_lines` and `test_seconds` measured now (`slimfit report` shows them landing by landing, and `slimfit next` gives a run of rises as a `rising-trend` task). When `slimfit check --sample` ran at this HEAD over the same range (`--target`), it also writes `.slimfit/samples/<tip>.json`, the sample's record, unless the draw was empty (no mutant of the range left to draw), which has no record (see [the sample](help:sample)). With `--dry-run` it writes nothing, and caches no measurement (see [dry runs](help:dry-run)).
     ///
     /// ## What it answers
     ///
     /// - `changed`: whether the baseline moved. `false` is nothing to ratchet: an answer (exit {const:EXIT_OK}), and the baseline is not rewritten.
     /// - `baseline`: per suite, {const:METRICS}.
     /// - `loosened`: every loosening kept in the baseline, {const:LOOSENING}.
-    /// - `sample`: after `slimfit check --sample <N> --target <mutants_target>` of this HEAD, the sample's record, `.slimfit/samples/<tip>.json`, written with `--target` naming the same branch; `null` when there is none (see [the sample](help:sample)).
+    /// - `sample`: after `slimfit check --sample <N> --target <mutants_target>` of this HEAD, the sample's record, `.slimfit/samples/<tip>.json`, written with `--target` naming the same branch; `null` when there is none, as after a sample whose draw was empty (see [the sample](help:sample)).
     /// - `next`: commit, then `slimfit next` (or, when nothing changed, just `slimfit next`).
     /// - `would_write`: with `--dry-run` only, each file it would change (`.slimfit/baseline.json`, the sample's record), with its whole new text.
     ///
