@@ -158,6 +158,12 @@
       "seconds": 1.4329999999999998,
       "suite_seconds": 31.544,
       "reason": "its time is ~11 runs of the real slimfit against a real git repo (about 120 git processes) and a real worktree of the tree the change starts from; each run checks a step of the removed-tests flow end to end, so fewer would test less"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::redundant_tests_are_proposed_from_per_test_lines",
+      "hash": "c6a3a00ee1b2e067",
+      "reason": "Its assertions (subset/overlap pairs, kept verdicts by suite and hash, no per-test lines => none) are unit facts of redundant(); the standins run asserts none of them"
     }
   ],
   "kept_files": [
