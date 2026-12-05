@@ -22,3 +22,4 @@ ignore = ["src/help/**"]
 "docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md" = "adr"
 "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md" = "adr"
 "docs/adr/0020-swift-mutants-are-slimfits-own-token-swaps-in-a-copy.md" = "adr"
+"skills/slimfit/SKILL.md" = "skill"
