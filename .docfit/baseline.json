@@ -1,9 +1,4 @@
 {
-  "docs/adr/0009-hard-bounds-only-for-what-is-cheap-and-objective.md": {
-    "bytes": 5933,
-    "local_refs": 9,
-    "paragraph": 942
-  },
   "docs/adr/0010-test-seconds-is-cpu-time.md": {
     "bytes": 4814,
     "local_refs": 7,
@@ -38,9 +33,6 @@
     "local_refs": 1
   },
   "src/cli.rs": {
-    "local_refs": 1
-  },
-  "src/config.rs": {
     "local_refs": 1
   },
   "src/fixtures.rs": {
