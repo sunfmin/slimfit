@@ -12,6 +12,8 @@ mkdir -p .slimfit/out
 ./target/release/slimfit check --fresh > .slimfit/out/gate.json || { cat .slimfit/out/gate.json; exit 1; }
 # The documents: each in its one home, within its budget, citing no local tracker (`docfit --help`).
 docfit check > .slimfit/out/docfit.json || { cat .slimfit/out/docfit.json; exit 1; }
+# The stand-ins: each answers its cases as its real program does (`truefit --help`, "truefit contract").
+truefit contract > .slimfit/out/truefit.json || { cat .slimfit/out/truefit.json; exit 1; }
 # The release script, as far as it goes without publishing.
 sh -n packaging/release.sh
 for good in v0.1.0 v1.22.333; do packaging/release.sh check-tag "$good"; done
