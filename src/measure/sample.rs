@@ -139,7 +139,7 @@ pub fn draw(pool: &[(String, Candidate)], picked: &BTreeSet<String>, tip: &str) 
 /// Refuses a sample drawn over anything but a promotion's range: a repo
 /// without `[check] mutants_target` has none, and it is taken against it,
 /// or against its base once the promotion has moved `mutants_target` past
-/// it: any `--target` HEAD holds (slimfit#211), as the picks take it.
+/// it: any `--target` HEAD holds, as the picks take it.
 pub fn refuse_outside_promotion(repo: &Path, check: &crate::config::CheckConfig, target: Option<&str>) -> Result<()> {
     let Some(base) = &check.mutants_target else {
         return Err(crate::fault::fault(

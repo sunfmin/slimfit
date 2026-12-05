@@ -1168,7 +1168,7 @@ mod answer_tests {
         assert!(next["notes"].as_array().unwrap().iter().any(|n| n == crate::tasks::SAMPLE_MOVED), "{next:#}");
         assert!(!repo.join(".slimfit/out/sample.json").exists());
 
-        // The promotion has already moved `mutants_target` to HEAD (slimfit#211):
+        // A promotion past `mutants_bound` has already moved `mutants_target` to HEAD:
         // its range is taken by its base, as the picks take it.
         let rev = |r: &str| {
             let o = std::process::Command::new("git").arg("-C").arg(repo).args(["rev-parse", r]).output().unwrap();
