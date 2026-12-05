@@ -1,0 +1,34 @@
+{
+  "tree": "e1a83aec9f05e3f4d6954b4c22ffb77c46988c0b+d1fba762150c532c",
+  "picker": "codex:01a24467-eecd-79e2-bcbe-d28cc566ee70:default",
+  "author": "claude-code:67fef36f-e7d0-5fd2-a7e9-6eb51461123f:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/keep.rs:142:49: replace == with != in keep",
+        "why": "The Swift assertion checks that CPU seconds are numeric, so a verdict that saves another test's CPU time may pass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/keep.rs:143:84: replace == with != in keep",
+        "why": "Keeping a test in a suite with several reach entries may store another test's source hash, a path the Swift test never exercises.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/keep.rs:159:17: replace match guard sm.reach.is_none() with true in keep",
+        "why": "A covered suite with one unresolved test function would get the suite-wide no-coverage error, while the Swift fixture still gets its expected error.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/keep.rs:177:63: replace && with || in keep",
+        "why": "Saving a verdict could erase unrelated verdicts of the same kind, which the single-verdict Swift assertion would miss.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 48
+}

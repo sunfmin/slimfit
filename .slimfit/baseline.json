@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 7829,
-      "test_lines": 6112,
+      "prod_lines": 7851,
+      "test_lines": 6127,
       "tests": 147,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 5390,
+      "covered_lines": 5408,
       "uncovered_lines": 39
     }
   },
@@ -53,18 +53,6 @@
       "test": "slimfit::bin/slimfit::tasks::t::lines_most_tests_run_are_left_out_of_overlap",
       "hash": "51ee561b3c7bd846",
       "reason": "Its assertion is the pair set past shared setup (COMMON_LINES); the other test asserts the steps' text order, no pairs: nothing maps, and a merge of two 7ms tests would hide which behaviour failed"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit::bin/slimfit::tasks::t::redundant_tests_are_proposed_from_per_test_lines",
-      "hash": "59b43d3cf00fbcf8",
-      "reason": "Its assertions (subset/overlap pairs, kept verdicts by suite and hash, no per-test lines => none) are unit facts of redundant(); the standins run asserts none of them"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit::bin/slimfit::tasks::t::a_redundant_test_task_is_a_file_of_candidates",
-      "hash": "0bc64747182be08d",
-      "reason": "Its assertions (file grouping, ordering by seconds, share, kept tests leaving a file's task) are unit facts of redundant(); the standins run asserts none of them"
     },
     {
       "suite": "rust",
@@ -170,6 +158,12 @@
       "seconds": 1.4329999999999998,
       "suite_seconds": 31.544,
       "reason": "its time is ~11 runs of the real slimfit against a real git repo (about 120 git processes) and a real worktree of the tree the change starts from; each run checks a step of the removed-tests flow end to end, so fewer would test less"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::redundant_tests_are_proposed_from_per_test_lines",
+      "hash": "c6a3a00ee1b2e067",
+      "reason": "Its assertions (subset/overlap pairs, kept verdicts by suite and hash, no per-test lines => none) are unit facts of redundant(); the standins run asserts none of them"
     }
   ],
   "kept_files": [
@@ -229,7 +223,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 41,
-      "test_seconds": 36.91
+      "test_seconds": 32.956
     }
   }
 }

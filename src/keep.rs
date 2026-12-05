@@ -3,7 +3,7 @@
 //! text (or size and churn) it was kept against, in place of an earlier
 //! verdict on it; and each verdict's type, which says when it holds.
 
-use crate::model::{ReachTest, Span};
+use crate::model::Span;
 use crate::session::Session;
 use crate::{fault, measure, model, tasks};
 use anyhow::Result;
@@ -139,26 +139,44 @@ fn keep(
     }
     let m = keep_measurement(s, measured)?;
     let found = m.suites.iter().find_map(|s| {
-        let t = s.reach.as_ref()?.tests.iter().find(|t| t.id() == at)?;
-        let cpu = s.tests.iter().find(|c| c.id == at).map_or(0.0, |c| c.cpu);
-        Some((s.suite.clone(), t.source.clone(), cpu, s.metrics.test_seconds))
+        let case = s.tests.iter().find(|c| c.id == at);
+        let reached = s.reach.as_ref().and_then(|r| r.tests.iter().find(|t| t.id() == at));
+        (case.is_some() || reached.is_some()).then_some((s, case.map_or(0.0, |c| c.cpu), reached))
     });
-    let Some((suite, source, cpu, total)) = found else {
+    let Some((sm, cpu, reached)) = found else {
         return Err(fault::fault(
             format!("no suite's test run recorded a test {at}, and no suite counts it as a source file"),
-            "name it as the redundant-test or slow-test task's `test` or the deepen task's `file` does: \
-             `slimfit next --all --kind redundant-test` (or `--kind deepen`) lists them",
+            "name it exactly as the task's `test` (a redundant-test or slow-test task) or `file` (a deepen task) does: \
+             `slimfit next --all --kind slow-test` (or `--kind redundant-test`, `--kind deepen`) lists them; \
+             a test renamed or deleted since the task was proposed has nothing left to keep",
         ));
     };
-    let Some(source) = source else {
-        return Err(fault::fault(
-            format!("{at}'s own function was not found, so there is no text to hold the verdict to"),
-            "delete or merge it instead, as the task's steps say",
-        ));
+    let suite = sm.suite.clone();
+    // A slow-test verdict is held to the test's time, so its text is kept only where the run records it.
+    let hash = match reached.and_then(|t| t.source.as_ref()) {
+        Some(source) => Some(source.hash.clone()),
+        None if slow => None,
+        None if sm.reach.is_none() => {
+            return Err(fault::fault(
+                format!(
+                    "suite {suite}'s test run records no coverage per test, so a redundant-test verdict on {at} has no text to hold to"
+                ),
+                format!(
+                    "only a suite whose run records which tests run each line proposes redundant-test tasks (`slimfit keep --help`, what it may refuse; `slimfit next` names such a suite in its `notes`): \
+                     for a slow-test task's `test`, give `--kind slow-test`; keep no redundant-test verdict on suite {suite}'s tests"
+                ),
+            ));
+        }
+        None => {
+            return Err(fault::fault(
+                format!("{at}'s own function was not found, so there is no text to hold the verdict to"),
+                "delete or merge it instead, as the task's steps say (`--kind slow-test` needs no text: it is held to the test's time)",
+            ));
+        }
     };
     s.base.kept.retain(|k| !(k.suite == suite && k.test == at && k.kind == kind));
-    let (seconds, suite_seconds) = (slow.then_some(cpu), slow.then_some(total));
-    s.base.kept.push(Kept { suite, test: at, kind, hash: source.hash, seconds, suite_seconds, reason });
+    let (seconds, suite_seconds) = (slow.then_some(cpu), slow.then_some(sm.metrics.test_seconds));
+    s.base.kept.push(Kept { suite, test: at, kind, hash, seconds, suite_seconds, reason });
     Ok(())
 }
 
@@ -205,8 +223,11 @@ pub struct Kept {
     /// only redundant-test verdicts.
     #[serde(default, skip_serializing_if = "KeepKind::is_redundant")]
     pub kind: KeepKind,
-    /// The hash of the test's text when it was kept (`TestSource::hash`).
-    pub hash: String,
+    /// The hash of the test's text when it was kept (`TestSource::hash`);
+    /// absent on a slow-test verdict on a test of a suite whose run records
+    /// no coverage per test, since a slow-test verdict is held to its time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
     /// Its CPU seconds when kept: a slow-test verdict's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
@@ -239,26 +260,28 @@ impl KeepKind {
 pub const KEPT_SLOWDOWN: f64 = 0.5;
 
 impl Kept {
-    /// Whether this verdict's test is `test` of `suite`, as kept: a
+    /// Whether this verdict's test is test `id` of `suite`, whose text now
+    /// hashes to `hash` (`None` where the run records no text), as kept: a
     /// redundant-test verdict's with its text unchanged (what it checks); a
     /// slow-test verdict's whatever its text, since it is kept against its
     /// time, which [`Kept::keeps`] holds.
-    pub fn holds(&self, suite: &str, test: &ReachTest) -> bool {
-        let text = || test.source.as_ref().is_some_and(|s| s.hash == self.hash);
-        self.suite == suite && self.test == test.id() && (self.kind == KeepKind::SlowTest || text())
+    pub fn holds(&self, suite: &str, id: &str, hash: Option<&str>) -> bool {
+        let text = hash.is_some() && hash == self.hash.as_deref();
+        self.suite == suite && self.test == id && (self.kind == KeepKind::SlowTest || text)
     }
 
-    /// Whether it keeps `test` of `suite`, now taking `cpu` of the suite's
-    /// `total` CPU seconds, from `kind`'s tasks: by its share of the suite,
-    /// or by its seconds alone when kept without the suite's.
-    pub fn keeps(&self, kind: KeepKind, suite: &str, test: &ReachTest, cpu: f64, total: f64) -> bool {
+    /// Whether it keeps test `id` of `suite` (its text hashing to `hash`, as
+    /// [`Kept::holds`] reads it), now taking `cpu` of the suite's `total` CPU
+    /// seconds, from `kind`'s tasks: by its share of the suite, or by its
+    /// seconds alone when kept without the suite's.
+    pub fn keeps(&self, kind: KeepKind, suite: &str, id: &str, hash: Option<&str>, cpu: f64, total: f64) -> bool {
         let within = |now: f64, kept: f64| now <= kept * (1.0 + KEPT_SLOWDOWN);
         let time = match (self.seconds, self.suite_seconds) {
             (Some(kept), Some(of)) if of > 0.0 && total > 0.0 => within(cpu / total, kept / of),
             (Some(kept), _) => within(cpu, kept),
             (None, _) => true,
         };
-        self.kind == kind && self.holds(suite, test) && time
+        self.kind == kind && self.holds(suite, id, hash) && time
     }
 }
 
@@ -377,7 +400,7 @@ pub const KEPT_SPAN_HELP: &str = "each with `suite`, `file`, `start`, `end`, `fu
 pub const KEPT_FILE_HELP: &str = "each with `suite`, `file`, its `prod_lines`, `commits_90d` and `commits_total` (every commit that changed it) when kept, and `reason`";
 
 /// What a [`Kept`] prints, as the command pages name it.
-pub const KEPT_HELP: &str = "each with `suite`, `test`, `kind` (`slow-test`; absent for `redundant-test`), `hash` (of the test's text when kept), `seconds` and `suite_seconds` (its and its suite's CPU seconds when kept, for `slow-test`) and `reason`";
+pub const KEPT_HELP: &str = "each with `suite`, `test`, `kind` (`slow-test`; absent for `redundant-test`), `hash` (of the test's text when kept; absent on a slow-test verdict in a suite whose run records no coverage per test), `seconds` and `suite_seconds` (its and its suite's CPU seconds when kept, for `slow-test`) and `reason`";
 
 #[cfg(test)]
 mod t {
@@ -408,29 +431,30 @@ mod t {
     /// text, and an edit brings it back.
     #[test]
     fn a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text() {
-        use crate::model::TestSource;
-        let test = |name: &str, hash: &str| ReachTest {
-            binary: "b".into(),
-            name: name.into(),
-            source: Some(TestSource { file: "t.rs".into(), line: 1, hash: hash.into(), shape: None }),
-        };
+        let test = |name: &'static str, hash: &'static str| (name, Some(hash));
         let slow = Kept {
             suite: "s".into(),
             test: "b::cut".into(),
             kind: KeepKind::SlowTest,
-            hash: "h".into(),
+            hash: Some("h".into()),
             seconds: Some(0.694),
             suite_seconds: Some(4.91),
             reason: "r".into(),
         };
-        let (kept, edited, other) = (test("cut", "h"), test("cut", "h2"), test("other", "h"));
-        let keeps = |t: &ReachTest, cpu, total| slow.keeps(KeepKind::SlowTest, "s", t, cpu, total);
+        let (kept, edited, other) = (test("b::cut", "h"), test("b::cut", "h2"), test("b::other", "h"));
+        // A test whose run records no text, kept without its hash.
+        let untexted = ("b::cut", None);
+        let keeps =
+            |(id, hash): (&str, Option<&str>), cpu, total| slow.keeps(KeepKind::SlowTest, "s", id, hash, cpu, total);
         // 2.27 s of 13.73 s, kept at 0.694 of 4.91: within 1.5 x its share, its text edited since.
-        assert_eq!([&kept, &edited].map(|t| keeps(t, 2.27, 13.73)), [true; 2]);
-        assert_eq!((keeps(&edited, 3.5, 13.73), keeps(&other, 2.27, 13.73)), (false, false));
-        assert!(slow.holds("s", &edited) && !slow.holds("s", &other) && !slow.holds("t", &edited));
+        assert_eq!([kept, edited, untexted].map(|t| keeps(t, 2.27, 13.73)), [true; 3]);
+        assert_eq!((keeps(edited, 3.5, 13.73), keeps(other, 2.27, 13.73)), (false, false));
+        let holds = |k: &Kept, suite, (id, hash): (&str, Option<&str>)| k.holds(suite, id, hash);
+        assert!(holds(&slow, "s", edited) && !holds(&slow, "s", other) && !holds(&slow, "t", edited));
+        let unhashed = Kept { hash: None, ..slow.clone() };
+        assert!(holds(&unhashed, "s", kept) && holds(&unhashed, "s", untexted));
         let redundant = Kept { kind: KeepKind::RedundantTest, seconds: None, suite_seconds: None, ..slow.clone() };
-        assert_eq!([&kept, &edited].map(|t| redundant.holds("s", t)), [true, false]);
+        assert_eq!([kept, edited, untexted].map(|t| holds(&redundant, "s", t)), [true, false, false]);
     }
 
     /// A kept span holds for the same lines of the same function, their text
