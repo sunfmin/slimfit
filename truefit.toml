@@ -1,0 +1,3 @@
+# truefit (`truefit --help`): the ties of slimfit's tests to the real toolchains.
+[promises]
+sources = ["CLAUDE.md", "docs/adr/*.md"]
