@@ -137,8 +137,10 @@ pub fn draw(pool: &[(String, Candidate)], picked: &BTreeSet<String>, tip: &str) 
 }
 
 /// Refuses a sample drawn over anything but a promotion's range: a repo
-/// without `[check] mutants_target` has none, and it is taken against it.
-pub fn refuse_outside_promotion(check: &crate::config::CheckConfig, target: Option<&str>) -> Result<()> {
+/// without `[check] mutants_target` has none, and it is taken against it,
+/// or against its base once the promotion has moved `mutants_target` past
+/// it: any `--target` HEAD holds, as the picks take it.
+pub fn refuse_outside_promotion(repo: &Path, check: &crate::config::CheckConfig, target: Option<&str>) -> Result<()> {
     let Some(base) = &check.mutants_target else {
         return Err(crate::fault::fault(
             "--sample in a repo without [check] mutants_target",
@@ -146,13 +148,18 @@ pub fn refuse_outside_promotion(check: &crate::config::CheckConfig, target: Opti
              in slimfit.toml (in factorium, `origin/main`); otherwise run `slimfit check` without `--sample`",
         ));
     };
-    if target != Some(base.as_str()) {
-        return Err(crate::fault::fault(
-            format!("--sample without `--target {base}`"),
-            format!("draw it over the promotion's range: `slimfit check --sample <N> --target {base}`"),
-        ));
+    let fix = format!(
+        "draw it over the promotion's range: `slimfit check --sample <N> --target {base}`, or `--target <its base>` \
+         once the promotion has moved {base} past it"
+    );
+    match target {
+        None => Err(crate::fault::fault(format!("--sample without `--target {base}`"), fix)),
+        Some(t) if t == base || git::is_ancestor(repo, t, "HEAD") => Ok(()),
+        Some(t) => Err(crate::fault::fault(
+            format!("--sample with `--target {t}`, not an ancestor of HEAD"),
+            format!("the sample draws from the range `<target>..HEAD`, so its target is a commit HEAD holds: {fix}"),
+        )),
     }
-    Ok(())
 }
 
 /// The names the records added in `from` → `head` picked, and those `m`
