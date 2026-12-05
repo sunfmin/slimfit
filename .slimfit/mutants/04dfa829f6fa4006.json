@@ -1,0 +1,22 @@
+{
+  "tree": "50eccd4456c09072bfc2084e5af1ffd4c1934a34+d1fba762150c532c",
+  "picker": "codex:01a24470-f816-7f61-bce8-55ddac9aaada:default",
+  "author": "claude-code:9ed91546-8b20-5270-a81b-20de26c04d9c:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/model.rs:94:5: replace is_zero_f64 -> bool with true",
+        "why": "The startup test checks the in-memory value, so it could pass even if a nonzero startup_seconds is omitted from measurement.json.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/model.rs:94:5: replace is_zero_f64 -> bool with false",
+        "why": "The zero-startup cases check the numeric value, so they could pass even if measurement.json includes startup_seconds when it is zero.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 18
+}

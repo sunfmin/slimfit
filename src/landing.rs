@@ -711,6 +711,7 @@ mod t {
                 reach: None,
                 mutated: Some(Mutated { picks, change: Default::default() }),
                 command_seconds: 0.0,
+                startup_seconds: 0.0,
                 untimed: false,
             };
             remember_firsts(d.path(), &Measurement { tree: String::new(), with_mutants: true, suites: vec![s] })
@@ -749,6 +750,7 @@ mod t {
                 reach: None,
                 mutated: Some(Mutated { picks, change: Default::default() }),
                 command_seconds: 0.0,
+                startup_seconds: 0.0,
                 untimed: false,
             };
             Measurement { tree: "t".into(), with_mutants: picked, suites: vec![s] }

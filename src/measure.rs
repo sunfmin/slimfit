@@ -497,6 +497,21 @@ pub(crate) struct Timing {
     pub test_cpu: BTreeMap<String, f64>,
 }
 
+impl Timing {
+    /// The tree's CPU time outside the tests whose reported durations sum
+    /// to `wall`: a process starting and ending, taken to
+    /// spend CPU at the command's mean rate over the share of its wall time
+    /// no test covers. 0 where the tests cover it all (they ran in
+    /// parallel) or nothing was timed.
+    fn startup(&self, wall: f64) -> f64 {
+        if wall > 0.0 && wall < self.command_seconds {
+            self.tree_cpu * (1.0 - wall / self.command_seconds)
+        } else {
+            0.0
+        }
+    }
+}
+
 pub(crate) fn reduce(
     st: &SuiteTree,
     mut tests: Vec<TestCase>,
@@ -507,12 +522,15 @@ pub(crate) fn reduce(
 ) -> SuiteMeasurement {
     let (suite, totals, resolver) = (&st.suite, &st.totals, &st.resolver);
     // Each test's CPU time (ADR 0010): its own where the test command
-    // recorded it; otherwise the command tree's, shared by wall time.
+    // recorded it; otherwise the command tree's, less its start-up, shared
+    // by wall time.
+    let mut startup = 0.0;
     if timing.test_cpu.is_empty() {
         let wall: f64 = tests.iter().map(|t| t.seconds).sum();
+        startup = timing.startup(wall);
         let n = tests.len() as f64;
         for t in &mut tests {
-            t.cpu = timing.tree_cpu * if wall > 0.0 { t.seconds / wall } else { 1.0 / n };
+            t.cpu = (timing.tree_cpu - startup) * if wall > 0.0 { t.seconds / wall } else { 1.0 / n };
         }
     } else {
         let missing: Vec<&str> =
@@ -576,6 +594,7 @@ pub(crate) fn reduce(
         reach,
         mutated: None,
         command_seconds: (timing.command_seconds * 1000.0).round() / 1000.0,
+        startup_seconds: (startup * 1000.0).round() / 1000.0,
         untimed: false,
     };
     if let Some(m) = mutation {
@@ -954,7 +973,7 @@ pub(crate) mod t {
 
     /// Each test's CPU time is its own where the test command recorded it
     /// (0 for a test it has no record of); otherwise the command tree's,
-    /// shared by the tests' wall times. `test_seconds` is their sum.
+    /// shared by the tests' wall times, which here cover the command. `test_seconds` is their sum.
     #[test]
     fn each_tests_cpu_time_is_its_own_or_its_share_of_the_trees() {
         let tree = crate::landing::Tree::at(Path::new("/r"), vec![]);
@@ -967,10 +986,39 @@ pub(crate) mod t {
         let own = measure(vec![case("a", 3.0), case("b", 1.0)], [("a".to_string(), 0.25)].into());
         assert_eq!(own.tests.iter().map(|t| t.cpu).collect::<Vec<_>>(), [0.25, 0.0]);
         assert_eq!((own.metrics.test_seconds, own.command_seconds), (0.25, 9.877));
-        let tree = measure(vec![case("a", 3.0), case("b", 1.0)], BTreeMap::new());
+        let tree = measure(vec![case("a", 7.5), case("b", 2.5)], BTreeMap::new());
         assert_eq!(tree.tests.iter().map(|t| t.cpu).collect::<Vec<_>>(), [9.0, 3.0]);
         let untimed = measure(vec![case("a", 0.0), case("b", 0.0)], BTreeMap::new());
         assert_eq!(untimed.tests.iter().map(|t| t.cpu).collect::<Vec<_>>(), [6.0, 6.0]);
+    }
+
+    /// Where the tree is measured, the CPU the command spent outside its
+    /// tests' reported durations (a process starting) is the
+    /// suite's `startup_seconds`, not its tests': a 20ms test of a run
+    /// whose start-up took 1.18s of its 1.2s is charged 0.012s, and is no
+    /// slow-test task. Where the durations cover the command (parallel
+    /// tests) or it was not timed, there is no start-up to tell apart.
+    #[test]
+    fn a_suites_start_up_is_its_own_not_its_tests() {
+        let tree = crate::landing::Tree::at(Path::new("/r"), vec![]);
+        let cfg = Config::one("swift", crate::preset::Preset::Swift);
+        let case = |id: &str, seconds| TestCase { id: id.into(), seconds, passed: true, cpu: 0.0 };
+        let measure = |command_seconds| {
+            let tests = vec![case("written", 0.02), case("memory", 0.01), case("trivial", 0.01)];
+            let timing = Timing { command_seconds, tree_cpu: 1.2, test_cpu: BTreeMap::new() };
+            reduce(tree.suite(&cfg, "swift").unwrap(), tests, Coverage::default(), None, None, timing)
+        };
+        let s = measure(2.0);
+        let cpu: Vec<f64> = s.tests.iter().map(|t| (t.cpu * 1e6).round() / 1e6).collect();
+        assert_eq!(cpu, [0.012, 0.006, 0.006]);
+        assert_eq!((s.startup_seconds, s.metrics.test_seconds), (1.176, 0.024));
+        assert_eq!(serde_json::to_value(&s).unwrap()["startup_seconds"], 1.176);
+        assert!(crate::tasks::of_measurement(&s, &Default::default()).is_empty());
+        for command_seconds in [0.03, 0.0] {
+            let s = measure(command_seconds);
+            assert_eq!((s.startup_seconds, s.metrics.test_seconds), (0.0, 1.2));
+            assert!(serde_json::to_value(&s).unwrap().get("startup_seconds").is_none());
+        }
     }
 
     /// A record per test process: the id, then `times`; a retried test
