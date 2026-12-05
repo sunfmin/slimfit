@@ -142,7 +142,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             }
             let s = Session::open(&head)?;
             if sample.is_some() {
-                measure::sample::refuse_outside_promotion(&s.cfg.check, against.target.as_deref())?;
+                measure::sample::refuse_outside_promotion(&repo, &s.cfg.check, against.target.as_deref())?;
             }
             let s = s.against(against.target);
             let scope = measure::Mutants::of(mutants.unwrap_or_default(), why)?;
@@ -1168,8 +1168,16 @@ mod answer_tests {
         assert!(next["notes"].as_array().unwrap().iter().any(|n| n == crate::tasks::SAMPLE_MOVED), "{next:#}");
         assert!(!repo.join(".slimfit/out/sample.json").exists());
 
+        // The promotion has already moved `mutants_target` to HEAD (slimfit#211):
+        // its range is taken by its base, as the picks take it.
+        let rev = |r: &str| {
+            let o = std::process::Command::new("git").arg("-C").arg(repo).args(["rev-parse", r]).output().unwrap();
+            String::from_utf8(o.stdout).unwrap().trim().to_string()
+        };
+        let from = rev("base");
+        git(repo, &["branch", "-f", "base", "proving"]);
         let killed = "src/lib.rs:12:9: replace >= with < in is_adult";
-        let promote = ["check", "--mutants", killed, "--why", "the age bound", "--sample", "25", "--target", "base"];
+        let promote = ["check", "--mutants", killed, "--why", "the age bound", "--sample", "25", "--target", &from];
         let (out, code) = slimfit_args(repo, &promote).unwrap();
         // Never a bound: the range's picks pass with the sampled survivors outstanding.
         assert_eq!((code, out["verdict"]["ok"].as_bool()), (0, Some(true)), "{out:#}");
@@ -1186,11 +1194,7 @@ mod answer_tests {
         let drawn: Vec<&str> = sample.drawn["rust"].iter().map(|d| d.name.as_str()).collect();
         assert_eq!((drawn.len(), sample.pool), (25, 25), "{sample:?}");
         assert!(!drawn.contains(&killed), "{drawn:?}");
-        let rev = |r: &str| {
-            let o = std::process::Command::new("git").arg("-C").arg(repo).args(["rev-parse", r]).output().unwrap();
-            String::from_utf8(o.stdout).unwrap().trim().to_string()
-        };
-        assert_eq!((sample.from.as_str(), sample.tip.as_str()), (rev("base").as_str(), rev("HEAD").as_str()));
+        assert_eq!((sample.from.as_str(), sample.tip.as_str()), (from.as_str(), rev("HEAD").as_str()));
         let path = format!("{}/{}.json", crate::measure::sample::DIR, sample.tip);
         assert_eq!(sampled["path"], json!(path));
         // The same tip draws the same.
@@ -1198,16 +1202,16 @@ mod answer_tests {
         assert_eq!(again["sampled"], out["sampled"]);
 
         // Recorded beside the range's picks, and committed with them.
-        let (out, _) = slimfit(repo, "ratchet --target base").unwrap();
+        let (out, _) = slimfit(repo, &format!("ratchet --target {from}")).unwrap();
         assert_eq!(out["sample"], json!(path), "{out:#}");
-        let (out, _) = slimfit(repo, "record-mutants --target base --picker p --author a").unwrap();
+        let (out, _) = slimfit(repo, &format!("record-mutants --target {from} --picker p --author a")).unwrap();
         assert!(out["record"].as_str().unwrap().starts_with(".slimfit/mutants/"), "{out:#}");
         let written: crate::measure::sample::Sample =
             serde_json::from_str(&std::fs::read_to_string(repo.join(&path)).unwrap()).unwrap();
         assert_eq!(written, sample);
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "the promotion's record"]);
-        let (held, code) = slimfit(repo, "check --target base").unwrap();
+        let (held, code) = slimfit(repo, &format!("check --target {from}")).unwrap();
         assert_eq!(code, 0, "{held:#}");
         let (report, _) = slimfit(repo, "report --points 1").unwrap();
         let survival = &report["history"][0]["mutants_survival"];
@@ -1216,7 +1220,7 @@ mod answer_tests {
     }
 
     /// `--sample` runs only at a promotion: refused without `--target`
-    /// naming `mutants_target`, with a listing, and in a repo without
+    /// naming `mutants_target` or a base HEAD holds, with a listing, and in a repo without
     /// `mutants_target`. It draws only from suites whose tool runs a
     /// mutant by name, and names the others.
     #[test]
@@ -1230,7 +1234,12 @@ mod answer_tests {
         let repo = dir.path();
         let f = faults(repo, "check --sample 5");
         assert_eq!(f[0].fault, "--sample without `--target base`", "{f:?}");
-        let f = faults(repo, "check --sample 5 --target proving");
+        // A rev off HEAD's history has no range to draw from.
+        git(repo, &["checkout", "-qb", "aside", "base"]);
+        git(repo, &["commit", "-q", "--allow-empty", "-m", "aside"]);
+        git(repo, &["checkout", "-q", "proving"]);
+        let f = faults(repo, "check --sample 5 --target aside");
+        assert_eq!(f[0].fault, "--sample with `--target aside`, not an ancestor of HEAD", "{f:?}");
         assert!(f[0].fix.contains("--target base"), "{f:?}");
         let f = faults(repo, "check --mutants --sample 5 --target base");
         assert!(f[0].fault.starts_with("--sample with a listing"), "{f:?}");

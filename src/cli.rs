@@ -233,7 +233,7 @@ pub(crate) enum Cmd {
         /// Why each pick is worth running, one line per `--mutants` name, in their order; kept in the record `slimfit record-mutants` writes.
         #[arg(long, num_args = 1.., value_name = "WHY", verbatim_doc_comment)]
         why: Vec<String>,
-        /// Also draw and run an unbiased sample of N viable mutants of the range, none of them picked, out of the loop: at a promotion only, with `--target` naming `[check] mutants_target` (refused otherwise), beside the picks (see [the sample](help:sample)). `slimfit ratchet --target` then records it.
+        /// Also draw and run an unbiased sample of N viable mutants of the range, none of them picked, out of the loop: at a promotion only, with `--target` naming `[check] mutants_target`, or the range's base once the promotion has moved it past (any commit HEAD holds; refused otherwise), beside the picks (see [the sample](help:sample)). `slimfit ratchet --target` then records it.
         #[arg(long, value_name = "N", verbatim_doc_comment)]
         sample: Option<usize>,
         /// Measure again even if the working tree is unchanged.
@@ -257,7 +257,7 @@ pub(crate) enum Cmd {
     /// - `changed`: whether the baseline moved. `false` is nothing to ratchet: an answer (exit {const:EXIT_OK}), and the baseline is not rewritten.
     /// - `baseline`: per suite, {const:METRICS}.
     /// - `loosened`: every loosening kept in the baseline, {const:LOOSENING}.
-    /// - `sample`: after `slimfit check --sample <N> --target <mutants_target>` of this HEAD, the sample's record, `.slimfit/samples/<tip>.json`, written with `--target` naming the same branch; `null` when there is none, as after a sample whose draw was empty (see [the sample](help:sample)).
+    /// - `sample`: after `slimfit check --sample <N> --target <mutants_target>` of this HEAD, the sample's record, `.slimfit/samples/<tip>.json`, written with `--target` naming the same branch or base; `null` when there is none, as after a sample whose draw was empty (see [the sample](help:sample)).
     /// - `next`: commit, then `slimfit next` (or, when nothing changed, just `slimfit next`).
     /// - `would_write`: with `--dry-run` only, each file it would change (`.slimfit/baseline.json`, the sample's record), with its whole new text.
     ///
