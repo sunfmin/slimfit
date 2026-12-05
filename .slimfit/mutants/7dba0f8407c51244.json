@@ -1,0 +1,7 @@
+{
+  "tree": "ab7aaa033830111d4ec7aecdaf7fb28490fb3a3e+d1fba762150c532c",
+  "picker": "codex:01a245e0-3d49-78f2-bef8-ad8517fc67f1:default",
+  "author": "claude-code:404261fd-4a92-515c-9f76-38376eac4d49:opus",
+  "none": "The tests exercise an accepted ancestor SHA, a rejected divergent branch, and a missing target, covering every listed guard mutation and making either whole-function stub observable.",
+  "added_lines": 13
+}
