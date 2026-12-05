@@ -402,7 +402,8 @@ fn redundant(s: &SuiteMeasurement, kept: &[Kept]) -> Vec<Task> {
     let mut by_file: BTreeMap<String, File> = BTreeMap::new();
     for ((t, mine, secs), mine_own) in lines.iter().zip(&own) {
         if at(t).is_some_and(|rt| {
-            kept.iter().any(|k| k.keeps(KeepKind::RedundantTest, &s.suite, rt, *secs, s.metrics.test_seconds))
+            kept.iter()
+                .any(|k| k.keeps(KeepKind::RedundantTest, &s.suite, &rt.id(), rt.hash(), *secs, s.metrics.test_seconds))
         }) {
             continue;
         }
@@ -563,8 +564,8 @@ fn slow(s: &SuiteMeasurement, kept: &[Kept]) -> Vec<Task> {
     let total = s.metrics.test_seconds;
     let reach = s.reach.as_ref().map_or(&[][..], |r| &r.tests);
     let held = |id: &str, cpu| {
-        let rt = reach.iter().find(|rt| rt.id() == id);
-        rt.is_some_and(|rt| kept.iter().any(|k| k.keeps(KeepKind::SlowTest, &s.suite, rt, cpu, total)))
+        let hash = reach.iter().find(|rt| rt.id() == id).and_then(ReachTest::hash);
+        kept.iter().any(|k| k.keeps(KeepKind::SlowTest, &s.suite, id, hash, cpu, total))
     };
     let mut tests: Vec<_> =
         s.tests.iter().filter(|t| t.cpu >= 0.5 && t.cpu >= total * 0.05 && !held(&t.id, t.cpu)).collect();
@@ -1223,7 +1224,7 @@ mod t {
             suite: "s".into(),
             test: "t::slow".into(),
             kind,
-            hash: hash.into(),
+            hash: Some(hash.into()),
             seconds: (kind == KeepKind::SlowTest).then_some(2.0),
             suite_seconds,
             reason: "r".into(),
@@ -1243,6 +1244,14 @@ mod t {
         assert_eq!(kinds(3.0, 6.0, by_seconds.clone()), [redundant]);
         assert_eq!(kinds(3.01, 6.0, by_seconds), [redundant, slow]);
         assert_eq!(kinds(2.0, 4.0, kept(KeepKind::RedundantTest, "h", None)), [slow]);
+        // A suite whose run records no coverage per test: kept without a hash, by its id and share.
+        let unreached = |cpu, k: Kept| {
+            let s = SuiteMeasurement { reach: None, ..s(cpu, 4.0) };
+            let base = Baseline { kept: vec![k], ..Baseline::default() };
+            of_measurement(&s, &base).iter().map(|t| t.kind).collect::<Vec<_>>()
+        };
+        let unhashed = Kept { hash: None, ..by_share.clone() };
+        assert_eq!((unreached(2.0, unhashed.clone()), unreached(3.01, unhashed)), (vec![], vec![slow]));
     }
 
     /// A sampled survivor kept as equivalent is no task and no survivor of
@@ -1366,7 +1375,8 @@ mod t {
         assert_eq!(tasks[0].files, ["tests/a.rs", "tests/b.rs"]);
         assert_eq!(candidates(&tasks), 4);
         // A kept test leaves its file's task; a file with none left has none.
-        let keep = |test: &str| Kept { suite: "s".into(), test: test.into(), hash: "h".into(), ..Kept::default() };
+        let keep =
+            |test: &str| Kept { suite: "s".into(), test: test.into(), hash: Some("h".into()), ..Kept::default() };
         let left = redundant(&s, &[keep("t::lone")]);
         assert_eq!((left.len(), candidates(&left)), (1, 3));
         assert_eq!(candidates(&redundant(&s, &[keep("t::two_again")])), 3);
@@ -1476,7 +1486,7 @@ mod t {
         let keep = |suite: &str, hash: &str| Kept {
             suite: suite.into(),
             test: "t::near2".into(),
-            hash: hash.into(),
+            hash: Some(hash.into()),
             ..Kept::default()
         };
         assert_eq!(got(&[keep("s", "h")]).len(), 2);

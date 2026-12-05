@@ -284,6 +284,11 @@ impl ReachTest {
     pub fn id(&self) -> String {
         format!("{}::{}", self.binary, self.name)
     }
+
+    /// The hash of its own function's text, when found.
+    pub fn hash(&self) -> Option<&str> {
+        self.source.as_ref().map(|s| s.hash.as_str())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

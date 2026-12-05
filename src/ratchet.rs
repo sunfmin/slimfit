@@ -74,7 +74,7 @@ impl Baseline {
             .filter(|k| {
                 let Some(s) = m.suites.iter().find(|s| s.suite == k.suite) else { return true };
                 let Some(reach) = &s.reach else { return true };
-                reach.tests.iter().any(|t| k.holds(&s.suite, t))
+                reach.tests.iter().any(|t| k.holds(&s.suite, &t.id(), t.hash()))
             })
             .cloned()
             .collect();
@@ -688,7 +688,7 @@ mod t {
         let kept = |suite: &str, name: &str| Kept {
             suite: suite.into(),
             test: format!("b::{name}"),
-            hash: "h".into(),
+            hash: Some("h".into()),
             reason: "r".into(),
             ..Kept::default()
         };

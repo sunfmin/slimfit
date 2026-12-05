@@ -1133,6 +1133,16 @@ fn swift() {
     git(&s.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     s.take();
     faults_reach_the_agent(&s, &SWIFT);
+    // Its run records no coverage per test: a slow-test verdict, held to the
+    // test's time, is kept by the test's id alone; a redundant-test one,
+    // held to a text the run does not record, is refused, saying so.
+    let slow = "CalcTests.CalcTests::testSlow";
+    let fix = s.error(&["keep", slow, "--reason", "r"], &["records no coverage per test"]);
+    assert!(fix.contains("--kind slow-test"), "{fix}");
+    let kept = s.ok(&["keep", slow, "--kind", "slow-test", "--reason", "its time is a real process"]);
+    let k = &kept["kept"][0];
+    assert!(k["test"] == slow && k["kind"] == "slow-test" && k.get("hash").is_none(), "{kept:#}");
+    assert!(k["seconds"].is_f64() && k["suite_seconds"].is_f64(), "{kept:#}");
     let source = s.repo.join(SWIFT.source);
     let changed = std::fs::read_to_string(&source).unwrap().replace("age >= 18 }", "age >= 18 } // a change");
     std::fs::write(&source, changed).unwrap();
