@@ -34,6 +34,7 @@ Each language is a preset (`src/preset.rs`): the tools its community uses, each 
 ## Develop
 
 - `./gate.sh`: the fast gate. Its tests run every preset end to end against stand-ins for the tools (`tests/standins.rs`, `examples/standin/`), so they need no toolchain but Rust.
+- `./verify.sh`: Flux checks every function of the pure crates under `crates/` (`[package.metadata.flux]`), as the gate does with `--gate`; it needs Homebrew's `sunfmin/tap/flux-toolchain`.
 - `./e2e.sh [rust|go|typescript|kotlin|swift|python]...`: the real toolchains end to end, in no gate; `E2E_MUTANTS=1` adds Rust's mutants.
 
 The design decisions are in `docs/adr/`.

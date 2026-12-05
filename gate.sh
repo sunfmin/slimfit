@@ -4,8 +4,12 @@ set -eu
 cd "$(dirname "$0")"
 [ -d "$HOME/.cargo/bin" ] && PATH="$HOME/.cargo/bin:$PATH"
 
-cargo fmt --check
-cargo clippy --all-targets --quiet -- -D warnings
+cargo fmt --all --check
+# Flux runs first, alone, before anything else is built: verify.sh stops a solver query of one
+# function past twenty seconds as an error naming it, times each function, and with --gate fails
+# unless every function of every Flux crate (crates/*) is checked, none trusted or ignored.
+./verify.sh --gate
+cargo clippy --workspace --all-targets --quiet -- -D warnings
 cargo build --release --quiet
 mkdir -p .slimfit/out
 # slimfit checks itself: tests pass and the change carries its mutants record; coverage and test time are answered as trends.

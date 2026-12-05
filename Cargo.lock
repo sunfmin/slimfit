@@ -232,6 +232,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "flux-rs"
+version = "0.1.0"
+source = "git+https://github.com/flux-rs/flux.git?rev=d1df86961db05fbba7f7c57e2f55e4399adfbc56#d1df86961db05fbba7f7c57e2f55e4399adfbc56"
+dependencies = [
+ "flux-attrs",
+]
+
+[[package]]
 name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -485,11 +493,21 @@ dependencies = [
  "rustc-demangle",
  "serde",
  "serde_json",
+ "slimfit-core",
  "tempfile",
  "toml",
  "tree-sitter",
  "tree-sitter-go",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "slimfit-core"
+version = "0.1.0"
+dependencies = [
+ "flux-alloc",
+ "flux-core",
+ "flux-rs",
 ]
 
 [[package]]
