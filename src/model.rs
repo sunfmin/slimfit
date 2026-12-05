@@ -90,6 +90,10 @@ fn is_zero(n: &u64) -> bool {
     *n == 0
 }
 
+fn is_zero_f64(n: &f64) -> bool {
+    *n == 0.0
+}
+
 impl MutantCounts {
     pub fn of(mutants: &[Mutant]) -> Self {
         let mut c = Self::default();
@@ -228,6 +232,13 @@ pub struct SuiteMeasurement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mutated: Option<Mutated>,
     pub command_seconds: f64,
+    /// Where the test command's process tree is measured (no per-test
+    /// record), the CPU seconds it spent outside its tests' reported
+    /// durations, a process starting most of it: the suite's own, in no
+    /// test's `cpu` nor in `test_seconds`. 0 where the tests
+    /// cover the command's wall time.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub startup_seconds: f64,
     /// The test run ran inside a `--mutants` run, at background priority by
     /// the rule: its `test_seconds` is not what a gate measures, so it is
     /// neither checked nor ratcheted. A plain `check` of the tree runs the

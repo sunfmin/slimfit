@@ -1000,6 +1000,7 @@ mod t {
             reach: Some(reach),
             mutated: None,
             command_seconds: 0.0,
+            startup_seconds: 0.0,
             untimed: false,
         }
     }
