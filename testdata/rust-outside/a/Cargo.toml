@@ -1,0 +1,8 @@
+# The suite's root: its one member reaches b, outside it, through
+# [workspace.dependencies], which cargo-mutants' copy of a/ does not rewrite.
+[workspace]
+members = ["core"]
+resolver = "3"
+
+[workspace.dependencies]
+b = { path = "../b" }

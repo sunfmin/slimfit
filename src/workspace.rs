@@ -42,6 +42,50 @@ pub fn test_crates(root: &Path) -> Vec<String> {
         .collect()
 }
 
+/// Whether a manifest of the workspace at `root`, the root's or a
+/// member's, names a path dependency outside `root`: in a dependency table
+/// (`[target.<cfg>.*]` ones too), `[workspace.dependencies]`, `[patch.*]`
+/// or `[replace]`. cargo-mutants 27 copies `root` and rewrites only the
+/// root manifest's own `[dependencies]`, `[patch]` and `[replace]`, so any
+/// other such path is missing in its copy unless the copy sits beside
+/// `root`. False when `root/Cargo.toml` cannot be read.
+pub fn reaches_outside(root: &Path) -> bool {
+    let Some(manifest) = read(&root.join("Cargo.toml")) else { return false };
+    let ws = manifest.get("workspace").and_then(Value::as_table);
+    let shared = ws.and_then(|ws| ws.get("dependencies")).and_then(Value::as_table);
+    let patches = manifest.get("patch").and_then(Value::as_table).into_iter().flat_map(|p| p.values());
+    let overrides = patches.chain(manifest.get("replace")).filter_map(Value::as_table).chain(shared);
+    let mut paths: Vec<PathBuf> = overrides.flat_map(paths_in).collect();
+    let mut members = ws.map(|ws| members(root, ws)).unwrap_or_default();
+    members.remove(Path::new(""));
+    let manifests = members.into_iter().filter_map(|m| Some((read(&root.join(&m).join("Cargo.toml"))?, m)));
+    for (t, m) in std::iter::once((manifest.clone(), PathBuf::new())).chain(manifests) {
+        paths.extend(dep_tables(&t).into_iter().flat_map(|(_, deps)| paths_in(deps)).map(|p| m.join(p)));
+    }
+    paths.iter().any(|p| leaves(p))
+}
+
+/// The `path` of each entry of a dependency table that has one.
+fn paths_in(deps: &Table) -> Vec<PathBuf> {
+    deps.values().filter_map(|d| d.as_table()?.get("path")?.as_str()).map(PathBuf::from).collect()
+}
+
+/// Whether `path`, relative to a directory, is absolute or climbs out of
+/// it on the way: `../x` and `a/../../x` do, `a/../x` does not.
+fn leaves(path: &Path) -> bool {
+    let mut depth = 0u32;
+    for c in path.components() {
+        match c {
+            Component::ParentDir if depth == 0 => return true,
+            Component::ParentDir => depth -= 1,
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+            Component::RootDir | Component::Prefix(_) => return true,
+        }
+    }
+    false
+}
+
 /// Whether the crate at `dir`, its manifest `t`, builds a program.
 fn is_program(dir: &Path, t: &Table) -> bool {
     t.get("bin").and_then(Value::as_array).is_some_and(|b| !b.is_empty())
@@ -213,6 +257,30 @@ pub mod t {
             ],
         );
         assert_eq!(test_crates(d.path()), ["crates/support"]);
+    }
+
+    /// A path that leaves the workspace's root, in a member's manifest or
+    /// the root's `[workspace.dependencies]`, `[patch]` or a target's table;
+    /// paths that stay inside, however they climb, do not.
+    #[test]
+    fn a_path_dependency_outside_the_root_is_found() {
+        let d = tempfile::tempdir().unwrap();
+        workspace(d.path());
+        assert!(!reaches_outside(d.path()), "app's ./../vendor/ext stays inside");
+        let outside = [
+            ("app/Cargo.toml", "[package]\nname = \"app\"\n[dev-dependencies]\nx = { path = \"../../x\" }\n"),
+            ("Cargo.toml", "[workspace]\nmembers = [\"app\"]\n[workspace.dependencies]\nx = { path = \"../x\" }\n"),
+            ("Cargo.toml", "[workspace]\nmembers = [\"app\"]\n[patch.crates-io]\nx = { path = \"../x\" }\n"),
+            ("Cargo.toml", "[package]\nname = \"a\"\n[target.'cfg(unix)'.dependencies]\nx = { path = \"../x\" }\n"),
+        ];
+        for (f, text) in outside {
+            let d = tempfile::tempdir().unwrap();
+            write(d.path(), &[("Cargo.toml", "[workspace]\nmembers = [\"app\"]\n"), ("app/Cargo.toml", "[package]\nname = \"app\"\n")]);
+            assert!(!reaches_outside(d.path()));
+            write(d.path(), &[(f, text)]);
+            assert!(reaches_outside(d.path()), "{f}: {text}");
+        }
+        assert!(!reaches_outside(&d.path().join("missing")));
     }
 
     #[test]
