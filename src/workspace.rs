@@ -1,6 +1,6 @@
 //! Which crates of a Cargo workspace are test code: a library that other
-//! members reach only through `[dev-dependencies]` (slimfit#48); a program
-//! (slimfit#240) is the code its tests run, never test code. Cargo's
+//! members reach only through `[dev-dependencies]`; a program (a server
+//! its tests start) is the code they run, never test code. Cargo's
 //! manifests already say so; slimfit reads them rather than ask for a
 //! second declaration in `slimfit.toml`.
 
