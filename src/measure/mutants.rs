@@ -548,6 +548,33 @@ mod t {
         assert_eq!(Mutants::of(vec![], vec![]).unwrap(), Mutants::None);
     }
 
+    /// cargo-mutants copies a Rust suite beside its root only when its
+    /// workspace reaches outside that root, and never out of the repository.
+    #[test]
+    fn a_rust_suite_reaching_outside_its_root_is_copied_beside_it() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path().canonicalize().unwrap();
+        let ws = "[workspace]\nmembers = [\"core\"]\n";
+        crate::workspace::t::write(
+            &repo,
+            &[
+                ("Cargo.toml", "[package]\nname = \"top\"\n[dependencies]\nx = { path = \"../x\" }\n"),
+                ("cli/Cargo.toml", ws),
+                ("cli/core/Cargo.toml", "[package]\nname = \"core\"\n[dependencies]\nb = { path = \"../../b\" }\n"),
+                ("inner/Cargo.toml", ws),
+                ("inner/core/Cargo.toml", "[package]\nname = \"core\"\n[dependencies]\nb = { path = \"../b\" }\n"),
+            ],
+        );
+        let at = |root: &str, preset: Preset| {
+            let suite = Suite { root: root.into(), ..preset.suite() };
+            beside(&Run::new(&repo, &suite, repo.join("out")))
+        };
+        assert_eq!(at("cli", Preset::Rust), Some(repo.clone()));
+        assert_eq!(at(".", Preset::Rust), None, "the repository's root: its parent is outside");
+        assert_eq!(at("inner", Preset::Rust), None, "inner/b is inside inner");
+        assert_eq!(at("cli", Preset::Go), None);
+    }
+
     /// The real list of a crate whose struct literals cargo-mutants lists
     /// field deletions of (`testdata/rust-fields`), the whole file a change.
     fn fields() -> (std::path::PathBuf, Listed) {
