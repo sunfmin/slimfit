@@ -34,7 +34,7 @@ pub fn refusals_help() -> String {
 }
 
 /// The cache's pitfall, as the command pages say it.
-pub const CACHE_HELP: &str = "The measurement is cached in `.slimfit/out/` and reused while HEAD and the contents of every file git does not ignore are unchanged. A change outside them is not seen: a tool's new version, an environment variable, a flaky test. `--fresh` measures again.";
+pub const CACHE_HELP: &str = "The measurement is cached in `.slimfit/out/`: `measurement.json`, reused while HEAD and the contents of every file git does not ignore are unchanged, and `timed.json`, the last test run at a gate's priority, reused while those contents are, whatever HEAD is: its suites, failures and time with them, stand in for a test run inside `--mutants` (see [host load](help:host-load)). `check`, `ratchet` and `record-mutants` judge the two together. A change outside them is not seen: a tool's new version, an environment variable, a flaky test. `--fresh` measures again, and drops a `timed.json` its run does not replace (one inside `--mutants`): no earlier run's failures or time outlive it.";
 
 #[derive(Default)]
 pub struct Options {
@@ -151,6 +151,10 @@ pub fn current(repo: &Path, tree: &crate::landing::Tree, cfg: &Config, opts: &Op
         if m.suites.iter().all(|s| !s.untimed) {
             let t = Timed { content: wt.content.clone(), measurement: m.clone() };
             std::fs::write(&timed_cache, serde_json::to_string(&t)?)?;
+        } else if opts.fresh {
+            // Measured again, inside `--mutants`: an earlier run's failures
+            // and time would stand in for this one's.
+            let _ = std::fs::remove_file(&timed_cache);
         }
     }
     Ok(m)
@@ -978,6 +982,38 @@ pub(crate) mod t {
         assert_eq!(candidates(repo, &cfg, &tree(repo)).unwrap()["rust"][0].file, "sub/src/lib.rs");
         let patch = std::fs::read_to_string(repo.join(OUT).join("rust/change.diff")).unwrap();
         assert!(patch.contains("+++ b/src/lib.rs"), "{patch}");
+    }
+
+    /// A `--fresh` run inside `--mutants` (untimed) does not replace the
+    /// timed run of the same contents: it drops it, so neither the earlier
+    /// run's failures nor its time stand in for its own.
+    #[test]
+    fn a_fresh_untimed_run_drops_the_timed_run_it_does_not_replace() {
+        let (dir, mut cfg) = sample_repo();
+        let repo = dir.path();
+        git(repo, &["branch", "base"]);
+        cfg.check.target = Some("base".into());
+        let text = std::fs::read_to_string(repo.join("src/lib.rs")).unwrap();
+        std::fs::write(repo.join("src/lib.rs"), text.replacen("    age >= 18\n", "    age >= 18 // x\n", 1)).unwrap();
+        let passing = cfg.suites[0].resolve().test_command;
+        // Without the gate's environment: every test fails, timed.
+        let r = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports");
+        let failing = format!(
+            "{passing}; sed 's|time=\"0.013\"/>|time=\"0.013\"><failure message=\"x\"/></testcase>|' '{}/junit.xml' > \"$SLIMFIT_OUT/junit.xml\"",
+            r.display()
+        );
+        cfg.suites[0].overrides.test_command = Some(failing);
+        let opts = |mutants, fresh| Options { mutants, fresh, dry_run: false, timed: false };
+        let stale = current(repo, &tree(repo), &cfg, &opts(Mutants::None, false)).unwrap();
+        assert!(stale.suites[0].metrics.failures > 0 && repo.join(OUT).join(TIMED).exists());
+        // In the gate's environment, fresh, with the picks: the tests pass.
+        cfg.suites[0].overrides.test_command = Some(passing);
+        let m = current(repo, &tree(repo), &cfg, &opts(Mutants::Picks(picks(&[KILLED])), true)).unwrap();
+        assert!(m.suites[0].untimed && m.suites[0].metrics.failures == 0);
+        assert!(!repo.join(OUT).join(TIMED).exists());
+        // What record-mutants and ratchet read: the fresh run, not the stale one.
+        let again = cached(repo, &tree(repo), &cfg).unwrap();
+        assert_eq!(again, m);
     }
 
     /// Each test's CPU time is its own where the test command recorded it

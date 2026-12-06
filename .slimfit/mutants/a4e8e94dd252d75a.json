@@ -1,0 +1,7 @@
+{
+  "tree": "5745dd0d05d942f9b1c4c5d51afc3e2ccfe4137d+d1fba762150c532c",
+  "picker": "codex:01a24d88-8d68-7553-a7fd-09854edf4d97:default",
+  "author": "claude-code:3cdff7fe-3998-5f73-81d1-13e2952f9a33:opus",
+  "none": "The only candidate returns an empty measurement, which the new test catches when it checks the suite’s failures. No listed candidate isolates the fresh-run cache invalidation.",
+  "added_lines": 3
+}
