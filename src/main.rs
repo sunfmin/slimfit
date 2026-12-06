@@ -1263,6 +1263,66 @@ mod answer_tests {
         assert!(f[0].fault.starts_with("--sample in a repo without [check] mutants_target"), "{f:?}");
     }
 
+    /// A Rust suite below the repository's root, a workspace whose program
+    /// the other members reach only through `[dev-dependencies]` (a server
+    /// its tests start): the comparison a promotion's range adds in the
+    /// program is a source line, listed for the picker, counted in
+    /// `landing.lines` and drawn by the sample.
+    #[test]
+    fn a_suite_below_the_root_lists_what_its_program_adds() {
+        let (dir, mut cfg) = sample_repo();
+        let repo = dir.path();
+        let app = repo.join("sub/app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::rename(repo.join("src"), app.join("src")).unwrap();
+        std::fs::remove_file(repo.join("Cargo.toml")).unwrap();
+        let probe = "[package]\nname = \"probe\"\n[dev-dependencies]\napp = { path = \"../app\" }\n";
+        crate::workspace::t::write(
+            &repo.join("sub"),
+            &[
+                ("Cargo.toml", "[workspace]\nmembers = [\"app\", \"probe\"]\n"),
+                ("app/Cargo.toml", "[package]\nname = \"app\"\n"),
+                ("app/src/main.rs", "fn main() {}\n"),
+                ("probe/Cargo.toml", probe),
+            ],
+        );
+        cfg.suites[0].root = "sub".into();
+        // The stand-in's mutants, of the program's file where it now is.
+        let mutants = cfg.suites[0].overrides.mutants_command.as_mut().unwrap();
+        let (r, at) = (Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports"), "s#src/lib.rs#app/&#g");
+        for f in ["mutants.list.json", "outcomes.json"] {
+            let from = r.join(f).to_string_lossy().into_owned();
+            *mutants = mutants.replace(&format!("cat {from}"), &format!("sed '{at}' {from}")).replace(
+                &format!("cp {from} \"$SLIMFIT_OUT/mutants.out\""),
+                &format!("sed '{at}' {from} > \"$SLIMFIT_OUT/mutants.out/{f}\""),
+            );
+        }
+        assert_eq!(mutants.matches("app/&").count(), 2, "{mutants}");
+        cfg.suites[0].overrides.mutants_tests = Some(crate::config::MutantTests::All);
+        cfg.check.target = Some("proving".into());
+        cfg.check.mutants_target = Some("base".into());
+        std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
+        std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "adopt"]);
+        git(repo, &["branch", "base"]);
+        let lib = app.join("src/lib.rs");
+        let text = std::fs::read_to_string(&lib).unwrap();
+        std::fs::write(&lib, text + "\npub fn of_age(age: u8) -> bool {\n    age >= 21\n}\n").unwrap();
+        git(repo, &["commit", "-qam", "a, landed"]);
+        git(repo, &["branch", "proving"]);
+
+        let (listed, _) = slimfit(repo, "check --mutants --target base").unwrap();
+        assert_eq!(listed["landing"]["lines"].as_u64(), Some(3), "{listed:#}");
+        assert!(!listed["candidates"]["rust"].as_array().unwrap().is_empty(), "{listed:#}");
+        let diff = std::fs::read_to_string(repo.join(".slimfit/out/rust/change.diff")).unwrap();
+        assert!(diff.contains("+++ b/app/src/lib.rs") && diff.contains("+    age >= 21"), "{diff}");
+        let (out, _) = slimfit(repo, "check --sample 5 --target base").unwrap();
+        let sample: crate::measure::sample::Sample = serde_json::from_value(out["sampled"]["record"].clone()).unwrap();
+        assert!(sample.pool > 0 && sample.drawn["rust"].len() == 5, "{out:#}");
+    }
+
     /// Three landings whose measured `uncovered_lines` rise (slimfit#68):
     /// the ratcheted bound hides it, `report`'s history shows it in
     /// `measured`, and `next` gives a `rising-trend` task naming the

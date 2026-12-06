@@ -1,5 +1,6 @@
-//! Which crates of a Cargo workspace are test code: a member that other
-//! members reach only through `[dev-dependencies]` (slimfit#48). Cargo's
+//! Which crates of a Cargo workspace are test code: a library that other
+//! members reach only through `[dev-dependencies]` (slimfit#48); a program
+//! (slimfit#240) is the code its tests run, never test code. Cargo's
 //! manifests already say so; slimfit reads them rather than ask for a
 //! second declaration in `slimfit.toml`.
 
@@ -9,7 +10,8 @@ use toml::{Table, Value};
 
 /// The directories (relative to `root`, `/`-separated) of the workspace
 /// members at `root` that some member lists in `[dev-dependencies]` and none
-/// in `[dependencies]` or `[build-dependencies]`. Empty when `root/Cargo.toml`
+/// in `[dependencies]` or `[build-dependencies]`, and that build no program
+/// (no `[[bin]]`, `src/main.rs` or `src/bin/`). Empty when `root/Cargo.toml`
 /// is not a workspace, or cannot be read.
 pub fn test_crates(root: &Path) -> Vec<String> {
     let Some(manifest) = read(&root.join("Cargo.toml")) else { return vec![] };
@@ -22,6 +24,9 @@ pub fn test_crates(root: &Path) -> Vec<String> {
     let (mut prod, mut dev) = (BTreeSet::new(), BTreeSet::new());
     for m in &members {
         let Some(t) = read(&root.join(m).join("Cargo.toml")) else { continue };
+        if is_program(&root.join(m), &t) {
+            prod.insert(m.clone());
+        }
         for (kind, deps) in dep_tables(&t) {
             for (name, dep) in deps {
                 let Some(path) = dep_path(m, name, dep, shared) else { continue };
@@ -35,6 +40,13 @@ pub fn test_crates(root: &Path) -> Vec<String> {
         .filter(|p| !p.as_os_str().is_empty())
         .map(|p| p.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
         .collect()
+}
+
+/// Whether the crate at `dir`, its manifest `t`, builds a program.
+fn is_program(dir: &Path, t: &Table) -> bool {
+    t.get("bin").and_then(Value::as_array).is_some_and(|b| !b.is_empty())
+        || dir.join("src/main.rs").is_file()
+        || dir.join("src/bin").is_dir()
 }
 
 fn read(path: &Path) -> Option<Table> {
@@ -176,6 +188,30 @@ pub mod t {
     fn a_member_reached_only_through_dev_dependencies_is_a_test_crate() {
         let d = tempfile::tempdir().unwrap();
         workspace(d.path());
+        assert_eq!(test_crates(d.path()), ["crates/support"]);
+    }
+
+    /// A program (a `[[bin]]`, `src/main.rs` or `src/bin/`) is the code a
+    /// test runs, not test code, though members reach it only through
+    /// `[dev-dependencies]`: a server the tests start.
+    #[test]
+    fn a_program_reached_only_through_dev_dependencies_is_no_test_crate() {
+        let d = tempfile::tempdir().unwrap();
+        workspace(d.path());
+        let probe = "[package]\nname = \"probe\"\n[dev-dependencies]\nserver = { path = \"../server\" }\n\
+                     tool = { path = \"../tool\" }\nrunner = { path = \"../runner\" }\n";
+        let runner = "[package]\nname = \"runner\"\n[[bin]]\nname = \"r\"\npath = \"run.rs\"\n";
+        write(
+            d.path(),
+            &[
+                ("crates/probe/Cargo.toml", probe),
+                ("crates/server/Cargo.toml", "[package]\nname = \"server\"\n"),
+                ("crates/server/src/main.rs", "fn main() {}\n"),
+                ("crates/tool/Cargo.toml", "[package]\nname = \"tool\"\n"),
+                ("crates/tool/src/bin/t.rs", "fn main() {}\n"),
+                ("crates/runner/Cargo.toml", runner),
+            ],
+        );
         assert_eq!(test_crates(d.path()), ["crates/support"]);
     }
 
