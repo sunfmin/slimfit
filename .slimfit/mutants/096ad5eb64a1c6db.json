@@ -1,0 +1,16 @@
+{
+  "tree": "e5a558caaade8544b367a799cee069624a853c40+d1fba762150c532c",
+  "picker": "codex:01a24ad2-d989-7233-aec7-9666e0359c19:default",
+  "author": "claude-code:a40b7171-d388-597e-8e4d-bb6b03dfbec2:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/doctor.rs:190:48: replace || with && in runs_tests",
+        "why": "The doctest command and duplicate-run assertion use whitespace between tokens, so the tests may miss a tokenizer that stops splitting on shell punctuation.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 1
+}

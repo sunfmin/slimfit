@@ -113,12 +113,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit::bin/slimfit::doctor::tests::a_gate_building_tests_beside_check_runs_them_once",
-      "hash": "9e53b4387e92dc1c",
-      "reason": "Its --no-run, llvm-cov show-env and llvm-cov nextest cases map to no assertion of the twice-run test; each case needs its own gate script, so a merge pays no setup once and only blurs which line rule failed."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit::bin/slimfit::doctor::tests::a_gate_running_tests_and_check_runs_them_twice",
       "hash": "3aaf678cd04094b3",
       "reason": "Its TestsRunTwice and script-line fix assertions map to nothing in the mutants test; one factorium.toml holding both would add findings to each other's exact kinds lists."
@@ -182,6 +176,12 @@
       "test": "slimfit::bin/slimfit::answer_tests::a_promotion_samples_its_range_and_records_it_with_its_picks",
       "hash": "f0057590a486d14d",
       "reason": "no assertion maps: it checks a promotion's --sample draw, its record and report's sampled tally; a_pick_killed_after_it_survived checks first_outcome kept across reruns. Setups conflict: that test swaps the mutation tool's outcomes file, which changes the sample's survivors, and runs without mutants_target, which the sample needs"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::doctor::tests::a_gate_building_tests_beside_check_runs_them_once",
+      "hash": "c88c7477378c5589",
+      "reason": "Its --no-run, --doc, llvm-cov show-env and llvm-cov nextest cases map to no assertion of the twice-run test; each case needs its own gate script, so a merge pays no setup once and only blurs which line rule failed."
     }
   ],
   "kept_files": [
@@ -249,7 +249,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 43,
-      "test_seconds": 39.646
+      "test_seconds": 35.402
     }
   }
 }
