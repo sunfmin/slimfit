@@ -15,3 +15,17 @@ pub fn growth_due(held: bool, growth: i64, allowance: u64, reviewed: bool) -> bo
     }
     growth as u64 > allowance
 }
+
+#[cfg(test)]
+mod tests {
+    use super::growth_due;
+
+    #[test]
+    fn only_a_held_unreviewed_landing_past_its_allowance_owes_a_record() {
+        assert!(growth_due(true, 51, 50, false));
+        assert!(!growth_due(true, 50, 50, false), "at the allowance");
+        assert!(!growth_due(true, -60, 50, false), "it shrank");
+        assert!(!growth_due(false, 51, 50, false), "not held");
+        assert!(!growth_due(true, 51, 50, true), "reviewed");
+    }
+}
