@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "f0348118a3a142c5f7174f280298209f05037db3" }
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "0694ba1063509c19fe27b46ff0c8a03725eec979" }
 anyhow = "1.0.104"
 clap = { version = "4.6.8", features = ["derive", "wrap_help"] }
 globset = "0.4.21"
