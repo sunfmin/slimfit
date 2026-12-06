@@ -1,0 +1,28 @@
+{
+  "tree": "10bc614ccd444991eeb85d5c815085d8fd85ba21+d1fba762150c532c",
+  "picker": "codex:01a2489f-8644-7ca3-9c9a-b63f0a9bc0a6:default",
+  "author": "claude-code:98917c54-c1ac-58f1-a305-2dc367bf15a8:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-core/src/lib.rs:16:19: replace > with >= in growth_due",
+        "why": "A positive landing exactly at its allowance would wrongly owe a record, which tests strictly above or below the allowance would miss.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-core/src/lib.rs:13:26: replace || with && in growth_due",
+        "why": "A held landing with negative growth and no review could wrongly owe a record after the unsigned cast, even if tests cover zero growth.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-core/src/lib.rs:13:14: replace || with && in growth_due",
+        "why": "An unreviewed landing above the allowance would wrongly owe a record when growth enforcement is off.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 10
+}

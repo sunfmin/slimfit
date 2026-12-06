@@ -579,7 +579,7 @@ impl Held {
     /// `allowance` source lines net and no record a reviewer other than its
     /// author judged.
     pub fn growth_due(&self, allowance: u64) -> bool {
-        self.growth_held && self.growth > allowance as i64 && !self.growth_reviewed
+        slimfit_core::growth_due(self.growth_held, self.growth, allowance, self.growth_reviewed)
     }
 }
 
