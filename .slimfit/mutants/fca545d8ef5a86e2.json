@@ -1,0 +1,22 @@
+{
+  "tree": "1da4b18c7c8672ed20859bd53c32d4a19ae04af3+d1fba762150c532c",
+  "picker": "codex:01a24d1e-f972-74b2-9f4d-688b7fc5f4fa:default",
+  "author": "claude-code:bb20c4a2-de55-54da-b141-18caa42b23d7:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/measure/mutants.rs:490:47: replace && with || in beside",
+        "why": "A Rust suite at the repository root would place its mutation copy outside the repository, while the new end-to-end case exercises only a nested root.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure/mutants.rs:490:68: replace && with || in beside",
+        "why": "A nested Rust suite with only internal dependencies would get a TMPDIR override, while the end-to-end case always has an external dependency and checks only mutant outcomes.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 39
+}

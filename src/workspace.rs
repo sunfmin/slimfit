@@ -275,7 +275,13 @@ pub mod t {
         ];
         for (f, text) in outside {
             let d = tempfile::tempdir().unwrap();
-            write(d.path(), &[("Cargo.toml", "[workspace]\nmembers = [\"app\"]\n"), ("app/Cargo.toml", "[package]\nname = \"app\"\n")]);
+            write(
+                d.path(),
+                &[
+                    ("Cargo.toml", "[workspace]\nmembers = [\"app\"]\n"),
+                    ("app/Cargo.toml", "[package]\nname = \"app\"\n"),
+                ],
+            );
             assert!(!reaches_outside(d.path()));
             write(d.path(), &[(f, text)]);
             assert!(reaches_outside(d.path()), "{f}: {text}");

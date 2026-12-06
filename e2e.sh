@@ -167,7 +167,7 @@ for lang in $langs; do
 done
 # With E2E_MUTANTS=1 for rust, testdata/rust-outside: a suite whose root, a/,
 # reaches ../b/ through [workspace.dependencies], which cargo-mutants' copy
-# of a/ does not rewrite (slimfit#245). After a change adds `sub` and its test:
+# of a/ does not rewrite. After a change adds `sub` and its test:
 #   check --mutants <a pick>       → killed, not unviable
 #   check --sample 1 --target base → its drawn mutant built: killed or survived
 case " $langs " in *" rust "*)
