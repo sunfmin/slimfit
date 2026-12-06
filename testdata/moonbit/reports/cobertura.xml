@@ -1,0 +1,21 @@
+<?xml version="1.0" ?>
+<coverage lines-valid="5" lines-covered="2" line-rate="0.400000">
+  <sources>
+    <source>.</source>
+  </sources>
+  <packages>
+    <package name="." line-rate="0.400000">
+      <classes>
+        <class name="/REPO/calc/calc.mbt" filename="/REPO/calc/calc.mbt" line-rate="0.400000">
+          <lines>
+            <line number="3" hits="3"/>
+            <line number="8" hits="0"/>
+            <line number="9" hits="0"/>
+            <line number="11" hits="0"/>
+            <line number="17" hits="2"/>
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>

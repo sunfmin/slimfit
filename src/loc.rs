@@ -5,7 +5,8 @@
 //! a file declared `#[cfg(test)] mod x;` is test code, and so is every file
 //! of a workspace crate that other members reach only through
 //! `[dev-dependencies]` (`workspace::test_crates`). Rust's `#[cfg(test)]`
-//! items are test lines even though they sit in source files.
+//! items and MoonBit's `test` blocks are test lines even though they sit in
+//! source files.
 //!
 //! A source line is a line of a source file, outside its tests, that is
 //! neither blank nor only a `//` comment: what `prod_lines` counts, what
@@ -23,7 +24,9 @@ pub struct Classifier {
     sources: GlobSet,
     tests: GlobSet,
     excludes: GlobSet,
-    inline_tests: bool,
+    /// The test blocks of a source file, read by its language's reader,
+    /// when the suite's tests sit inside source files.
+    inline_tests: Option<fn(&str) -> Vec<(u32, u32)>>,
     /// Files some file of the tree declares `#[cfg(test)] mod x;`.
     test_modules: BTreeSet<String>,
 }
@@ -46,6 +49,10 @@ pub struct FileLines {
 impl FileLines {
     pub fn is_source_line(&self, n: u32) -> bool {
         self.source.contains(&n)
+    }
+
+    pub fn source_lines(&self) -> impl Iterator<Item = u32> + '_ {
+        self.source.iter().copied()
     }
 }
 
@@ -76,10 +83,13 @@ impl Classifier {
             sources: set(&suite.sources)?,
             tests: set(&tests)?,
             excludes: set(&suite.excludes)?,
-            inline_tests: suite.inline_tests,
+            inline_tests: suite.inline_tests.then_some(match suite.preset {
+                Preset::Moonbit => crate::moonbit_source::test_blocks,
+                _ => crate::rust_source::test_blocks,
+            }),
             test_modules: BTreeSet::new(),
         };
-        if c.inline_tests {
+        if c.inline_tests.is_some() && suite.preset == Preset::Rust {
             let declaring = files.iter().filter(|f| c.globbed(f) == Some(Kind::Source));
             c.test_modules =
                 declaring.filter_map(|f| Some(crate::rust_source::test_module_files(f, &read(f)?))).flatten().collect();
@@ -114,8 +124,7 @@ impl Classifier {
         let kind = self.kind(path)?;
         let tests = match kind {
             Kind::Test => vec![(1, u32::MAX)],
-            Kind::Source if self.inline_tests => crate::rust_source::test_blocks(text),
-            Kind::Source => vec![],
+            Kind::Source => self.inline_tests.map_or(vec![], |blocks| blocks(text)),
         };
         let mut l = FileLines::default();
         for (n, _) in (1..).zip(text.lines()).filter(|(_, line)| counts(line)) {

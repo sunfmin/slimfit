@@ -22,6 +22,10 @@ pub enum TestsFormat {
     Junit,
     /// `go test -json`.
     GoTestJson,
+    /// `moon test -v`'s output: MoonBit's runner writes no JUnit, so its
+    /// line per test, `[<module>] test <file>:<line> ("<name>") ok` (or
+    /// `failed: …`), is read. It gives no test's time.
+    MoonTest,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -33,6 +37,8 @@ pub enum CoverageFormat {
     GoCover,
     /// JaCoCo XML: jacoco, kover.
     Jacoco,
+    /// Cobertura XML: `moon coverage report -f cobertura`, coverage.py's `xml`.
+    Cobertura,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

@@ -143,10 +143,24 @@ const PYTHON: Lang = Lang {
     mutates: Some((|s| s.replace("return a + b", "return a + b  # a change"), PYTHON_PICK)),
 };
 
+const MOONBIT: Lang = Lang {
+    name: "moonbit",
+    test_tools: &["moon"],
+    build_steps: &["moon test --build-only"],
+    test_steps: &["moon coverage clean", "moon test", "moon coverage report"],
+    runs_tests: "moon test",
+    reach_steps: &[],
+    // MoonBit has no mutation tool: its suite runs no mutants command.
+    mutants_tool: "moon",
+    mutants_step: "",
+    source: "calc/calc.mbt",
+    mutates: None,
+};
+
 /// The tools the stand-in binary answers to, and what slimfit and the
 /// presets' shell lines need from the host.
 const STANDINS: &[&str] =
-    &["cargo", "cargo-nextest", "llvm-profdata", "llvm-cov", "go", "swift", "swiftc", "xcrun", "npx", "uv"];
+    &["cargo", "cargo-nextest", "llvm-profdata", "llvm-cov", "go", "swift", "swiftc", "xcrun", "npx", "uv", "moon"];
 const HOST: &[&str] = &[
     "sh", "git", "find", "head", "basename", "mv", "cat", "sed", "grep", "xargs", "getconf", "cut", "sort", "mkdir",
     "nice",
@@ -363,11 +377,12 @@ fn every_preset_through_its_standins() {
     swift();
     python();
     redundant_test_walk();
-    for lang in [&TYPESCRIPT, &KOTLIN] {
+    for lang in [&TYPESCRIPT, &KOTLIN, &MOONBIT] {
         let s = Sample::new(lang);
         measures_through_its_tools(&s, lang, false);
         faults_reach_the_agent(&s, lang);
     }
+    moonbit_test_args();
 }
 
 /// `doctor` reads and writes nothing: on a fresh sample it says to run
@@ -542,8 +557,9 @@ fn faults_reach_the_agent(s: &Sample, lang: &Lang) {
     assert_eq!(code, 0, "{}: {json:#}\n{stderr}", lang.name);
     s.fault(first, None);
     s.fault(mutants, None);
-    // cargo's `nextest` writes nothing: `cargo-nextest` does.
-    for step in lang.test_steps.iter().filter(|s| **s != "cargo nextest") {
+    // cargo's `nextest` writes nothing: `cargo-nextest` does. Nor does
+    // `moon coverage clean`, which only deletes the last run's data.
+    for step in lang.test_steps.iter().filter(|s| !["cargo nextest", "moon coverage clean"].contains(*s)) {
         s.fault(step, no_report);
         s.error(
             args,
@@ -853,6 +869,19 @@ fn rust_test_args() {
     let log = s.read(".slimfit/out/rust/mutants.log");
     let runs: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("standin nextest: runs calc ")).collect();
     assert_eq!(runs, ["tests::adds_again", "tests::adds"], "{log}");
+}
+
+/// A MoonBit suite's `test_args` reach both `moon test` runs, the build's
+/// and the tests'.
+fn moonbit_test_args() {
+    let s = Sample::new(&MOONBIT);
+    let toml = "[[suite]]\nname = \"moonbit\"\npreset = \"moonbit\"\ntest_args = \"--target native\"\n";
+    std::fs::write(s.repo.join("slimfit.toml"), toml).unwrap();
+    let init = s.ok(&["init"]);
+    assert_eq!(init["baseline"]["moonbit"]["tests"], 5, "{init:#}");
+    let runs: Vec<_> = s.take().into_iter().filter(|c| c.step.starts_with("moon test")).collect();
+    assert_eq!(runs.len(), 2, "{runs:?}");
+    assert!(runs.iter().all(|c| c.args.windows(2).any(|w| w == ["--target", "native"])), "{runs:?}");
 }
 
 /// A failing test stops none of the Rust test run (slimfit#79): every test

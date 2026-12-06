@@ -16,6 +16,7 @@ pub enum Preset {
     Kotlin,
     Typescript,
     Python,
+    Moonbit,
 }
 
 impl Preset {
@@ -33,6 +34,7 @@ impl Preset {
             Preset::Kotlin => "Kotlin",
             Preset::Typescript => "TypeScript",
             Preset::Python => "Python",
+            Preset::Moonbit => "MoonBit",
         }
     }
 
@@ -184,6 +186,23 @@ impl Preset {
                     &["tests/**", "**/tests/**", "test/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"],
                 )
             },
+            Preset::Moonbit => {
+                let mut excludes = base(&[], &[]).excludes;
+                excludes.push("**/_build/**".into());
+                Suite {
+                    inline_tests: true,
+                    // Builds the instrumented tests as the test run does, and runs none.
+                    build_command: "eval \"moon test --build-only --enable-coverage $SLIMFIT_TEST_ARGS\" > /dev/null"
+                        .into(),
+                    test_command: MOONBIT_TEST.replace("{MOON_TEST}", MOON_TEST).replace("{COBERTURA}", COBERTURA),
+                    tests_report: report(TestsFormat::MoonTest, &format!("$SLIMFIT_OUT/{MOON_TEST}")),
+                    coverage_report: report(CoverageFormat::Cobertura, &format!("$SLIMFIT_OUT/{COBERTURA}")),
+                    // MoonBit has no mutation tool (ADR 0021): no command, so
+                    // `--mutants` refuses the suite and `--sample` leaves it out.
+                    excludes,
+                    ..base(&["**/*.mbt"], &["**/*_test.mbt", "**/*_wbtest.mbt"])
+                }
+            }
         }
     }
 }
@@ -197,6 +216,8 @@ const MARKERS: &[(&str, Preset)] = &[
     ("build.gradle.kts", Preset::Kotlin),
     ("tsconfig.json", Preset::Typescript),
     ("pyproject.toml", Preset::Python),
+    ("moon.mod", Preset::Moonbit),
+    ("moon.mod.json", Preset::Moonbit),
 ];
 
 /// The Rust preset's test globs: tests, benches and examples, at the root and
@@ -211,6 +232,7 @@ const RUST_TEST: &str = include_str!("presets/rust-test.sh");
 const RUST_ARGS: &str = include_str!("presets/rust-args.sh");
 const GO_TEST: &str = include_str!("presets/go-test.sh");
 const PYTHON_TEST: &str = include_str!("presets/python-test.sh");
+const MOONBIT_TEST: &str = include_str!("presets/moonbit-test.sh");
 /// The Python preset's mutants command: slimfit's driver of mutmut, which
 /// takes cargo-mutants' flags and writes its shapes (see the script).
 const PYTHON_MUTANTS: &str = include_str!("presets/python-mutants.py");

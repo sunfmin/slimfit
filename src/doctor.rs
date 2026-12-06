@@ -148,6 +148,12 @@ const TOOLS: &[Tool] = &[
     Tool { needle: "swiftc ", exe: Some("swiftc"), install: SWIFT_INSTALL },
     Tool { needle: "npx ", exe: Some("npx"), install: "install Node.js: `brew install node`" },
     Tool { needle: "uv run", exe: Some("uv"), install: "`brew install uv`" },
+    Tool {
+        needle: "moon ",
+        exe: Some("moon"),
+        install: "install MoonBit: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`, then put \
+                  `~/.moon/bin` on PATH",
+    },
     Tool { needle: "gradlew", exe: None, install: "`brew install openjdk@21`, then set `JAVA_HOME` to it" },
 ];
 
@@ -168,6 +174,7 @@ const TEST_RUNNERS: &[&str] = &[
     "yarn test",
     "bun test",
     "pytest",
+    "moon test",
 ];
 
 /// What follows `cargo llvm-cov` on a line that runs no test: it prints the
@@ -641,7 +648,7 @@ mod tests {
         assert_eq!(named, ["cargo-llvm-cov", "cargo-nextest", "cargo-mutants"], "{f:#?}");
         assert!(f[0].what.contains("test command") && f[2].what.contains("mutants command"), "{f:#?}");
         assert!(f[0].fix.contains("cargo install cargo-llvm-cov"), "{f:#?}");
-        for (preset, missing) in [("go", "go"), ("swift", "swiftc"), ("kotlin", "a JDK")] {
+        for (preset, missing) in [("go", "go"), ("swift", "swiftc"), ("kotlin", "a JDK"), ("moonbit", "moon")] {
             let r = repo(&[(config::FILE, &format!("[[suite]]\nname = \"s\"\npreset = \"{preset}\"\n"))]);
             let bin = every_tool();
             let mut h = host(&bin);

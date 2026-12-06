@@ -10,6 +10,7 @@ pub fn read(format: CoverageFormat, texts: &[String]) -> Result<Coverage> {
             CoverageFormat::Lcov => lcov(t, &mut c)?,
             CoverageFormat::GoCover => go_cover(t, &mut c)?,
             CoverageFormat::Jacoco => jacoco(t, &mut c)?,
+            CoverageFormat::Cobertura => cobertura(t, &mut c)?,
         }
     }
     Ok(c)
@@ -203,6 +204,39 @@ fn jacoco(text: &str, c: &mut Coverage) -> Result<()> {
     })
 }
 
+/// Each `<class>`'s `<line>`s, its `filename` under the first `<source>`
+/// unless absolute (`moon coverage report --absolute-file-paths` writes it
+/// so). A method's own `<line>`s repeat its class's, and are read again.
+fn cobertura(text: &str, c: &mut Coverage) -> Result<()> {
+    let (mut source, mut in_source, mut file) = (None::<String>, false, String::new());
+    walk(text, |node| match node {
+        Node::Open { name, attrs } => match name.as_str() {
+            "source" => in_source = source.is_none(),
+            "class" => {
+                let f = attrs.get("filename").cloned().unwrap_or_default();
+                file = match source.as_deref() {
+                    Some(s) if !f.starts_with('/') && s != "." && !s.is_empty() => format!("{s}/{f}"),
+                    _ => f,
+                };
+            }
+            "line" => {
+                let nr = attrs.get("number").and_then(|v| v.parse().ok());
+                let hits: u64 = attrs.get("hits").and_then(|v| v.parse().ok()).unwrap_or(0);
+                if let Some(nr) = nr {
+                    hit(c, &file, nr, hits);
+                }
+            }
+            _ => {}
+        },
+        Node::Text(t) if in_source => {
+            source = Some(t.trim().trim_end_matches('/').to_string());
+            in_source = false;
+        }
+        Node::Close(name) if name == "source" => in_source = false,
+        _ => {}
+    })
+}
+
 fn join(package: &str, file: &str) -> String {
     if package.is_empty() { file.to_string() } else { format!("{package}/{file}") }
 }
@@ -270,5 +304,19 @@ mod t {
             c.functions,
             vec![Function { file: "com/x/A.kt".into(), name: "f".into(), line: 4, hits: 0, symbol: String::new() }]
         );
+    }
+
+    #[test]
+    fn cobertura_lines_under_their_source() {
+        let x = r#"<?xml version="1.0" ?><coverage><sources><source>/r/</source><source>/other</source></sources>
+          <packages><package name="."><classes>
+            <class name="a" filename="calc/a.mbt"><lines><line number="3" hits="2"/><line number="8" hits="0"/></lines></class>
+            <class name="b" filename="/abs/b.mbt"><lines><line number="1" hits="1"/></lines></class>
+          </classes></package></packages></coverage>"#;
+        let c = read(CoverageFormat::Cobertura, &[x.into()]).unwrap();
+        assert_eq!((c.lines["/r/calc/a.mbt"][&3], c.lines["/r/calc/a.mbt"][&8]), (2, 0));
+        assert_eq!(c.lines["/abs/b.mbt"][&1], 1);
+        let dot = x.replace("<source>/r/</source>", "<source>.</source>");
+        assert_eq!(read(CoverageFormat::Cobertura, &[dot]).unwrap().lines["calc/a.mbt"][&3], 2);
     }
 }

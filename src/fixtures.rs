@@ -68,7 +68,11 @@ fn measure_with_coverage(
     };
     let t = formats::read_tests(tests.0, &read(lang, tests.1)).unwrap();
     let c = formats::read_coverage(coverage.0, &here(coverage.1)).unwrap();
-    let mut m = formats::read_mutants(mutants.0, &here(read(lang, mutants.1))).unwrap();
+    // No report named: the language has no mutation tool (MoonBit).
+    let mut m = match mutants.1 {
+        [] => Vec::new(),
+        names => formats::read_mutants(mutants.0, &here(read(lang, names))).unwrap(),
+    };
     for x in &mut m {
         x.file = st.resolver.resolve(&x.file).unwrap_or_else(|| x.file.clone());
     }
@@ -77,7 +81,8 @@ fn measure_with_coverage(
     let reach = (!r.path.is_empty()).then(|| formats::read_reach(r.format, &here(read(lang, &["reach.txt"]))).unwrap());
     // The tests' CPU time as their wall time: the sample's reports hold no other.
     let tree_cpu = t.iter().map(|t| t.seconds).sum();
-    reduce(st, t, c, reach, Some(m.into()), Timing { command_seconds: 0.0, tree_cpu, test_cpu: Default::default() })
+    let mutation = (!mutants.1.is_empty()).then(|| m.into());
+    reduce(st, t, c, reach, mutation, Timing { command_seconds: 0.0, tree_cpu, test_cpu: Default::default() })
 }
 
 /// Each redundant-test candidate with its class (slimfit#88), task by task.
@@ -292,6 +297,60 @@ fn swift_sample() {
     );
     assert_eq!(killed.mutants[0].status, MutantStatus::Killed);
     assert_eq!(killed.mutants[0].file, "Sources/Calc/Calc.swift");
+}
+
+/// moon writes no JUnit: its `-v` line per test is read, with no time, and
+/// its coverage is Cobertura. A `test` block inside a source file is test
+/// code. MoonBit has no mutation tool, so the sample has no mutants report
+/// and no mutant.
+#[test]
+fn moonbit_sample() {
+    let s = measure(
+        "moonbit",
+        Preset::Moonbit,
+        (TestsFormat::MoonTest, &["moon-test.txt"]),
+        (CoverageFormat::Cobertura, &["cobertura.xml"]),
+        (MutantsFormat::CargoMutants, &[]),
+    );
+    let ids: Vec<(&str, bool)> = s.tests.iter().map(|t| (t.id.as_str(), t.passed)).collect();
+    assert_eq!(
+        ids,
+        [
+            ("calc/calc_test.mbt::adds", true),
+            ("calc/calc_test.mbt::adds again", true),
+            ("calc/calc_test.mbt::adult", true),
+            ("calc/calc.mbt::adds inline", true),
+            ("calc/calc_wbtest.mbt::adult at the boundary", true),
+        ]
+    );
+    assert_eq!(s.metrics.failures, 0);
+    // calc.mbt's three functions are source; its `test` block, like the
+    // two test files, is test code.
+    assert_eq!((s.metrics.prod_lines, s.metrics.test_lines), (13, 15), "{:?}", s.metrics);
+    let unused = s.uncovered.iter().find(|sp| sp.file == "calc/calc.mbt" && (sp.start..=sp.end).contains(&8));
+    assert!(unused.is_some(), "`unused` is uncovered: {:?}", s.uncovered);
+    let tasks = of_measurement(&s, &Default::default());
+    assert!(tasks.iter().any(|t| t.kind == TaskKind::Uncovered && t.files == ["calc/calc.mbt"]), "{tasks:#?}");
+    assert!(s.mutants.is_empty() && s.mutated.is_none());
+}
+
+/// With no test, moon records no coverage and refuses to report it: the
+/// preset's test command writes an empty report, and every source line of
+/// the module counts as unrun.
+#[test]
+fn moonbit_with_no_test_has_every_source_line_unrun() {
+    let dir = sample("moonbit");
+    let mut files = Vec::new();
+    files_under(&dir, &dir, &mut files);
+    let tree = Tree::at(&dir, files);
+    let st = tree.suite(&Config::one("moonbit", Preset::Moonbit), "moonbit").unwrap();
+    let command = Preset::Moonbit.suite().test_command;
+    let empty = &command[command.find("<coverage").unwrap()..command.find("</coverage>").unwrap() + 11];
+    let c = formats::read_coverage(CoverageFormat::Cobertura, &[empty.into()]).unwrap();
+    let timing = Timing { command_seconds: 0.0, tree_cpu: 0.0, test_cpu: Default::default() };
+    let s = reduce(st, Vec::new(), c, None, None, timing);
+    assert_eq!((s.metrics.uncovered_lines, s.metrics.prod_lines), (13, 13), "{:?}", s.metrics);
+    assert_eq!(s.metrics.tests, 0);
 }
 
 /// A workspace of two packages: `double` in `core` has no test of its own;

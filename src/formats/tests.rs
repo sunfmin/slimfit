@@ -10,6 +10,7 @@ pub fn read(format: TestsFormat, texts: &[String]) -> Result<Vec<TestCase>> {
         match format {
             TestsFormat::Junit => junit(t, &mut out)?,
             TestsFormat::GoTestJson => go_test_json(t, &mut out)?,
+            TestsFormat::MoonTest => moon_test(t, &mut out),
         }
     }
     Ok(out)
@@ -79,6 +80,24 @@ fn go_test_json(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
     Ok(())
 }
 
+/// A test is `<file>::<name>`, its file as moon names it (from the module's
+/// root). A failure's message follows its line, and is no test.
+fn moon_test(text: &str, out: &mut Vec<TestCase>) {
+    for line in text.lines() {
+        let Some(rest) = line.strip_prefix('[').and_then(|l| l.split_once("] test ")).map(|(_, r)| r) else {
+            continue;
+        };
+        let Some((at, rest)) = rest.split_once(" (\"") else { continue };
+        let (name, passed) = match (rest.rsplit_once("\") ok"), rest.rsplit_once("\") failed")) {
+            (Some((n, "")), _) => (n, true),
+            (_, Some((n, _))) => (n, false),
+            _ => continue,
+        };
+        let file = at.rsplit_once(':').map_or(at, |(f, _)| f);
+        out.push(TestCase { id: format!("{file}::{name}"), seconds: 0.0, passed, cpu: 0.0 });
+    }
+}
+
 #[cfg(test)]
 mod t {
     use super::*;
@@ -111,5 +130,25 @@ mod t {
         assert_eq!(t.len(), 2);
         assert!(t[0].passed && t[0].id == "m/p::TestA" && t[0].seconds == 0.2);
         assert!(!t[1].passed);
+    }
+
+    #[test]
+    fn moon_test_reads_each_line_and_skips_messages() {
+        let o = "[m/calc] test calc/calc_test.mbt:2 (\"clamp low\") ok
+[m/calc] test calc/calc_test.mbt:12 (\"fails\") failed: calc/calc_test.mbt:13:3-13:32@m/calc FAILED: `2 != 3`
+diff:
+-2 +3
+[m/calc] test calc/calc.mbt:18 (\"says \\\\\\\"hi\\\\\\\") ok\") ok
+Total tests: 3, passed: 2, failed: 1.";
+        let t = read(TestsFormat::MoonTest, &[o.into()]).unwrap();
+        let got: Vec<_> = t.iter().map(|t| (t.id.as_str(), t.passed)).collect();
+        assert_eq!(
+            got,
+            [
+                ("calc/calc_test.mbt::clamp low", true),
+                ("calc/calc_test.mbt::fails", false),
+                (r#"calc/calc.mbt::says \\\"hi\\\") ok"#, true)
+            ]
+        );
     }
 }

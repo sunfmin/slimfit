@@ -1,7 +1,7 @@
 //! Stand-ins for the tools slimfit drives, for slimfit's own tests: one
 //! binary, linked under each tool's name (`cargo`, `cargo-nextest`,
 //! `llvm-profdata`, `llvm-cov`, `go`, `swift`, `swiftc`, `xcrun`, `npx`,
-//! `gradlew`, `uv`) into a directory placed
+//! `gradlew`, `uv`, `moon`) into a directory placed
 //! first on PATH, under a Go test binary's (`<package>.test`) where `go
 //! test -c` builds one, and under the Go and Swift presets' mutators
 //! (`go-mutants`, `swift-mutants`) where `go build` and `swiftc` build them. It reads the arguments as the real tool does, refuses
@@ -114,6 +114,7 @@ fn main() {
         // A Go test binary: its step is the flag it was run with.
         t if t.ends_with(".test") => format!("{t} {}", args.first().map_or("", |a| a.split('=').next().unwrap_or(""))),
         "uv" => format!("uv {}", uv_program(args).map(|(p, _)| p).unwrap_or_default()),
+        "moon" => moon_step(args),
         _ => format!("{tool} {sub}"),
     };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from);
@@ -137,6 +138,7 @@ fn main() {
         "gradlew" => gradlew(args),
         "npx" => npx(&sub, args),
         "uv" => uv(args, &dir, &state.reports),
+        "moon" => moon(args),
         _ => Err(format!("no stand-in for {tool}")),
     };
     let work = work.unwrap_or_else(|why| die(&step, &why));
@@ -963,6 +965,49 @@ fn npx(sub: &str, args: &[String]) -> Result<Work, Refusal> {
             Ok(Work { copies: vec![("mutation.json".into(), STRYKER_JSON.into())], ..Work::default() })
         }
         _ => Err(format!("no `{sub} run`")),
+    }
+}
+
+/// A `moon` call's step: its subcommand, then `coverage`'s own or
+/// `test`'s `--build-only`.
+fn moon_step(args: &[String]) -> String {
+    let mut words = args.iter().filter(|a| !a.starts_with('-'));
+    let sub = words.next().cloned().unwrap_or_default();
+    match sub.as_str() {
+        "coverage" => format!("moon coverage {}", words.next().map_or("", String::as_str)),
+        "test" if args.iter().any(|a| a == "--build-only") => "moon test --build-only".into(),
+        _ => format!("moon {sub}"),
+    }
+}
+
+/// `moon test --enable-coverage` (`--build-only`: the build, which writes
+/// nothing; `-v`: the run, its line per test on stdout), with a `--target`
+/// moon knows; `moon coverage clean`; and `moon coverage report -f
+/// cobertura --absolute-file-paths -o <path>`, the Cobertura at its path.
+fn moon(args: &[String]) -> Result<Work, Refusal> {
+    match moon_step(args).as_str() {
+        "moon test --build-only" | "moon test" => {
+            has(args, "--enable-coverage")?;
+            if let Some(t) = value(args, "--target") {
+                if !["wasm", "wasm-gc", "js", "native", "llvm", "all"].contains(&t.as_str()) {
+                    return Err(format!("--target {t}: no such target"));
+                }
+            }
+            if args.iter().any(|a| a == "--build-only") {
+                return Ok(Work::default());
+            }
+            has(args, "-v")?;
+            Ok(Work { stdout: Some(MOON_TEST.into()), ..Work::default() })
+        }
+        "moon coverage clean" => Ok(Work::default()),
+        "moon coverage report" => {
+            if value(args, "-f").as_deref() != Some("cobertura") {
+                return Err("no -f cobertura".into());
+            }
+            has(args, "--absolute-file-paths")?;
+            Ok(Work { copies: vec![(COBERTURA.into(), need(args, "-o")?.into())], ..Work::default() })
+        }
+        step => Err(format!("no stand-in for `{step}`")),
     }
 }
 
