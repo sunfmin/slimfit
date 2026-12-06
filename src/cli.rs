@@ -237,7 +237,7 @@ pub(crate) enum Cmd {
         /// Also draw and run an unbiased sample of N viable mutants of the range, none of them picked, out of the loop: at a promotion only, with `--target` naming `[check] mutants_target`, or the range's base once the promotion has moved it past (any commit HEAD holds; refused otherwise), beside the picks (see [the sample](help:sample)). `slimfit ratchet --target` then records it.
         #[arg(long, value_name = "N", verbatim_doc_comment)]
         sample: Option<usize>,
-        /// Measure again even if the working tree is unchanged.
+        /// Measure again even if the working tree is unchanged; a run inside `--mutants` then drops `timed.json`, the earlier timed run, so its failures and time do not stand in for this one's.
         #[arg(long, verbatim_doc_comment)]
         fresh: bool,
         #[command(flatten)]
@@ -287,7 +287,7 @@ pub(crate) enum Cmd {
         /// Why the bound may rise, kept in the baseline: one sentence of why, with the issue it came from. Measurements go in a comment on that issue, not here.
         #[arg(long, verbatim_doc_comment)]
         reason: Option<String>,
-        /// Measure again even if the working tree is unchanged.
+        /// Measure again even if the working tree is unchanged: its test run, at your priority, replaces `timed.json`, the earlier timed run.
         #[arg(long, verbatim_doc_comment)]
         fresh: bool,
         #[command(flatten)]
@@ -339,7 +339,7 @@ pub(crate) enum Cmd {
         /// Who made the change, by an id given as `--picker`'s is; kept in the record. It must differ from `--picker`.
         #[arg(long, value_name = "ID", required = true, verbatim_doc_comment)]
         author: String,
-        /// Measure again even if the working tree is unchanged.
+        /// Measure again even if the working tree is unchanged: its test run, at your priority, replaces `timed.json`, the earlier timed run.
         #[arg(long, verbatim_doc_comment)]
         fresh: bool,
         #[command(flatten)]
