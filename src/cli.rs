@@ -217,7 +217,7 @@ pub(crate) enum Cmd {
     ///
     /// ## What trips you up
     ///
-    /// - It is itself a test run. Put it in the gate in place of the project's own test run, never beside it: running both runs the tests twice.
+    /// - It is itself a test run. Put it in the gate in place of the project's own test run, never beside it: running both runs the tests twice. Doctests are the exception: the Rust preset's nextest runs none, so a gate keeps `cargo test --doc` as a step of its own beside it.
     /// - A change that only deletes code adds no line: it lists no mutant and needs no record. One that deletes or merges a test does: its picks are over the lines the removed test ran, run against the tests left (see [mutants scope](help:mutants-scope)).
     /// - A pick's name holds its line and column: an edit above it renames it, and the old name is refused. List again after editing.
     /// - {const:CACHE_PITFALL}

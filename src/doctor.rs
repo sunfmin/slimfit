@@ -182,12 +182,13 @@ const TEST_RUNNERS: &[&str] = &[
 const LLVM_COV_NO_RUN: &[&str] = &["show-env", "report", "clean"];
 
 /// The test runner `line` runs tests with, if it does: a runner named with
-/// `--no-run` only builds, and `cargo llvm-cov show-env` (or `report`,
-/// `clean`) runs nothing.
+/// `--no-run` only builds, one with `--doc` runs only doctests (which no
+/// preset runs), and `cargo llvm-cov show-env` (or `report`, `clean`) runs
+/// nothing.
 fn runs_tests(line: &str) -> Option<&'static str> {
     let words: Vec<&str> =
         line.split(|c: char| c.is_whitespace() || "\"'`$();|&".contains(c)).filter(|w| !w.is_empty()).collect();
-    if words.contains(&"--no-run") {
+    if words.contains(&"--no-run") || words.contains(&"--doc") {
         return None;
     }
     let llvm_cov = words.windows(2).position(|w| w == ["cargo", "llvm-cov"]);
@@ -534,12 +535,13 @@ mod tests {
         assert!(f[0].fix.contains("`cargo test --workspace` out of gate.sh:4"), "{f:#?}");
     }
 
-    /// A line that only builds the tests (`--no-run`) or only prints
-    /// llvm-cov's environment runs no test, beside `slimfit check`; a
-    /// `cargo llvm-cov nextest` still does.
+    /// A line that only builds the tests (`--no-run`), only prints
+    /// llvm-cov's environment or runs only doctests (`--doc`, which the
+    /// Rust preset's nextest never runs) runs no test twice, beside
+    /// `slimfit check`; a `cargo llvm-cov nextest` still does.
     #[test]
     fn a_gate_building_tests_beside_check_runs_them_once() {
-        let script = "#!/bin/sh\neval \"$(cargo llvm-cov show-env --sh)\"\ncargo nextest run --workspace --no-run\ncargo test --no-run\nslimfit check\n";
+        let script = "#!/bin/sh\neval \"$(cargo llvm-cov show-env --sh)\"\ncargo nextest run --workspace --no-run\ncargo test --no-run\ncargo test -p x --doc --quiet\nslimfit check\n";
         let r = repo(&[("factorium.toml", "[gate]\nfast = \"./gate.sh\"\n"), ("gate.sh", script)]);
         let f = diagnose(r.path(), &host(&every_tool()));
         assert_eq!(kinds(&f), vec![], "{f:#?}");
