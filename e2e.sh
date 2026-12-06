@@ -165,4 +165,34 @@ for lang in $langs; do
     echo "e2e $lang: ok ($(( $(date +%s) - start ))s)"
   ) || { echo "e2e $lang: FAILED"; failed=1; }
 done
+# With E2E_MUTANTS=1 for rust, testdata/rust-outside: a suite whose root, a/,
+# reaches ../b/ through [workspace.dependencies], which cargo-mutants' copy
+# of a/ does not rewrite. After a change adds `sub` and its test:
+#   check --mutants <a pick>       → killed, not unviable
+#   check --sample 1 --target base → its drawn mutant built: killed or survived
+case " $langs " in *" rust "*)
+  if [ "${E2E_MUTANTS:-}" = 1 ] && [ -z "$(missing rust)" ]; then
+    dir="$work/rust-outside" out="$work/rust-outside.out"
+    mkdir "$out" && cp -R testdata/rust-outside "$dir"
+    (
+      cd "$dir"
+      commit() { git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm "$1"; }
+      start=$(date +%s)
+      git init -q && commit sample
+      "$bin" init >/dev/null 2>"$out/init.log" || { tail -20 "$out/init.log"; exit 1; }
+      commit slimfit && git branch base
+      perl -0pi -e 's/\n#\[cfg\(test\)\]\nmod tests \{\n/\npub fn sub(x: i64, y: i64) -> i64 {\n    b::offset(x) - y\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn subs() {\n        assert_eq!(super::sub(5, 2), 4);\n    }\n\n/' a/core/src/lib.rs
+      grep -q 'fn subs' a/core/src/lib.rs || { echo "e2e rust-outside: sub not added" >&2; exit 1; }
+      "$bin" check --mutants >"$out/list.json" 2>"$out/list.log" || { tail -20 "$out/list.log"; exit 1; }
+      pick=$(json "[c['name'] for c in d['candidates']['a'] if c['function'] == 'sub' and '-' in c['name'].split(':')[-1] and 'with +' in c['name']][0]" <"$out/list.json")
+      "$bin" check --mutants "$pick" --why "its sign" >"$out/change.json" 2>"$out/change.log" || :
+      json "[p['outcome'] for p in d['mutated']['a']['picks']]" <"$out/change.json" | grep -qx "\['killed'\]" \
+        || { echo "e2e rust-outside: the pick was not killed" >&2; cat "$out/change.json"; tail -20 "$out/change.log"; exit 1; }
+      "$bin" check --sample 1 --target base >"$out/sample.json" 2>"$out/sample.log" || :
+      json "[m['outcome'] for m in d['sampled']['record']['drawn']['a']]" <"$out/sample.json" | grep -qxE "\['(killed|survived)'\]" \
+        || { echo "e2e rust-outside: the sample did not build" >&2; cat "$out/sample.json"; tail -20 "$out/sample.log"; exit 1; }
+      echo "e2e rust-outside: ok ($(( $(date +%s) - start ))s)"
+    ) || { echo "e2e rust-outside: FAILED"; failed=1; }
+  fi ;;
+esac
 exit $failed

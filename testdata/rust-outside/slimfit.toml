@@ -1,0 +1,8 @@
+[[suite]]
+name = "a"
+preset = "rust"
+root = "a"
+
+[check]
+target = "base"
+mutants_target = "base"

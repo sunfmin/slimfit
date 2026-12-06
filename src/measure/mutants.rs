@@ -479,13 +479,27 @@ fn selecting(
     Ok(env)
 }
 
+/// Where cargo-mutants makes its copy of a Rust suite whose workspace has a
+/// path dependency outside its root (`../modules/x`): the root's parent, as
+/// the suite's own directory resolves it, so the copy sits beside the root
+/// and every such path reaches the same crate, at the same path, as the
+/// test run built (its build stays warm). None for any other suite, and at
+/// the repository's root: slimfit writes nothing outside the repository.
+fn beside(run: &Run) -> Option<std::path::PathBuf> {
+    let suite = run.suite;
+    let wanted = suite.preset == Preset::Rust && suite.root != "." && crate::workspace::reaches_outside(&run.root);
+    wanted.then(|| Some(run.root.canonicalize().ok()?.parent()?.to_path_buf())).flatten()
+}
+
 /// One run of the mutation tool, its paths resolved to the suite's files.
 /// A run limited to a change may have no mutant to test, and a tool may
 /// then write no report: a clean exit then reads as none.
 fn mutate(run: &Run, resolver: &Resolver, command: &str, env: &[(String, std::ffi::OsString)]) -> Result<Vec<Mutant>> {
     let suite = run.suite;
     run.clear(&suite.mutants_report)?;
-    let (log, ok) = run.shell(command, "mutants", env)?;
+    let mut env = env.to_vec();
+    env.extend(beside(run).map(|dir| ("TMPDIR".to_string(), dir.into_os_string())));
+    let (log, ok) = run.shell(command, "mutants", &env)?;
     let reports = match run.texts("mutants_report", &suite.mutants_report, &log) {
         Err(_) if ok => vec![],
         r => r?,
@@ -532,6 +546,33 @@ mod t {
         assert_eq!(p.iter().map(|p| &p.name).collect::<Vec<_>>(), names.iter().collect::<Vec<_>>());
         assert!(Mutants::of(names, vec!["w".into(); 11]).is_err());
         assert_eq!(Mutants::of(vec![], vec![]).unwrap(), Mutants::None);
+    }
+
+    /// cargo-mutants copies a Rust suite beside its root only when its
+    /// workspace reaches outside that root, and never out of the repository.
+    #[test]
+    fn a_rust_suite_reaching_outside_its_root_is_copied_beside_it() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path().canonicalize().unwrap();
+        let ws = "[workspace]\nmembers = [\"core\"]\n";
+        crate::workspace::t::write(
+            &repo,
+            &[
+                ("Cargo.toml", "[package]\nname = \"top\"\n[dependencies]\nx = { path = \"../x\" }\n"),
+                ("cli/Cargo.toml", ws),
+                ("cli/core/Cargo.toml", "[package]\nname = \"core\"\n[dependencies]\nb = { path = \"../../b\" }\n"),
+                ("inner/Cargo.toml", ws),
+                ("inner/core/Cargo.toml", "[package]\nname = \"core\"\n[dependencies]\nb = { path = \"../b\" }\n"),
+            ],
+        );
+        let at = |root: &str, preset: Preset| {
+            let suite = Suite { root: root.into(), ..preset.suite() };
+            beside(&Run::new(&repo, &suite, repo.join("out")))
+        };
+        assert_eq!(at("cli", Preset::Rust), Some(repo.clone()));
+        assert_eq!(at(".", Preset::Rust), None, "the repository's root: its parent is outside");
+        assert_eq!(at("inner", Preset::Rust), None, "inner/b is inside inner");
+        assert_eq!(at("cli", Preset::Go), None);
     }
 
     /// The real list of a crate whose struct literals cargo-mutants lists
