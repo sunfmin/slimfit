@@ -19,6 +19,10 @@ use globset::{Glob, GlobSet, GlobSetBuilder};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+/// A language's reader of the test blocks in a source file: line ranges,
+/// 1-based, inclusive.
+type TestBlocks = fn(&str) -> Vec<(u32, u32)>;
+
 pub struct Classifier {
     root: String,
     sources: GlobSet,
@@ -26,7 +30,7 @@ pub struct Classifier {
     excludes: GlobSet,
     /// The test blocks of a source file, read by its language's reader,
     /// when the suite's tests sit inside source files.
-    inline_tests: Option<fn(&str) -> Vec<(u32, u32)>>,
+    inline_tests: Option<TestBlocks>,
     /// Files some file of the tree declares `#[cfg(test)] mod x;`.
     test_modules: BTreeSet<String>,
 }

@@ -14,5 +14,5 @@ if grep -q '^Total tests: 0,' "$SLIMFIT_OUT/{MOON_TEST}"; then
   echo '<coverage lines-valid="0" lines-covered="0"><packages/></coverage>' > "$SLIMFIT_OUT/{COBERTURA}"
   exit $rc
 fi
-moon coverage report -f cobertura --absolute-file-paths -o "$SLIMFIT_OUT/{COBERTURA}" || exit $rc
+moon coverage report -f cobertura --absolute-file-paths -o "$SLIMFIT_OUT/{COBERTURA}"
 exit $rc

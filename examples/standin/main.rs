@@ -138,7 +138,7 @@ fn main() {
         "gradlew" => gradlew(args),
         "npx" => npx(&sub, args),
         "uv" => uv(args, &dir, &state.reports),
-        "moon" => moon(args),
+        "moon" => moon(&step, args),
         _ => Err(format!("no stand-in for {tool}")),
     };
     let work = work.unwrap_or_else(|why| die(&step, &why));
@@ -984,16 +984,16 @@ fn moon_step(args: &[String]) -> String {
 /// nothing; `-v`: the run, its line per test on stdout), with a `--target`
 /// moon knows; `moon coverage clean`; and `moon coverage report -f
 /// cobertura --absolute-file-paths -o <path>`, the Cobertura at its path.
-fn moon(args: &[String]) -> Result<Work, Refusal> {
-    match moon_step(args).as_str() {
+fn moon(step: &str, args: &[String]) -> Result<Work, Refusal> {
+    match step {
         "moon test --build-only" | "moon test" => {
             has(args, "--enable-coverage")?;
-            if let Some(t) = value(args, "--target") {
-                if !["wasm", "wasm-gc", "js", "native", "llvm", "all"].contains(&t.as_str()) {
-                    return Err(format!("--target {t}: no such target"));
-                }
+            if let Some(t) = value(args, "--target")
+                && !["wasm", "wasm-gc", "js", "native", "llvm", "all"].contains(&t.as_str())
+            {
+                return Err(format!("--target {t}: no such target"));
             }
-            if args.iter().any(|a| a == "--build-only") {
+            if step == "moon test --build-only" {
                 return Ok(Work::default());
             }
             has(args, "-v")?;

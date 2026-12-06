@@ -69,19 +69,18 @@ fn measure_with_coverage(
     let t = formats::read_tests(tests.0, &read(lang, tests.1)).unwrap();
     let c = formats::read_coverage(coverage.0, &here(coverage.1)).unwrap();
     // No report named: the language has no mutation tool (MoonBit).
-    let mut m = match mutants.1 {
-        [] => Vec::new(),
-        names => formats::read_mutants(mutants.0, &here(read(lang, names))).unwrap(),
-    };
-    for x in &mut m {
-        x.file = st.resolver.resolve(&x.file).unwrap_or_else(|| x.file.clone());
-    }
+    let mutation = (!mutants.1.is_empty()).then(|| {
+        let mut m = formats::read_mutants(mutants.0, &here(read(lang, mutants.1))).unwrap();
+        for x in &mut m {
+            x.file = st.resolver.resolve(&x.file).unwrap_or_else(|| x.file.clone());
+        }
+        m.into()
+    });
     // The Rust, Go and Python samples' test runs also record what each test ran.
     let r = p.suite().reach_report;
     let reach = (!r.path.is_empty()).then(|| formats::read_reach(r.format, &here(read(lang, &["reach.txt"]))).unwrap());
     // The tests' CPU time as their wall time: the sample's reports hold no other.
     let tree_cpu = t.iter().map(|t| t.seconds).sum();
-    let mutation = (!mutants.1.is_empty()).then(|| m.into());
     reduce(st, t, c, reach, mutation, Timing { command_seconds: 0.0, tree_cpu, test_cpu: Default::default() })
 }
 

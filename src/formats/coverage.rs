@@ -215,7 +215,7 @@ fn cobertura(text: &str, c: &mut Coverage) -> Result<()> {
             "class" => {
                 let f = attrs.get("filename").cloned().unwrap_or_default();
                 file = match source.as_deref() {
-                    Some(s) if !f.starts_with('/') && s != "." && !s.is_empty() => format!("{s}/{f}"),
+                    Some(s) if !f.starts_with('/') => join(s, &f),
                     _ => f,
                 };
             }
@@ -229,7 +229,8 @@ fn cobertura(text: &str, c: &mut Coverage) -> Result<()> {
             _ => {}
         },
         Node::Text(t) if in_source => {
-            source = Some(t.trim().trim_end_matches('/').to_string());
+            let s = t.trim().trim_end_matches('/');
+            source = Some(if s == "." { "" } else { s }.to_string());
             in_source = false;
         }
         Node::Close(name) if name == "source" => in_source = false,
