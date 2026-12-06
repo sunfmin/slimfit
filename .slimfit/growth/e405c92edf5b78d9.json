@@ -1,0 +1,10 @@
+{
+  "tree": "7184e16234ddba5ac98140a770433d39326d9550+fd0e52d46c9ee986",
+  "lines": 124,
+  "serves": "slimfit#229",
+  "considered": "Reusing the JUnit reader for moon (moon writes no JUnit; a moon-test line reader is ~15 lines), the JaCoCo reader for Cobertura (a different schema; the Cobertura reader reuses hit and join), rust_source::test_blocks for MoonBit test blocks (MoonBit's moon fmt layout allows a simpler column-0 rule), and a script-only MoonBit preset with no new formats (slimfit reads only its known formats).",
+  "reviewer": "codex:01a249c2-dd6c-7211-9bb0-18448c9d1084:default",
+  "author": "claude-code:8cc31e93-5f1e-58f4-952f-bbb0e5452926:opus",
+  "cut": "In examples/standin/main.rs, pass the already computed step to the MoonBit handler and use it to distinguish build from run. In src/fixtures.rs, construct and resolve the mutation result inside the existing `.then(...)` so an absent report needs no placeholder vector. In src/formats/coverage.rs, reuse `join` for relative Cobertura filenames after normalizing `.` to an empty source root. In src/presets/moonbit-test.sh, drop `|| exit $rc` from the coverage command because the next line exits with `$rc` either way.",
+  "answer": "Made all four cuts as named: the stand-in's moon handler takes the step; the fixture builds and resolves the mutation inside the .then; Cobertura filenames go through join with '.' normalized to an empty root; the script's coverage report line no longer has '|| exit $rc'."
+}

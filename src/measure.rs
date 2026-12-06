@@ -559,6 +559,15 @@ pub(crate) fn reduce(
             }
         }
     }
+    // No test ran and the report covers nothing (moon reports no coverage
+    // without a test): every source line is unrun, not unknown.
+    if tests.is_empty() && lines.is_empty() {
+        for (file, (kind, fl)) in &totals.files {
+            if *kind == Kind::Source {
+                lines.insert(file.clone(), fl.source_lines().map(|n| (n, 0)).collect());
+            }
+        }
+    }
     let mut functions: BTreeMap<String, Vec<Function>> = BTreeMap::new();
     for f in coverage.functions {
         if let Some(file) = resolver.resolve(&f.file) {

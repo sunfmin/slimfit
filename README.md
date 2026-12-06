@@ -30,11 +30,12 @@ Each language is a preset (`src/preset.rs`): the tools its community uses, each 
 | Kotlin | Gradle + Kover | PIT |
 | Swift | `swift test` + `llvm-cov` | slimfit's own mutator, compiled with `swiftc` (ADR 0020) |
 | Python | pytest through uv | mutmut (ADR 0017) |
+| MoonBit | `moon test`, its coverage as Cobertura | none: MoonBit has no mutation tool (ADR 0021) |
 
 ## Develop
 
 - `./gate.sh`: the fast gate. Its tests run every preset end to end against stand-ins for the tools (`tests/standins.rs`, `examples/standin/`), so they need no toolchain but Rust.
 - `./verify.sh`: Flux checks every function of the pure crates under `crates/` (`[package.metadata.flux]`), as the gate does with `--gate`; it needs Homebrew's `sunfmin/tap/flux-toolchain`.
-- `./e2e.sh [rust|go|typescript|kotlin|swift|python]...`: the real toolchains end to end, in no gate; `E2E_MUTANTS=1` adds Rust's mutants.
+- `./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...`: the real toolchains end to end, in no gate; `E2E_MUTANTS=1` adds Rust's mutants.
 
 The design decisions are in `docs/adr/`.

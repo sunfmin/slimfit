@@ -45,6 +45,10 @@ pub const GO_MUTANTS_OUTCOMES: &str = "go-mutants.json";
 /// toolchain (ADR 0020). Where it writes the outcomes, under `$SLIMFIT_OUT`.
 pub const SWIFT_MUTANTS_SWIFT: &str = "5";
 pub const SWIFT_MUTANTS_OUTCOMES: &str = "swift-mutants.json";
+/// The MoonBit preset's reports, under `$SLIMFIT_OUT`: `moon test -v`'s
+/// output (moon writes no JUnit) and `moon coverage report`'s Cobertura.
+pub const MOON_TEST: &str = "moon-test.txt";
+pub const COBERTURA: &str = "cobertura.xml";
 /// The Rust, Go and Python presets' report of what each test ran, under
 /// `$SLIMFIT_OUT`.
 pub const REACH: &str = "reach.txt";

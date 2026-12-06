@@ -1,0 +1,34 @@
+{
+  "tree": "7184e16234ddba5ac98140a770433d39326d9550+d1fba762150c532c",
+  "picker": "codex:01a249c2-d68d-7700-88f8-e41cd989d200:default",
+  "author": "claude-code:8cc31e93-5f1e-58f4-952f-bbb0e5452926:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/config.rs:218:9: replace Suite::reads_test_args -> bool with true",
+        "why": "The new argument test verifies MoonBit accepts test_args, so it would miss other presets accepting arguments their commands ignore.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/preset.rs:202:21: delete field excludes from struct Suite expression in Preset::suite",
+        "why": "The fixture ignores _build in Git, which may hide the loss of the preset exclusion for generated .mbt files.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure.rs:564:25: replace && with || in reduce",
+        "why": "The zero-test fixture also has empty coverage, leaving open whether either condition alone would incorrectly trigger the all-uncovered fallback.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/formats/coverage.rs:235:30: replace match guard name == \"source\" with false in cobertura",
+        "why": "Every tested source element has text that clears the parser state, leaving the closing-tag reset after an empty source element untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 132
+}

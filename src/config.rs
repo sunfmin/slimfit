@@ -174,7 +174,8 @@ pub struct Suite {
     pub tests: Vec<String>,
     /// Files neither source nor test: vendored, generated, fixtures.
     pub excludes: Vec<String>,
-    /// Rust keeps unit tests in `#[cfg(test)] mod` blocks inside source files.
+    /// Rust keeps unit tests in `#[cfg(test)] mod` blocks inside source
+    /// files, MoonBit in `test` blocks.
     pub inline_tests: bool,
     /// Builds what `test_command` runs, before it, so the test command's CPU
     /// time is the tests' (ADR 0010). Empty: the test command builds, or
@@ -183,7 +184,8 @@ pub struct Suite {
     pub test_command: String,
     /// Arguments to the test runner, in the shell's syntax, expanded when
     /// a command runs (`tools::TEST_ARGS_ENV`): the Rust preset appends
-    /// them to nextest's test run, and to every mutant's.
+    /// them to nextest's test run, and to every mutant's; the MoonBit
+    /// preset to `moon test` (`--target native`).
     pub test_args: String,
     pub tests_report: Report<TestsFormat>,
     pub coverage_report: Report<CoverageFormat>,
@@ -209,6 +211,11 @@ impl Suite {
     /// (ADR 0006, 0008).
     pub fn mutates(&self) -> bool {
         !self.mutants_diff_flag.is_empty() && !self.mutants_pick_flag.is_empty()
+    }
+
+    /// Whether its commands read `test_args` (`tools::TEST_ARGS_ENV`).
+    pub fn reads_test_args(&self) -> bool {
+        [&self.build_command, &self.test_command, &self.mutants_command].iter().any(|c| c.contains(TEST_ARGS_ENV))
     }
 }
 
@@ -312,6 +319,12 @@ pub fn load(repo: &Path) -> Result<Config> {
     parse(repo, &text)
 }
 
+/// The presets' names as `slimfit.toml` writes them, in a list of prose.
+fn presets<'a>(all: impl Iterator<Item = &'a Preset>, conjunction: &str) -> String {
+    let names = all.filter_map(|p| toml::Value::try_from(p).ok()?.as_str().map(String::from));
+    crate::cli::prose_list(names, conjunction)
+}
+
 /// `slimfit.toml`'s text, or every fault found in it; a suite's root is
 /// looked for in `repo`.
 pub fn parse(repo: &Path, text: &str) -> Result<Config> {
@@ -319,8 +332,8 @@ pub fn parse(repo: &Path, text: &str) -> Result<Config> {
         fault(
             format!("{FILE} is not valid: {}", e.to_string().trim()),
             format!(
-                "edit {FILE} where the fault points; each [[suite]] needs name and preset (rust, go, swift, \
-                     kotlin, typescript or python), and may set root"
+                "edit {FILE} where the fault points; each [[suite]] needs name and preset ({}), and may set root",
+                presets(Preset::all().iter(), "or")
             ),
         )
     })?;
@@ -339,9 +352,14 @@ pub fn parse(repo: &Path, text: &str) -> Result<Config> {
                 fix: format!("rename all but one of the suites named {:?}: each needs its own name", s.name),
             });
         }
-        if s.overrides.test_args.is_some() && s.preset != Preset::Rust {
+        if s.overrides.test_args.is_some() && !s.preset.suite().reads_test_args() {
+            let readers = Preset::all().iter().filter(|p| p.suite().reads_test_args());
             faults.push(Fault {
-                fault: format!("{FILE}: suite {:?} sets test_args, which only the rust preset's commands read", s.name),
+                fault: format!(
+                    "{FILE}: suite {:?} sets test_args, which only the {} presets' commands read",
+                    s.name,
+                    presets(readers, "and")
+                ),
                 fix: format!(
                     "remove test_args from suite {:?}, or put the arguments in its test_command (which may read \
                      them as ${TEST_ARGS_ENV})",
@@ -399,7 +417,7 @@ mod tests {
         assert!(f[0].fault.starts_with("cannot read") && f[0].fix.starts_with("`slimfit init` writes it"), "{f:?}");
         let f = faults(Some("[[suite]]\nname = \"a\"\npreset = \"cobol\"\n"));
         assert!(f[0].fault.starts_with("slimfit.toml is not valid") && f[0].fault.contains("cobol"), "{f:?}");
-        assert!(f[0].fix.contains("preset (rust, go, swift, kotlin, typescript or python)"), "{f:?}");
+        assert!(f[0].fix.contains("preset (rust, go, swift, kotlin, typescript, python or moonbit)"), "{f:?}");
         let f = faults(Some("suite = []\n"));
         assert!(f[0].fix.starts_with("add one: `[[suite]]`"), "{f:?}");
         let s = |name: &str, root: &str| format!("[[suite]]\nname = \"{name}\"\npreset = \"go\"\nroot = \"{root}\"\n");

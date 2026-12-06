@@ -112,7 +112,8 @@ pub(crate) enum Cmd {
     ///
     /// - A test that fails now is recorded as it is: `failures` above 0 in the baseline. Fix it first, then run `init` again.
     /// - Run again, it keeps `.slimfit/mutants/`: the records there stay.
-    /// - A Rust suite's tests run as the repo's own gate runs them only with its `test_args`: in the shell's syntax, expanded each time a command runs, so a list kept in a file is read from it then and lives nowhere else, e.g. `test_args = '--profile fast -E "not ($(cat .config/slow-tests))"'`. The JUnit report is then read from that profile's directory (`target/nextest/fast/`). Only the Rust preset reads them (as `$SLIMFIT_TEST_ARGS`, which a suite's own `test_command` may read too); no `test_command` of the repo's own is needed for this. cargo's build flags among them (`--features <list>` or `-F <list>`, `--all-features`, `--no-default-features`, before any `--`) go instead to every build of the tests: the archive's build (`cargo llvm-cov nextest-archive`), and each mutant's build and test run (as cargo-mutants' own flags), never to nextest's run of the archive, which refuses them; so a suite whose tests build only with a feature says e.g. `test_args = "--features serve"`. The test run runs every test whatever fails (`--no-fail-fast`), as coverage and which tests run each function must be of every test; `test_args` that say when a failure stops the run (`--fail-fast`, `--max-fail`) are passed instead, and a run they leave tests out of is refused, naming them. Each mutant's test run still stops at its first failure.
+    /// - A Rust suite's tests run as the repo's own gate runs them only with its `test_args`: in the shell's syntax, expanded each time a command runs, so a list kept in a file is read from it then and lives nowhere else, e.g. `test_args = '--profile fast -E "not ($(cat .config/slow-tests))"'`. The JUnit report is then read from that profile's directory (`target/nextest/fast/`). Only the {const:TEST_ARGS_READERS} presets read them (as `$SLIMFIT_TEST_ARGS`, which a suite's own `test_command` may read too); no `test_command` of the repo's own is needed for this. cargo's build flags among them (`--features <list>` or `-F <list>`, `--all-features`, `--no-default-features`, before any `--`) go instead to every build of the tests: the archive's build (`cargo llvm-cov nextest-archive`), and each mutant's build and test run (as cargo-mutants' own flags), never to nextest's run of the archive, which refuses them; so a suite whose tests build only with a feature says e.g. `test_args = "--features serve"`. The test run runs every test whatever fails (`--no-fail-fast`), as coverage and which tests run each function must be of every test; `test_args` that say when a failure stops the run (`--fail-fast`, `--max-fail`) are passed instead, and a run they leave tests out of is refused, naming them. Each mutant's test run still stops at its first failure.
+    /// - A MoonBit suite tests the target `moon` picks (the module's `preferred_target`, else wasm-gc) unless its `test_args` name one, e.g. `test_args = "--target native"`; they go to both `moon test` runs, the build's and the tests'. moon writes no JUnit, so its tests are read from `moon test -v`'s line per test (the `moon-test` format), which gives no test's time: each test's `seconds` is 0, and the run's CPU time is shared evenly among its tests, so a slow-test task there names no test slower than another. MoonBit has no mutation tool, so the suite runs no mutants: `check --mutants` refuses it and `check --sample` leaves it out.
     #[command(next_help_heading = "Run once, to adopt slimfit on a repo", verbatim_doc_comment)]
     Init {
         #[command(flatten)]
@@ -605,6 +606,7 @@ fn help() -> Help {
         .constant("EXIT_VIOLATION", EXIT_VIOLATION)
         .constant("ACCEPT_COMMANDS", prose_list(tasks::TaskKind::accepts().iter().map(|c| format!("`{c}`")), "or"))
         .constant("LANGUAGES", languages("and"))
+        .constant("TEST_ARGS_READERS", languages_where(config::Suite::reads_test_args))
         .constant("DIFF_LIMITED", languages_where(|s| !s.mutants_diff_flag.is_empty()))
         .constant("REACHED", languages_where(|s| s.mutants_tests == config::MutantTests::Reached))
         .constant("PER_TEST", languages_where(|s| !s.reach_report.path.is_empty()))
@@ -674,7 +676,7 @@ pub(crate) const EXIT_ERROR: i32 = 2;
 pub(crate) const EXIT_VIOLATION: i32 = 1;
 
 /// `items` as prose: `a`, `a and b`, `a, b and c`, with `conjunction` for "and".
-fn prose_list(items: impl IntoIterator<Item = String>, conjunction: &str) -> String {
+pub(crate) fn prose_list(items: impl IntoIterator<Item = String>, conjunction: &str) -> String {
     let mut items: Vec<String> = items.into_iter().collect();
     let last = items.pop().unwrap_or_default();
     if items.is_empty() { last } else { format!("{} {conjunction} {last}", items.join(", ")) }

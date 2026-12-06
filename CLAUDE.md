@@ -4,7 +4,7 @@ A CLI that keeps a codebase small and its tests few, fast and strong, used by AI
 
 ## Invariants
 
-- Rust, Go and Python syntax each have one reader: `src/rust_source.rs`, `src/go_source.rs`, `src/python_source.rs`.
+- Rust, Go, Python and MoonBit syntax each have one reader: `src/rust_source.rs`, `src/go_source.rs`, `src/python_source.rs`, `src/moonbit_source.rs`.
 - `Baseline::next` is the one place a baseline is built from the one before it.
 - A preset change updates `examples/standin/` in the same commit.
 - A new report format or preset change needs real output from the real tool in `testdata/<language>/reports/`, never a hand-written one, with absolute paths as `/REPO`.

@@ -14,6 +14,7 @@ mod listing;
 mod loc;
 mod measure;
 mod model;
+mod moonbit_source;
 mod preset;
 mod python_source;
 mod ratchet;
@@ -435,7 +436,10 @@ mod answer_tests {
         assert_eq!(f[0].fault, "--function with a mutant's name", "{f:?}");
         assert!(f[0].fix.contains(crate::listing::EXPAND), "{f:?}");
         let f = faults(dir.path(), "init");
-        assert!(f[0].fault.starts_with("no Rust, Go, Swift, Kotlin, TypeScript or Python project found"), "{f:?}");
+        assert!(
+            f[0].fault.starts_with("no Rust, Go, Swift, Kotlin, TypeScript, Python or MoonBit project found"),
+            "{f:?}"
+        );
         assert!(f[0].fix.starts_with("write slimfit.toml by hand: a `[[suite]]` with name, preset"), "{f:?}");
         std::fs::create_dir(dir.path().join(".slimfit")).unwrap();
         std::fs::write(dir.path().join(".slimfit/baseline.json"), "[]").unwrap();

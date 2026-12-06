@@ -28,10 +28,13 @@
 #                               killed by that test
 # A language whose toolchain for this run is incomplete (cargo-mutants too
 # under E2E_MUTANTS=1) is skipped, and the skip names what is missing.
-# Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python]...
+# MoonBit has no mutation tool: no mutants step (ADR 0021). moon is looked
+# for in ~/.moon/bin, where its installer puts it.
+# Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...
 set -eu
 cd "$(dirname "$0")"
 [ -d "$HOME/.cargo/bin" ] && PATH="$HOME/.cargo/bin:$PATH"
+[ -d "$HOME/.moon/bin" ] && PATH="$HOME/.moon/bin:$PATH"
 cargo build --release -q
 bin="$PWD/target/release/slimfit"
 work=$(mktemp -d)
@@ -54,6 +57,7 @@ missing() {
     go) need go ;;
     typescript) need npm ;;
     python) need uv ;;
+    moonbit) need moon ;;
     kotlin) [ -n "${JAVA_HOME:-}" ] && "$JAVA_HOME/bin/java" -version >/dev/null 2>&1 || m="$m java (JAVA_HOME)" ;;
     swift)
       need swift
@@ -71,18 +75,20 @@ inject() {
     kotlin) printf '\nfun untested(x: Int): Int {\n    val y = x * 3\n    return y - 1\n}\n' ;;
     swift) printf '\npublic func untested(_ x: Int) -> Int {\n    let y = x * 3\n    return y - 1\n}\n' ;;
     python) printf '\n\ndef untested(x):\n    y = x * 3\n    return y - 1\n' ;;
+    # moon's coverage counts a straight run of lines as one: a branch gives it several.
+    moonbit) printf '\n///|\npub fn untested(x : Int) -> Int {\n  if x > 3 {\n    x * 3\n  } else {\n    x - 1\n  }\n}\n' ;;
   esac >> "$(source_of "$1")"
 }
 source_of() {
   case "$1" in
     rust) echo src/lib.rs ;; go) echo calc.go ;; typescript) echo src/calc.ts ;;
     kotlin) echo src/main/kotlin/com/example/Calc.kt ;; swift) echo Sources/Calc/Calc.swift ;;
-    python) echo src/calc.py ;;
+    python) echo src/calc.py ;; moonbit) echo calc/calc.mbt ;;
   esac
 }
 json() { uv run --no-project python -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 
-langs=${*:-rust go typescript kotlin swift python}
+langs=${*:-rust go typescript kotlin swift python moonbit}
 failed=0
 for lang in $langs; do
   lack=$(missing "$lang")
@@ -98,7 +104,7 @@ for lang in $langs; do
   cp -R "testdata/$lang" "$dir"
   (
     cd "$dir"
-    rm -rf reports .out target build .build node_modules
+    rm -rf reports .out target build .build node_modules _build
     [ "$lang" = typescript ] && npm ci --silent >/dev/null 2>&1
     git init -q && git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm sample
     start=$(date +%s)
