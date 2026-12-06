@@ -1,0 +1,7 @@
+{
+  "tree": "9efbf515ac1329cd3e8641cc956e4cdf491115c3+d1fba762150c532c",
+  "picker": "codex:01a24c39-b56d-77c2-96c5-99afe71162e2:default",
+  "author": "claude-code:042b092a-911e-566e-bfe9-402d942778dc:opus",
+  "none": "The visible tests require the support library to remain a test crate, exclude programs detected by each of the three binary layouts, and verify that the nested program contributes mutant candidates.",
+  "added_lines": 8
+}
