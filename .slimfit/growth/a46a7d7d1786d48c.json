@@ -1,0 +1,10 @@
+{
+  "tree": "59ef4b319af4529097bf6964789037d8e1d80618+d1fba762150c532c",
+  "lines": 68,
+  "serves": "slimfit#265: an uncovered task is proposed only for lines no suite runs, once",
+  "considered": "reusing measure::spans to re-split spans (it needs the hits map and the functions, which a cached measurement does not keep); computing the cut in tasks only (ratchet's kept-span check and keep need the same pieces, so the cut lives on the measurement)",
+  "reviewer": "codex:01a25073-551d-71b2-8891-306d41ce1c4f:default",
+  "author": "claude-code:27571594-5c01-583c-a86b-5f01f7705a6d:opus",
+  "cut": "In src/model.rs, store one list of consecutive ranges tagged by hit status and replace the two membership scans with one lookup. In src/measure.rs, collect the counted line numbers in each span once and use slice splitting at lines another suite covers or already claims. That removes the nested vectors and empty-piece cleanup while preserving the existing hash and function rules. In src/main.rs, iterate the task array by reference and inline the summary used once.",
+  "answer": "Done for src/model.rs (FileLines is one Vec<(first, last, ran)> with one lookup, ran()) and src/measure.rs (counted lines collected once, split with slice::split at taken lines; no nested vectors or empty-piece cleanup): 84 -> 68 source lines net. src/main.rs is test code, not counted in growth; left as is."
+}
