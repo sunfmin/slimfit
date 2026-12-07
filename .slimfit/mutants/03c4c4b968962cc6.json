@@ -1,0 +1,22 @@
+{
+  "tree": "cc9f4b3a49a0a9c4ed0ebc81075a9e58a633b7c1+d1fba762150c532c",
+  "picker": "codex:01a2502f-7a49-7f91-a87b-ae2d9a0d8d09:default",
+  "author": "claude-code:c0bbd3dd-8509-58b4-857b-0bc3f19f05b1:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/doctor.rs:432:37: replace match guard !host.has(e) with false in tools",
+        "why": "The added test keeps turtles on PATH, so it may miss a regression that reports an absent turtles as an installed build without `--only`.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/doctor.rs:433:34: replace match guard !host.jdk with true in tools",
+        "why": "The rewritten guard could report a JDK as missing on a configured Kotlin host if the tests exercise only the missing-JDK case.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 37
+}
