@@ -16,13 +16,15 @@ from `getrusage(RUSAGE_CHILDREN)` (ADR 0010); it reads the load with
 - `packaging/release.sh check`, which the gate runs, checks the all-in-one
   build (`cargo check -p slimfit --all-features --locked`) for each target
   the release builds: the two macOS ones. No other platform is checked.
-- `agent-cli.toml` declares no departure: `agent-cli doctor`'s `release`
-  rule asks for the `check` mode and the gate's run of it, which slimfit
-  keeps, not for the platforms.
+- `agent-cli.toml` says so, `release = "macos"`, and declares no departure:
+  `agent-cli doctor`'s `release` rule then asks for
+  `packaging/release.sh` and its `build`, not for `check` or the gate's run
+  of it.
 
 ## Consequences
 
 - Unix-only code is no finding. A Linux or Windows release would first
-  port the CPU-time measure, then add those targets to `check`.
-- `check` adds little to `dry`, which builds the same targets in full; it
-  is kept so the gate runs what agent-cli's gate runs.
+  port the CPU-time measure, then add those targets to `check` and say
+  `release = true`.
+- `check` adds little to `dry`, which builds the same targets in full, and
+  no rule of agent-cli asks for it; slimfit keeps it as a step of its own.
