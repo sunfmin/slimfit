@@ -2,7 +2,8 @@
 //! of each are source lines: the one oracle every caller asks.
 //!
 //! A [`Classifier`] is built for a whole tree, because some rules need it:
-//! a file declared `#[cfg(test)] mod x;` is test code, and so is every file
+//! a file declared `#[cfg(test)] mod x;`, or `mod x;` inside an inline
+//! `#[cfg(test)] mod t { }`, is test code, and so is every file
 //! of a workspace crate that other members reach only through
 //! `[dev-dependencies]` (`workspace::test_crates`). Rust's `#[cfg(test)]`
 //! items and MoonBit's `test` blocks are test lines even though they sit in
@@ -231,5 +232,31 @@ mod t {
         assert_eq!(kinds, [Some(Kind::Source), Some(Kind::Test), Some(Kind::Source), Some(Kind::Test)]);
         let t = c.count(&tree[1..2], text);
         assert_eq!((t.prod, t.test), (0, 1));
+    }
+
+    /// A file declared `mod x;` inside an inline module is under that
+    /// module's directory: test code when the module is under `cfg(test)`,
+    /// with or without `#[cfg(test)]` of its own; source when it is not.
+    #[test]
+    fn a_file_declared_in_an_inline_cfg_test_module_is_test_code() {
+        let tree: Vec<String> =
+            ["src/a.rs", "src/a/t/x.rs", "src/a/t/y/mod.rs", "src/a/t/n/z.rs", "src/a/p/x.rs"].map(String::from).into();
+        let text = |f: &str| {
+            Some(
+                match f {
+                    "src/a.rs" => concat!(
+                        "#[cfg(test)]\nmod t {\n    fn s() { let _ = \"}\"; }\n    mod x;\n",
+                        "    #[cfg(test)]\n    mod y;\n    mod n {\n        mod z;\n    }\n}\n",
+                        "pub mod p {\n    mod x;\n}\n"
+                    ),
+                    _ => "fn t() {}\n",
+                }
+                .to_string(),
+            )
+        };
+        let c = Classifier::new(&Preset::Rust.suite(), Path::new("."), &tree, text).unwrap();
+        let kinds = tree.iter().map(|f| c.kind(f)).collect::<Vec<_>>();
+        let (s, t) = (Some(Kind::Source), Some(Kind::Test));
+        assert_eq!(kinds, [s, t, t, t, s]);
     }
 }
