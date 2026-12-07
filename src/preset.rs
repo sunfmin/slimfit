@@ -197,8 +197,14 @@ impl Preset {
                     test_command: MOONBIT_TEST.replace("{MOON_TEST}", MOON_TEST).replace("{COBERTURA}", COBERTURA),
                     tests_report: report(TestsFormat::MoonTest, &format!("$SLIMFIT_OUT/{MOON_TEST}")),
                     coverage_report: report(CoverageFormat::Cobertura, &format!("$SLIMFIT_OUT/{COBERTURA}")),
-                    // MoonBit has no mutation tool (ADR 0021): no command, so
-                    // `--mutants` refuses the suite and `--sample` leaves it out.
+                    // The driver is written out, then run; the flags slimfit gives follow.
+                    mutants_command: format!(
+                        "f=\"$SLIMFIT_OUT/moonbit-mutants.py\"; cat > \"$f\" <<'DRIVER'\n{MOONBIT_MUTANTS}DRIVER\n\
+                         uv run --no-project python \"$f\" --turtles {TURTLES} --output \"$SLIMFIT_OUT/{TURTLES_OUTCOMES}\""
+                    ),
+                    mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{TURTLES_OUTCOMES}")),
+                    mutants_diff_flag: "--in-diff".into(),
+                    mutants_pick_flag: "-F".into(),
                     excludes,
                     ..base(&["**/*.mbt"], &["**/*_test.mbt", "**/*_wbtest.mbt"])
                 }
@@ -236,6 +242,9 @@ const MOONBIT_TEST: &str = include_str!("presets/moonbit-test.sh");
 /// The Python preset's mutants command: slimfit's driver of mutmut, which
 /// takes cargo-mutants' flags and writes its shapes (see the script).
 const PYTHON_MUTANTS: &str = include_str!("presets/python-mutants.py");
+/// The MoonBit preset's mutants command: slimfit's driver of turtles, which
+/// takes cargo-mutants' flags and writes its shapes (ADR 0023, see the script).
+const MOONBIT_MUTANTS: &str = include_str!("presets/moonbit-mutants.py");
 /// The Go preset's mutants command: slimfit's own mutator, standard library
 /// only, built with `go`, which takes cargo-mutants' flags and writes its
 /// shapes (ADR 0018, see the program).

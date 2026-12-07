@@ -9,7 +9,7 @@
 #   check                     → passes
 #   add an untested function  → check's uncovered_lines trend names its lines as
 #                               a new span (a trend: it fails no check)
-# For go, swift and python, and with E2E_MUTANTS=1 for rust (the presets whose
+# For go, swift, python and moonbit, and with E2E_MUTANTS=1 for rust (the presets whose
 # mutants tool lists a change's mutants and runs them by name; nothing
 # mutates a whole sample), after the injection:
 #   check --mutants           → lists the injected lines' mutants
@@ -28,8 +28,12 @@
 #                               killed by that test
 # A language whose toolchain for this run is incomplete (cargo-mutants too
 # under E2E_MUTANTS=1) is skipped, and the skip names what is missing.
-# MoonBit has no mutation tool: no mutants step (ADR 0021). moon is looked
-# for in ~/.moon/bin, where its installer puts it.
+# For moonbit, whose injection also adds `positive`, a binding under `&&`,
+# and after an edit of `add`'s line:
+#   check --mutants <2 picks> → `add`'s `+`→`-` killed, `positive`'s
+#                               `&&`→`||` unviable (it drops the binding)
+# moon and turtles are looked for in ~/.moon/bin, where their installers
+# put them.
 # Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...
 set -eu
 cd "$(dirname "$0")"
@@ -57,7 +61,7 @@ missing() {
     go) need go ;;
     typescript) need npm ;;
     python) need uv ;;
-    moonbit) need moon ;;
+    moonbit) need moon; need turtles; need uv ;;
     kotlin) [ -n "${JAVA_HOME:-}" ] && "$JAVA_HOME/bin/java" -version >/dev/null 2>&1 || m="$m java (JAVA_HOME)" ;;
     swift)
       need swift
@@ -76,7 +80,7 @@ inject() {
     swift) printf '\npublic func untested(_ x: Int) -> Int {\n    let y = x * 3\n    return y - 1\n}\n' ;;
     python) printf '\n\ndef untested(x):\n    y = x * 3\n    return y - 1\n' ;;
     # moon's coverage counts a straight run of lines as one: a branch gives it several.
-    moonbit) printf '\n///|\npub fn untested(x : Int) -> Int {\n  if x > 3 {\n    x * 3\n  } else {\n    x - 1\n  }\n}\n' ;;
+    moonbit) printf '\n///|\npub fn untested(x : Int) -> Int {\n  if x > 3 {\n    x * 3\n  } else {\n    x - 1\n  }\n}\n\n///|\npub fn positive(x : Int?) -> Int {\n  if x is Some(v) && v > 0 {\n    v\n  } else {\n    0\n  }\n}\n' ;;
   esac >> "$(source_of "$1")"
 }
 source_of() {
@@ -126,7 +130,7 @@ for lang in $langs; do
     "$bin" check >"$out/check.json" 2>/dev/null || :
     json '[s["file"] for t in d["verdict"]["uncovered_lines"] for s in t["new_spans"]]' <"$out/check.json" \
       | grep -qF "$(source_of "$lang")" || { echo "e2e $lang: no new uncovered span" >&2; cat "$out/check.json" >&2; exit 1; }
-    if [ "$lang" = python ] || [ "$lang" = go ] || [ "$lang" = swift ] || { [ "${E2E_MUTANTS:-}" = 1 ] && [ "$lang" = rust ]; }; then
+    if [ "$lang" = python ] || [ "$lang" = go ] || [ "$lang" = swift ] || [ "$lang" = moonbit ] || { [ "${E2E_MUTANTS:-}" = 1 ] && [ "$lang" = rust ]; }; then
       "$bin" check --mutants >"$out/list.json" 2>"$out/list.log" || { tail -20 "$out/list.log"; exit 1; }
       pick() { json "[c['name'] for c in d['candidates']['$lang'] if c['function'].lower() == 'untested'][$1]" <"$out/list.json"; }
       first=$(pick 0) second=$(pick 1)
@@ -144,6 +148,15 @@ for lang in $langs; do
       fi
       "$bin" next --all 2>/dev/null | json '[t["files"] for t in d["tasks"] if t["kind"] == "surviving-mutant"]' \
         | grep -qF "$(source_of "$lang")" || { echo "no surviving-mutant task in $(source_of "$lang")" >&2; exit 1; }
+    fi
+    if [ "$lang" = moonbit ]; then
+      perl -pi -e 's/^  a \+ b$/  a + b \/\/ a change/' calc/calc.mbt
+      "$bin" check --mutants >"$out/list2.json" 2>"$out/list2.log" || { tail -20 "$out/list2.log"; exit 1; }
+      kill=$(json "[c['name'] for c in d['candidates']['moonbit'] if c['function'] == 'add' and 'replace + with -' in c['name']][0]" <"$out/list2.json")
+      unviable=$(json "[c['name'] for c in d['candidates']['moonbit'] if c['function'] == 'positive' and 'replace && with ||' in c['name']][0]" <"$out/list2.json")
+      "$bin" check --mutants "$kill" "$unviable" --why "its sum" "its binding" >"$out/change2.json" 2>"$out/change2.log" || :
+      json "[p['outcome'] for p in d['mutated']['moonbit']['picks']]" <"$out/change2.json" \
+        | grep -qx "\['killed', 'unviable'\]" || { cat "$out/change2.json"; tail -20 "$out/change2.log"; exit 1; }
     fi
     if [ "$lang" = rust ]; then
       printf '\n#[cfg(feature = "extra")]\npub fn quadruple(x: i64) -> i64 {\n    x * 4\n}\n\n#[cfg(feature = "extra")]\n#[test]\nfn quadruples() {\n    assert_eq!(quadruple(3), 12);\n}\n' >> src/lib.rs

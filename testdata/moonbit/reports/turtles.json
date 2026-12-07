@@ -1,0 +1,169 @@
+{
+ "outcomes": [
+  {
+   "scenario": "Baseline",
+   "summary": "Success"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc/calc.mbt:3:5: replace + with - in add [m-fba9a7c9dd585e88]",
+     "file": "calc/calc.mbt",
+     "span": {
+      "start": {
+       "line": 3,
+       "column": 5
+      },
+      "end": {
+       "line": 3
+      }
+     },
+     "function": {
+      "function_name": "add"
+     },
+     "replacement": "-",
+     "genre": "Turtles"
+    }
+   },
+   "summary": "CaughtMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc/calc.mbt:8:6: replace x > 10 with true in unused [m-fec24222d0e94496]",
+     "file": "calc/calc.mbt",
+     "span": {
+      "start": {
+       "line": 8,
+       "column": 6
+      },
+      "end": {
+       "line": 8
+      }
+     },
+     "function": {
+      "function_name": "unused"
+     },
+     "replacement": "true",
+     "genre": "Turtles"
+    }
+   },
+   "summary": "MissedMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc/calc.mbt:8:6: replace x > 10 with false in unused [m-78ead4de8685c283]",
+     "file": "calc/calc.mbt",
+     "span": {
+      "start": {
+       "line": 8,
+       "column": 6
+      },
+      "end": {
+       "line": 8
+      }
+     },
+     "function": {
+      "function_name": "unused"
+     },
+     "replacement": "false",
+     "genre": "Turtles"
+    }
+   },
+   "summary": "MissedMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc/calc.mbt:8:8: replace > with < in unused [m-4a2f81f0f9bfb10b]",
+     "file": "calc/calc.mbt",
+     "span": {
+      "start": {
+       "line": 8,
+       "column": 8
+      },
+      "end": {
+       "line": 8
+      }
+     },
+     "function": {
+      "function_name": "unused"
+     },
+     "replacement": "<",
+     "genre": "Turtles"
+    }
+   },
+   "summary": "MissedMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc/calc.mbt:9:7: replace * with / in unused [m-f251a0a107ba1f7b]",
+     "file": "calc/calc.mbt",
+     "span": {
+      "start": {
+       "line": 9,
+       "column": 7
+      },
+      "end": {
+       "line": 9
+      }
+     },
+     "function": {
+      "function_name": "unused"
+     },
+     "replacement": "/",
+     "genre": "Turtles"
+    }
+   },
+   "summary": "MissedMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc/calc.mbt:11:7: replace + with - in unused [m-3841dee18607c722]",
+     "file": "calc/calc.mbt",
+     "span": {
+      "start": {
+       "line": 11,
+       "column": 7
+      },
+      "end": {
+       "line": 11
+      }
+     },
+     "function": {
+      "function_name": "unused"
+     },
+     "replacement": "-",
+     "genre": "Turtles"
+    }
+   },
+   "summary": "MissedMutant"
+  },
+  {
+   "scenario": {
+    "Mutant": {
+     "name": "calc/calc.mbt:17:7: replace >= with < in is_adult [m-93b17353d669458b]",
+     "file": "calc/calc.mbt",
+     "span": {
+      "start": {
+       "line": 17,
+       "column": 7
+      },
+      "end": {
+       "line": 17
+      }
+     },
+     "function": {
+      "function_name": "is_adult"
+     },
+     "replacement": "<",
+     "genre": "Turtles"
+    }
+   },
+   "summary": "CaughtMutant"
+  }
+ ]
+}

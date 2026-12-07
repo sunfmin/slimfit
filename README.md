@@ -30,7 +30,7 @@ Each language is a preset (`src/preset.rs`): the tools its community uses, each 
 | Kotlin | Gradle + Kover | PIT |
 | Swift | `swift test` + `llvm-cov` | slimfit's own mutator, compiled with `swiftc` (ADR 0020) |
 | Python | pytest through uv | mutmut (ADR 0017) |
-| MoonBit | `moon test`, its coverage as Cobertura | none: MoonBit has no mutation tool (ADR 0021) |
+| MoonBit | `moon test`, its coverage as Cobertura | turtles, through slimfit's driver (ADR 0023) |
 
 ## Develop
 

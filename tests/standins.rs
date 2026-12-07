@@ -150,11 +150,11 @@ const MOONBIT: Lang = Lang {
     test_steps: &["moon coverage clean", "moon test", "moon coverage report"],
     runs_tests: "moon test",
     reach_steps: &[],
-    // MoonBit has no mutation tool: its suite runs no mutants command.
-    mutants_tool: "moon",
-    mutants_step: "",
+    // `uv` runs the preset's turtles driver.
+    mutants_tool: "uv",
+    mutants_step: "uv python moonbit-mutants.py",
     source: "calc/calc.mbt",
-    mutates: None,
+    mutates: Some((|s| s.replace("  a + b\n", "  a + b // a change\n"), MOONBIT_PICK)),
 };
 
 /// The tools the stand-in binary answers to, and what slimfit and the
@@ -376,8 +376,9 @@ fn every_preset_through_its_standins() {
     go();
     swift();
     python();
+    moonbit();
     redundant_test_walk();
-    for lang in [&TYPESCRIPT, &KOTLIN, &MOONBIT] {
+    for lang in [&TYPESCRIPT, &KOTLIN] {
         let s = Sample::new(lang);
         measures_through_its_tools(&s, lang, false);
         faults_reach_the_agent(&s, lang);
@@ -1152,6 +1153,25 @@ fn redundant_test_walk() {
 
 /// A change's mutant of the Python sample's real list, which its tests catch.
 const PYTHON_PICK: &str = "src/calc.py:2:14: replace + with - in add";
+
+/// A change's mutant of the MoonBit sample's real list, which its tests catch.
+const MOONBIT_PICK: &str = "calc/calc.mbt:3:5: replace + with - in add [m-fba9a7c9dd585e88]";
+
+/// MoonBit's sample: a change's mutants are listed by the preset's turtles
+/// driver, and a pick runs by its name, alone.
+fn moonbit() {
+    let s = Sample::new(&MOONBIT);
+    measures_through_its_tools(&s, &MOONBIT, false);
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "init"]);
+    git(&s.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    s.take();
+    faults_reach_the_agent(&s, &MOONBIT);
+    let check = s.ok(&["check", "--mutants", MOONBIT_PICK, "--why", "the sum", "--fresh"]);
+    assert_eq!(check["mutated"]["moonbit"]["picks"][0]["outcome"], "killed", "{check:#}");
+    let run = s.take().into_iter().rfind(|c| c.step == MOONBIT.mutants_step).unwrap();
+    assert_eq!(run.args.iter().filter(|a| *a == "-F").count(), 1, "{:?}", run.args);
+}
 
 /// A change's mutants of the Go sample's real list: its tests catch the
 /// first, and miss the second (they test 30, not 18).
