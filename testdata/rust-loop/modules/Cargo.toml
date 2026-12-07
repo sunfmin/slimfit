@@ -1,0 +1,11 @@
+# The modules' own workspace, as bizkernel's: m inherits its edition and
+# its path to cli's abi from here.
+[workspace]
+members = ["m"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+
+[workspace.dependencies]
+abi = { path = "../cli/crates/abi" }

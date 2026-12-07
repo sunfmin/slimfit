@@ -66,10 +66,29 @@ pub fn reached_back(root: &Path) -> Vec<PathBuf> {
             back = true;
         } else if seen.insert(dir.clone()) {
             let Some(t) = read(&dir.join("Cargo.toml")) else { continue };
-            todo.extend(dep_tables(&t).into_iter().flat_map(|(_, deps)| paths_in(deps)).map(|p| fold(&dir.join(p))));
+            let ws = workspace_of(&dir);
+            let shared = ws.as_ref().and_then(|(_, w)| w.get("workspace")?.get("dependencies")?.as_table());
+            for (name, dep) in dep_tables(&t).into_iter().flat_map(|(_, deps)| deps) {
+                let inherited = || Some(ws.as_ref()?.0.join(shared?.get(name)?.get("path")?.as_str()?));
+                let path = match dep.get("path").and_then(Value::as_str) {
+                    Some(p) => Some(dir.join(p)),
+                    None if dep.get("workspace").and_then(Value::as_bool) == Some(true) => inherited(),
+                    None => None,
+                };
+                todo.extend(path.map(|p| fold(&p)));
+            }
         }
     }
     if back { seen.into_iter().collect() } else { Vec::new() }
+}
+
+/// The workspace the crate at `dir` is a member of, as cargo looks for
+/// it: the nearest directory, `dir` or above, whose manifest has
+/// `[workspace]`, and that manifest. A crate's `edition.workspace = true`
+/// or `{ workspace = true }` reads it. None for a crate of no workspace.
+pub fn workspace_of(dir: &Path) -> Option<(PathBuf, Table)> {
+    dir.ancestors()
+        .find_map(|d| Some((d.to_path_buf(), read(&d.join("Cargo.toml")).filter(|t| t.contains_key("workspace"))?)))
 }
 
 /// The path dependencies of [`reaches_outside`] that leave `root`, each
@@ -353,6 +372,19 @@ pub mod t {
         assert!(reached_back(&root).is_empty(), "nothing outside reaches cli");
         write(&top, &[("modules/n/Cargo.toml", &pkg("n", "abi = { path = \"../../cli/crates/abi\" }"))]);
         assert_eq!(reached_back(&root), [top.join("modules/m"), top.join("modules/n")]);
+        // Back through n's workspace's `[workspace.dependencies]`.
+        write(
+            &top,
+            &[
+                (
+                    "modules/Cargo.toml",
+                    "[workspace]\n[workspace.dependencies]\nabi = { path = \"../cli/crates/abi\" }\n",
+                ),
+                ("modules/n/Cargo.toml", &pkg("n", "abi = { workspace = true }")),
+            ],
+        );
+        assert_eq!(reached_back(&root), [top.join("modules/m"), top.join("modules/n")]);
+        assert_eq!(workspace_of(&top.join("modules/n")).unwrap().0, top.join("modules"));
         assert!(reached_back(&top.join("missing")).is_empty());
     }
 
