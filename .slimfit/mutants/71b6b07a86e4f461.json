@@ -1,0 +1,16 @@
+{
+  "tree": "02d79372307f30e03ef867a0e9454b4259dbbb11+d1fba762150c532c",
+  "picker": "codex:01a252d2-9e69-7d52-bdfc-b65ab7301a47:default",
+  "author": "claude-code:7f24d3de-c10c-5618-91d1-91382dbe7c6c:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/main.rs:299:5: replace sampled_of -> Result<serde_json::Value> with Ok(Default::default())",
+        "why": "The new mixed-suite fixture checks listing and named picks, so it would miss a sample response that loses its record, counts, tasks, and notes.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 7
+}
