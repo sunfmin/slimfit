@@ -296,6 +296,7 @@ mod t {
         assert!(read(MutantsFormat::CargoMutants, &[format!(r#"{{"outcomes":[{compiled}]}}"#)]).is_ok());
         let text = format!(r#"{{"outcomes":[{compiled},{}]}}"#, outcome("b", r#"{"Failure":102}"#));
         let e = read(MutantsFormat::CargoMutants, &[text]).unwrap_err();
+        assert_eq!(e.to_string(), "cargo could not load the workspace to build `b` (its log log/b.log)");
         assert_eq!(e.downcast::<Unloaded>().unwrap(), Unloaded { name: "b".into(), log: "log/b.log".into() });
     }
 }
