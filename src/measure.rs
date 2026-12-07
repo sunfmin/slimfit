@@ -320,6 +320,8 @@ impl<'a> Run<'a> {
             .env("PATH", path)
             .env(crate::tools::OUT_ENV, &self.out)
             .env(crate::tools::TEST_ARGS_ENV, &self.suite.test_args)
+            // Set when slimfit itself runs in a mutant's test; only `env` says it here.
+            .env_remove(crate::tools::MUTANT_ENV)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdout(file.try_clone()?)
             .stderr(file)

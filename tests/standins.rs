@@ -280,6 +280,8 @@ impl Sample {
             // Where the Rust preset finds llvm-profdata and llvm-cov, as cargo llvm-cov does.
             .env("LLVM_TOOLS", &self.bin)
             .env(state::ENV, &self.state)
+            // As when these tests run on a mutant of slimfit: no command but its own mutants run sees it.
+            .env("SLIMFIT_MUTANT", "1")
             .output()
             .unwrap();
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -374,6 +376,7 @@ fn every_preset_through_its_standins() {
     every_printed_key_is_on_its_page(&printed);
     faults_reach_the_agent(&s, &RUST);
     rust_test_args();
+    rust_keeps_a_test_out_of_mutant_runs();
     rust_runs_every_test_whatever_fails();
 
     go();
@@ -874,6 +877,39 @@ fn rust_test_args() {
     let log = s.read(".slimfit/out/rust/mutants.log");
     let runs: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("standin nextest: runs calc ")).collect();
     assert_eq!(runs, ["tests::adds_again", "tests::adds"], "{log}");
+}
+
+/// `test_args` that read `$SLIMFIT_MUTANT` keep a test out of every mutant's
+/// run and in the measured one. A mutant only such tests run runs none, and
+/// nextest, which fails a run of no tests unless told, does not fail it:
+/// cargo-mutants would count it caught.
+fn rust_keeps_a_test_out_of_mutant_runs() {
+    let s = Sample::new(&RUST);
+    let keep_out = |filter: &str| {
+        let args = format!("${{SLIMFIT_MUTANT:+-E \"not ({filter})\"}}");
+        let toml = format!("[[suite]]\nname = \"rust\"\npreset = \"rust\"\ntest_args = '{args}'\n");
+        std::fs::write(s.repo.join("slimfit.toml"), toml).unwrap();
+    };
+    keep_out("test(=tests::adds_again)");
+    let init = s.ok(&["init"]);
+    assert_eq!(init["baseline"]["rust"]["tests"], 6, "{init:#}");
+    let reach = s.read(".slimfit/out/rust/reach.txt");
+    assert!(reach.contains("test calc\ttests::adds_again\n"), "{reach}");
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "slimfit"]);
+    // A mutant of `add`, which `adds_again`, `slow` and `adds` run.
+    let lib = s.repo.join("src/lib.rs");
+    std::fs::write(&lib, std::fs::read_to_string(&lib).unwrap().replacen("a + b", "a + b // changed", 1)).unwrap();
+    let ran = || {
+        let check = s.ok(&["check", "--mutants", PICK_KILLED, "--why", "the sum"]);
+        assert_eq!(check["metrics"]["rust"]["tests"], 6, "{check:#}");
+        let log = s.read(".slimfit/out/rust/mutants.log");
+        assert!(!log.contains("no tests to run"), "{log}");
+        log.lines().filter_map(|l| l.strip_prefix("standin nextest: runs calc ")).map(String::from).collect::<Vec<_>>()
+    };
+    assert_eq!(ran(), ["tests::slow", "tests::adds"]);
+    keep_out("test(=tests::slow) | test(adds)");
+    assert_eq!(ran(), [""; 0]);
 }
 
 /// A MoonBit suite's `test_args` reach both `moon test` runs, the build's

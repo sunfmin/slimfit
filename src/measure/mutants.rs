@@ -565,6 +565,7 @@ fn mutate(run: &Run, resolver: &Resolver, command: &str, env: &[(String, std::ff
     let suite = run.suite;
     run.clear(&suite.mutants_report)?;
     let mut env = env.to_vec();
+    env.push((crate::tools::MUTANT_ENV.into(), "1".into()));
     let in_tree;
     let (run, command) = match tree(run)? {
         Some(root) => {

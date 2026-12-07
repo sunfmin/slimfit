@@ -18,6 +18,12 @@ verdicts took 69s.
 - **Never fewer tests than a mutant may need.** A test that never runs the
   mutated function cannot fail on it; wherever that is not known, every
   test runs, so the verdicts stay those of every test.
+- **Except a test the suite keeps out.** A test of a resource shared with
+  the user's own runs (a device pool, a real account) must not run a
+  mutated binary. slimfit sets `SLIMFIT_MUTANT` for the mutants run alone;
+  `test_args` or the test itself reads it. Not a setting holding a nextest
+  filterset: only the Rust preset could read it, and `test_args`, expanded
+  for each run, already hold one. A mutant left with no test is missed.
 - **Each test under its own timeout**, a floor plus a factor of its own
   duration: a hanging mutant costs one test's timeout, while the margin
   keeps a test slowed by load, or by a mutant that does not hang, alive.
