@@ -1,0 +1,16 @@
+{
+  "tree": "17eb7348b98c4d0cd998f32c937e4673c95a004c+5d39d47aa4fb3c55",
+  "picker": "codex:01a24f30-8851-76e0-b7da-08d1358b2613:default",
+  "author": "claude-code:d6193237-7729-5345-b1fb-cb3f9133d1cd:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/workspace.rs:75:29: replace match guard dep.get(\"workspace\").and_then(Value::as_bool) == Some(true) with true in reached_back",
+        "why": "The fixtures cover explicit inheritance but leave open whether a registry dependency sharing a workspace path dependency’s name can spuriously trigger a copied mutation tree.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 156
+}

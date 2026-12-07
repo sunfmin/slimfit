@@ -385,6 +385,9 @@ pub mod t {
         );
         assert_eq!(reached_back(&root), [top.join("modules/m"), top.join("modules/n")]);
         assert_eq!(workspace_of(&top.join("modules/n")).unwrap().0, top.join("modules"));
+        // A dependency of that name from a registry is not the workspace's.
+        write(&top, &[("modules/n/Cargo.toml", &pkg("n", "abi = { version = \"1\" }"))]);
+        assert!(reached_back(&root).is_empty(), "n's abi is a registry's");
         assert!(reached_back(&top.join("missing")).is_empty());
     }
 
