@@ -969,23 +969,34 @@ fn npx(sub: &str, args: &[String]) -> Result<Work, Refusal> {
 }
 
 /// A `moon` call's step: its subcommand, then `coverage`'s own or
-/// `test`'s `--build-only`.
+/// `test`'s `--build-only` or `--dry-run`.
 fn moon_step(args: &[String]) -> String {
     let mut words = args.iter().filter(|a| !a.starts_with('-'));
     let sub = words.next().cloned().unwrap_or_default();
     match sub.as_str() {
         "coverage" => format!("moon coverage {}", words.next().map_or("", String::as_str)),
         "test" if args.iter().any(|a| a == "--build-only") => "moon test --build-only".into(),
+        "test" if args.iter().any(|a| a == "--dry-run") => "moon test --dry-run".into(),
         _ => format!("moon {sub}"),
     }
 }
 
 /// `moon test --enable-coverage` (`--build-only`: the build, which writes
-/// nothing; `-v`: the run, its line per test on stdout), with a `--target`
-/// moon knows; `moon coverage clean`; and `moon coverage report -f
-/// cobertura --absolute-file-paths -o <path>`, the Cobertura at its path.
+/// the package's trace under its target's directory; `--dry-run`: the
+/// package's `moonc build-package` line, naming its `.core` there; `-v`: the
+/// run, its line per test on stdout), with a `--target` moon knows; `moon
+/// coverage clean`; and `moon coverage report -f cobertura
+/// --absolute-file-paths -o <path> <trace>...`, the Cobertura at its path.
+/// Given no trace, the real report reads every target's, and refuses
+/// another target's built from an older tree: the stand-in refuses it.
 fn moon(step: &str, args: &[String]) -> Result<Work, Refusal> {
+    let core = format!("_build/{}/debug/test/calc/calc", value(args, "--target").as_deref().unwrap_or("wasm-gc"));
     match step {
+        "moon test --dry-run" => {
+            has(args, "--enable-coverage")?;
+            let line = format!("moonc build-package ./calc/calc.mbt -o ./{core}.core -pkg example/calc/calc\n");
+            Ok(Work { prepare: vec![Box::new(move || print!("{line}"))], ..Work::default() })
+        }
         "moon test --build-only" | "moon test" => {
             has(args, "--enable-coverage")?;
             if let Some(t) = value(args, "--target")
@@ -994,7 +1005,12 @@ fn moon(step: &str, args: &[String]) -> Result<Work, Refusal> {
                 return Err(format!("--target {t}: no such target"));
             }
             if step == "moon test --build-only" {
-                return Ok(Work::default());
+                let trace = PathBuf::from(format!("{core}.trace.source"));
+                let write = move || {
+                    std::fs::create_dir_all(trace.parent().unwrap()).unwrap();
+                    std::fs::write(&trace, "trace").unwrap();
+                };
+                return Ok(Work { prepare: vec![Box::new(write)], ..Work::default() });
             }
             has(args, "-v")?;
             Ok(Work { stdout: Some(MOON_TEST.into()), ..Work::default() })
@@ -1005,7 +1021,15 @@ fn moon(step: &str, args: &[String]) -> Result<Work, Refusal> {
                 return Err("no -f cobertura".into());
             }
             has(args, "--absolute-file-paths")?;
-            Ok(Work { copies: vec![(COBERTURA.into(), need(args, "-o")?.into())], ..Work::default() })
+            let out = need(args, "-o")?;
+            let traces: Vec<_> = args.iter().filter(|a| a.ends_with(".trace.source")).collect();
+            if traces.is_empty() {
+                return Err("no trace given: moon would read every target's".into());
+            }
+            if let Some(t) = traces.iter().find(|t| !Path::new(t).is_file()) {
+                return Err(format!("{t}: no such trace"));
+            }
+            Ok(Work { copies: vec![(COBERTURA.into(), out.into())], ..Work::default() })
         }
         step => Err(format!("no stand-in for `{step}`")),
     }
