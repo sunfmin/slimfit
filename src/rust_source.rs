@@ -14,8 +14,9 @@ use std::collections::BTreeMap;
 pub fn item_end(lines: &[&str], start: usize) -> Option<usize> {
     let mut depth = 0i32;
     let mut opened = false;
+    let mut lit = Literal::Code;
     for (j, line) in lines.iter().enumerate().skip(start) {
-        for ch in strip_strings(line).chars() {
+        for ch in strip_strings(line, &mut lit).chars() {
             match ch {
                 '{' => {
                     depth += 1;
@@ -170,24 +171,43 @@ pub fn is_const(source: &str, start: u32, end: u32) -> bool {
     words.windows(2).any(|w| w[0] == "const" && ["fn", "unsafe", "extern", "async"].contains(&w[1]))
 }
 
+/// Where a line starts: in code, or inside a string a line before it left
+/// open (a string, `\` continuation or not, goes on to the next line).
+enum Literal {
+    Code,
+    Str,
+    /// A raw string, closed by `"` and this many `#`.
+    Raw(usize),
+}
+
 /// The line without string/char literals and `//` comments, so braces in
-/// them don't count.
-fn strip_strings(line: &str) -> String {
+/// them don't count; `lit` is where it starts, and is left where it ends.
+fn strip_strings(line: &str, lit: &mut Literal) -> String {
     let mut out = String::new();
     let mut chars = line.chars().peekable();
-    let mut in_str = false;
     while let Some(c) = chars.next() {
-        if in_str {
-            match c {
+        match lit {
+            Literal::Str => match c {
                 '\\' => {
                     chars.next();
                 }
-                '"' => in_str = false,
+                '"' => *lit = Literal::Code,
                 _ => {}
+            },
+            Literal::Raw(hashes) => {
+                let n = *hashes;
+                if c == '"' && chars.clone().take_while(|&h| h == '#').count() >= n {
+                    chars.by_ref().take(n).for_each(drop);
+                    *lit = Literal::Code;
+                }
             }
-        } else {
-            match c {
-                '"' => in_str = true,
+            Literal::Code => match c {
+                '"' => *lit = Literal::Str,
+                'r' if chars.clone().find(|&h| h != '#') == Some('"') => {
+                    let n = chars.clone().take_while(|&h| h == '#').count();
+                    chars.by_ref().take(n + 1).for_each(drop);
+                    *lit = Literal::Raw(n);
+                }
                 '\'' => {
                     // a char literal like '{' or '\''; a lifetime has no closing quote nearby
                     let rest: String = chars.clone().take(3).collect();
@@ -202,7 +222,7 @@ fn strip_strings(line: &str) -> String {
                 }
                 '/' if chars.peek() == Some(&'/') => break,
                 _ => out.push(c),
-            }
+            },
         }
     }
     out
@@ -222,6 +242,25 @@ mod t {
         assert_eq!(test_blocks("#[cfg(test)]\nuse x::y;\nfn a() {}\n"), vec![(1, 2)]);
         assert_eq!(test_blocks("#[cfg(test)] mod t;\nfn x() {}\n"), vec![(1, 1)]);
         assert_eq!(test_blocks("#[cfg(test)]\nmod t {\n"), vec![(1, 2)], "unclosed: to the last line");
+    }
+
+    /// A string goes on across lines, a `\` continuation or not, raw or
+    /// not: braces and quotes on its later lines are the string's, so the
+    /// item ends at its own closing brace.
+    #[test]
+    fn a_string_across_lines_hides_its_braces() {
+        let continued = "fn t() {\n    f(\"a\\n\\\n     c = [{ x = \\\"N\\\" }]\\n\\\n     [m]\\n\");\n}\nfn u() {}\n";
+        assert_eq!(item_text(continued, 1).map(|t| t.lines().count()), Some(5));
+        let raw = "fn t() {\n    f(r#\"a \"}\"\n    }\"#);\n}\nfn u() {}\n";
+        assert_eq!(item_text(raw, 1).map(|t| t.lines().count()), Some(4));
+        let plain = "fn t() {\n    f(\"a\n    }\");\n}\nfn u() {}\n";
+        assert_eq!(item_text(plain, 1).map(|t| t.lines().count()), Some(4));
+        let escaped = "fn t() {\n    f(\"\\\" }\");\n}\nfn u() {}\n";
+        assert_eq!(item_text(escaped, 1).map(|t| t.lines().count()), Some(3), "an escaped quote ends no string");
+        let bare_raw = "fn t() {\n    f(r\"}\", r#\"#}\"#);\n}\nfn u() {}\n";
+        assert_eq!(item_text(bare_raw, 1).map(|t| t.lines().count()), Some(3), "a raw string's own quote opens it");
+        let ident = "fn t() {\n    let bar = 1; f(\"}\");\n}\nfn u() {}\n";
+        assert_eq!(item_text(ident, 1).map(|t| t.lines().count()), Some(3), "an r in a name opens no raw string");
     }
 
     /// A test is found by its function's name; of two of that name, by the

@@ -1,0 +1,28 @@
+{
+  "tree": "97c5974acddbdf1c266aae00a951c248c1efb864+d1fba762150c532c",
+  "picker": "codex:01a24fb2-8cee-7880-b0e9-a415e2f4787b:default",
+  "author": "claude-code:de93bb69-eeef-5cb8-82e0-4ff8170bff85:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/rust_source.rs:191:17: delete match arm '\\\\' in strip_strings",
+        "why": "The escaped quotes in the continuation fixture can toggle string state without exposing either brace, so the item can still end on the expected line.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/rust_source.rs:206:24: replace match guard chars.clone().find(|&h| h != '#') == Some('\"') with true in strip_strings",
+        "why": "The new fixtures exercise a valid raw opener and may miss an ordinary identifier containing r before structural braces.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/rust_source.rs:208:43: replace + with * in strip_strings",
+        "why": "Leaving the opening quote unread is harmless in the fixture because a letter follows it, but a raw string whose content starts with # can close prematurely.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 26
+}
