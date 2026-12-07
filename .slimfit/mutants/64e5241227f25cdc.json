@@ -1,0 +1,16 @@
+{
+  "tree": "023689c72e708cc2a1d058ced1e868035ff10a70+d1fba762150c532c",
+  "picker": "codex:01a2510a-d7b5-7372-9ea1-0dcacfc5e6f1:default",
+  "author": "claude-code:026662a0-758d-5bdd-92e7-20538b938e59:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/tasks.rs:191:5: replace all -> Result<Vec<Task>> with Ok(vec![])",
+        "why": "The shown tests call of_measurement directly, so they can pass even if the configured task collector returns no tasks.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 24
+}
