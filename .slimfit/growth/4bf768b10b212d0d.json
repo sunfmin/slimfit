@@ -1,0 +1,10 @@
+{
+  "tree": "6b1bab836503165139fc81e7e9c43edd418f683e+d1fba762150c532c",
+  "lines": 158,
+  "serves": "slimfit#257",
+  "considered": "Reusing beside() and its TMPDIR copy, which cannot work when an outside crate reaches back; one reader of cargo-mutants' outcomes rather than a second scanner; workspace.rs's existing dep_tables, paths_in, read and members, reused by reached_back",
+  "reviewer": "codex:01a24f52-d347-74e2-9e33-0e2417a5a506:default",
+  "author": "claude-code:d6193237-7729-5345-b1fb-cb3f9133d1cd:opus",
+  "cut": "In src/measure/mutants.rs and src/formats/{mod,mutants}.rs, carry each report path through the existing report reader and check for nextest exit 102 in the existing cargo-mutants outcome loop, deleting the second file read, JSON parse, and exported unloaded scanner. In e2e.sh, share the two fixture edits and assert the underlying Cargo diagnostic in the failing run, then delete the duplicate fake-run test in src/measure.rs and keep the parser test that distinguishes exits 101 and 102.",
+  "answer": "Done: the exit-102 check is in cargo_mutants' outcome loop, raising Unloaded, and mutate names cargo's error from the mutant's log relative to the report's directory; the second read, parse and the unloaded scanner are gone. e2e shares change() and greps cargo's 'error: failed to load manifest'. The fake-run test in measure.rs is deleted; the reader's test covers 101 against 102 and the message."
+}

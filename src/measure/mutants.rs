@@ -14,7 +14,7 @@ use crate::model::*;
 use crate::preset::Preset;
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// How much mutation testing a measurement runs.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -491,25 +491,129 @@ fn beside(run: &Run) -> Option<std::path::PathBuf> {
     wanted.then(|| Some(run.root.canonicalize().ok()?.parent()?.to_path_buf())).flatten()
 }
 
+/// Where a Rust suite's mutants run when its workspace reaches a crate
+/// outside its root that reaches back into it ([`crate::workspace::reached_back`]):
+/// in a tree slimfit makes, `tree` in the run's directory, that stands for
+/// the repository: the root and each such crate copied at their places (the
+/// files git lists, untracked ones it does not ignore, and the root's
+/// `Cargo.lock`), and every other entry a link to the repository's own
+/// (a workspace's manifest, data a test reads by `../`). Every path there
+/// reaches the copy, which cargo-mutants mutates in place. Answers the root
+/// in the tree. None for any other suite, and when such a crate is outside
+/// the repository.
+fn tree(run: &Run) -> Result<Option<PathBuf>> {
+    if run.suite.preset != Preset::Rust || run.suite.root == "." {
+        return Ok(None);
+    }
+    let root = run.root.canonicalize()?;
+    let reached = crate::workspace::reached_back(&root);
+    if reached.is_empty() {
+        return Ok(None);
+    }
+    let top = PathBuf::from(git::run(&root, &["rev-parse", "--show-toplevel"])?.trim());
+    let inside: Option<Vec<&Path>> = reached.iter().chain([&root]).map(|d| d.strip_prefix(&top).ok()).collect();
+    let Some(copied) = inside else { return Ok(None) };
+    let tree = run.out.join("tree");
+    let _ = std::fs::remove_dir_all(&tree);
+    let mut args = vec!["ls-files", "-z", "-co", "--exclude-standard", "--"];
+    args.extend(copied.iter().filter_map(|d| d.to_str()));
+    let listed = git::run(&top, &args)?;
+    let lock = copied.last().map(|r| r.join("Cargo.lock").to_string_lossy().into_owned());
+    for f in listed.split('\0').filter(|f| !f.is_empty()).map(String::from).chain(lock) {
+        let (from, to) = (top.join(&f), tree.join(&f));
+        let Ok(meta) = from.symlink_metadata() else { continue };
+        std::fs::create_dir_all(to.parent().unwrap_or(&tree))?;
+        if meta.is_symlink() {
+            std::os::unix::fs::symlink(std::fs::read_link(&from)?, &to)?;
+        } else if !to.exists() {
+            std::fs::copy(&from, &to)?;
+        }
+    }
+    link(&top, &tree, Path::new(""), &copied)?;
+    eprintln!(
+        "slimfit: {}: a crate outside its root reaches back into it: its mutants run in place in {}",
+        run.suite.name,
+        tree.display()
+    );
+    Ok(Some(tree.join(copied[copied.len() - 1])))
+}
+
+/// Links into `tree` each entry of directory `at` of the repository at
+/// `top` that holds nothing `copied` and not the tree itself; a directory
+/// above something copied is made, and its entries linked in turn.
+fn link(top: &Path, tree: &Path, at: &Path, copied: &[&Path]) -> Result<()> {
+    for e in std::fs::read_dir(top.join(at))?.flatten() {
+        let rel = at.join(e.file_name());
+        if copied.iter().any(|c| rel.starts_with(c)) || tree.starts_with(top.join(&rel)) {
+            continue;
+        }
+        if copied.iter().any(|c| c.starts_with(&rel)) {
+            std::fs::create_dir_all(tree.join(&rel))?;
+            link(top, tree, &rel, copied)?;
+        } else {
+            std::os::unix::fs::symlink(top.join(&rel), tree.join(&rel))?;
+        }
+    }
+    Ok(())
+}
+
 /// One run of the mutation tool, its paths resolved to the suite's files.
 /// A run limited to a change may have no mutant to test, and a tool may
-/// then write no report: a clean exit then reads as none.
+/// then write no report: a clean exit then reads as none. A run whose tool
+/// could not load the workspace fails with what cargo said.
 fn mutate(run: &Run, resolver: &Resolver, command: &str, env: &[(String, std::ffi::OsString)]) -> Result<Vec<Mutant>> {
     let suite = run.suite;
     run.clear(&suite.mutants_report)?;
     let mut env = env.to_vec();
-    env.extend(beside(run).map(|dir| ("TMPDIR".to_string(), dir.into_os_string())));
-    let (log, ok) = run.shell(command, "mutants", &env)?;
+    let in_tree;
+    let (run, command) = match tree(run)? {
+        Some(root) => {
+            // The test run's target directory: the tree's own would build cold.
+            if std::env::var_os("CARGO_TARGET_DIR").is_none() {
+                env.push(("CARGO_TARGET_DIR".into(), run.root.join("target").into_os_string()));
+            }
+            in_tree = Run { suite, root, out: run.out.clone() };
+            (&in_tree, format!("{command} --in-place"))
+        }
+        None => {
+            env.extend(beside(run).map(|dir| ("TMPDIR".to_string(), dir.into_os_string())));
+            (run, command.to_string())
+        }
+    };
+    let (log, ok) = run.shell(&command, "mutants", &env)?;
     let reports = match run.texts("mutants_report", &suite.mutants_report, &log) {
         Err(_) if ok => vec![],
         r => r?,
     };
-    let mut mutants = formats::read_mutants(suite.mutants_report.format, &reports)
-        .map_err(|e| unreadable("mutants_report", suite.mutants_report.format, e))?;
+    // Where the report is: a mutant's log is named relative to it.
+    let at = run.paths(&suite.mutants_report)?.pop().and_then(|p| Some(p.parent()?.to_path_buf())).unwrap_or_default();
+    let mut mutants = formats::read_mutants(suite.mutants_report.format, &reports).map_err(|e| match e
+        .downcast::<formats::Unloaded>()
+    {
+        Ok(u) => unloaded(&u.name, &at.join(&u.log)),
+        Err(e) => unreadable("mutants_report", suite.mutants_report.format, e),
+    })?;
     for m in &mut mutants {
         m.file = resolver.resolve(&m.file).unwrap_or_else(|| m.file.clone());
     }
     Ok(mutants)
+}
+
+/// The fault of a run whose tool could not load the workspace when it
+/// came to build mutant `name`, `log` that mutant's log: no mutant was
+/// tested, whatever the report counts unviable.
+fn unloaded(name: &str, log: &Path) -> anyhow::Error {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    let said: Vec<&str> = text.lines().filter(|l| l.starts_with("error")).collect();
+    let said = if said.is_empty() { tail(log) } else { said.join("\n") };
+    fault(
+        format!("cargo could not load the workspace to build `{name}`, so no mutant was tested: {said}"),
+        format!(
+            "make the suite's workspace load (`cargo metadata` in its root) as cargo-mutants' copy of it does; the \
+             mutant's log is {}",
+            log.display()
+        ),
+    )
 }
 
 /// A mutation run's mutants, and what it covered.
@@ -573,6 +677,74 @@ mod t {
         assert_eq!(at(".", Preset::Rust), None, "the repository's root: its parent is outside");
         assert_eq!(at("inner", Preset::Rust), None, "inner/b is inside inner");
         assert_eq!(at("cli", Preset::Go), None);
+    }
+
+    /// A Rust suite whose outside crate reaches back into its root runs in
+    /// a tree that stands for the repository: the root and that crate
+    /// copied (what git lists there, and the root's lockfile), the rest
+    /// linked; any other suite runs in none.
+    #[test]
+    fn a_suite_reached_back_into_runs_in_a_tree_of_its_root_and_what_reaches_back() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path().canonicalize().unwrap();
+        let pkg = |name: &str, dep: &str| format!("[package]\nname = \"{name}\"\n[dependencies]\n{dep}\n");
+        crate::workspace::t::write(
+            &repo,
+            &[
+                (".gitignore", "target/\nCargo.lock\nout/\n"),
+                ("cli/Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
+                ("cli/Cargo.lock", "# lock\n"),
+                ("cli/target/x", ""),
+                ("cli/crates/abi/Cargo.toml", &pkg("abi", "")),
+                ("cli/crates/worker/Cargo.toml", &pkg("worker", "m = { path = \"../../../modules/m\" }")),
+                (
+                    "modules/Cargo.toml",
+                    "[workspace]\n[workspace.dependencies]\nabi = { path = \"../cli/crates/abi\" }\n",
+                ),
+                ("modules/m/Cargo.toml", &pkg("m", "abi = { workspace = true }")),
+                ("modules/m/src/lib.rs", ""),
+                ("modules/other/Cargo.toml", &pkg("other", "")),
+                ("domain/data.json", "{}"),
+            ],
+        );
+        crate::measure::t::git(&repo, &["init", "-q"]);
+        let at = |root: &str, preset: Preset| {
+            let suite = Suite { root: root.into(), ..preset.suite() };
+            tree(&Run::new(&repo, &suite, repo.join("out"))).unwrap()
+        };
+        assert_eq!(at("cli", Preset::Go), None);
+        let tree = repo.join("out/tree");
+        assert_eq!(at("cli", Preset::Rust), Some(tree.join("cli")));
+        let (mut copied, mut linked) = (Vec::new(), Vec::new());
+        let mut todo = vec![tree.clone()];
+        while let Some(dir) = todo.pop() {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let (p, kind) = (e.path(), e.file_type().unwrap());
+                let rel = p.strip_prefix(&tree).unwrap().to_string_lossy().into_owned();
+                if kind.is_symlink() {
+                    assert_eq!(std::fs::read_link(&p).unwrap(), repo.join(&rel));
+                    linked.push(rel);
+                } else if kind.is_dir() {
+                    todo.push(p);
+                } else {
+                    copied.push(rel);
+                }
+            }
+        }
+        copied.sort();
+        linked.sort();
+        let want = [
+            "cli/Cargo.lock",
+            "cli/Cargo.toml",
+            "cli/crates/abi/Cargo.toml",
+            "cli/crates/worker/Cargo.toml",
+            "modules/m/Cargo.toml",
+            "modules/m/src/lib.rs",
+        ];
+        assert_eq!(copied, want);
+        assert_eq!(linked, [".git", ".gitignore", "domain", "modules/Cargo.toml", "modules/other"]);
+        crate::workspace::t::write(&repo, &[("modules/m/Cargo.toml", &pkg("m", ""))]);
+        assert_eq!(at("cli", Preset::Rust), None, "m no longer reaches back");
     }
 
     /// The real list of a crate whose struct literals cargo-mutants lists

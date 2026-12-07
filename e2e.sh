@@ -193,6 +193,44 @@ case " $langs " in *" rust "*)
         || { echo "e2e rust-outside: the sample did not build" >&2; cat "$out/sample.json"; tail -20 "$out/sample.log"; exit 1; }
       echo "e2e rust-outside: ok ($(( $(date +%s) - start ))s)"
     ) || { echo "e2e rust-outside: FAILED"; failed=1; }
+    # testdata/rust-loop: a suite whose root, cli/, reaches ../modules/m,
+    # which reaches back into it, to cli/crates/abi. After a change to abi's
+    # line, which only worker's test reaches, through m:
+    #   check --mutants <a pick>  → killed: m built against the mutated abi
+    # And with cli/ a repository of its own, m outside it, which no copy of
+    # cli/ can load:
+    #   check --mutants <a pick>  → fails, naming cargo's error, not a pass
+    #                               with the pick unviable
+    dir="$work/rust-loop" out="$work/rust-loop.out"
+    mkdir "$out" && cp -R testdata/rust-loop "$dir"
+    (
+      cd "$dir"
+      commit() { git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm "$1"; }
+      start=$(date +%s)
+      git init -q && commit sample
+      "$bin" init >/dev/null 2>"$out/init.log" || { tail -20 "$out/init.log"; exit 1; }
+      commit slimfit && git branch base
+      change() {
+        perl -pi -e 's/x \+ 1/x + 2/' cli/crates/abi/src/lib.rs
+        perl -pi -e 's/work\(3\), 8/work(3), 10/' cli/crates/worker/src/lib.rs
+      }
+      change
+      "$bin" check --mutants >"$out/list.json" 2>"$out/list.log" || { tail -20 "$out/list.log"; exit 1; }
+      pick=$(json "[c['name'] for c in d['candidates']['cli'] if c['function'] == 'base' and 'replace + with - in base' in c['name']][0]" <"$out/list.json")
+      "$bin" check --mutants "$pick" --why "its sign" >"$out/change.json" 2>"$out/change.log" || :
+      json "[p['outcome'] for p in d['mutated']['cli']['picks']]" <"$out/change.json" | grep -qx "\['killed'\]" \
+        || { echo "e2e rust-loop: the pick was not killed" >&2; cat "$out/change.json"; tail -20 "$out/change.log"; exit 1; }
+      git checkout -q -- cli && git -C cli init -q && cp slimfit.toml cli/ && perl -pi -e 's/^root = "cli"/root = "."/' cli/slimfit.toml
+      (cd cli && commit alone && "$bin" init >/dev/null 2>"$out/alone-init.log" && commit slimfit && git branch base) \
+        || { tail -20 "$out/alone-init.log"; exit 1; }
+      change
+      if (cd cli && "$bin" check --mutants "$pick" --why "its sign" >"$out/alone.json" 2>"$out/alone.log"); then
+        echo "e2e rust-loop: an unloadable workspace passed" >&2; cat "$out/alone.json"; exit 1
+      fi
+      grep -q "cargo could not load the workspace.*error: failed to load manifest" "$out/alone.json" \
+        || { echo "e2e rust-loop: the failure does not name cargo's error" >&2; cat "$out/alone.json"; exit 1; }
+      echo "e2e rust-loop: ok ($(( $(date +%s) - start ))s)"
+    ) || { echo "e2e rust-loop: FAILED"; failed=1; }
   fi ;;
 esac
 exit $failed

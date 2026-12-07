@@ -50,7 +50,51 @@ pub fn test_crates(root: &Path) -> Vec<String> {
 /// other such path is missing in its copy unless the copy sits beside
 /// `root`. False when `root/Cargo.toml` cannot be read.
 pub fn reaches_outside(root: &Path) -> bool {
-    let Some(manifest) = read(&root.join("Cargo.toml")) else { return false };
+    !outside(root).is_empty()
+}
+
+/// The crates outside `root` (absolute, as is `root`) that its workspace
+/// reaches by path, and those they reach in turn, when one of them reaches
+/// back into `root`: a copy of `root` alone, beside it or not, would hold a
+/// second crate of `root`'s, which those still reach, and cargo refuses the
+/// two. Empty when none reaches back.
+pub fn reached_back(root: &Path) -> Vec<PathBuf> {
+    let mut todo: Vec<PathBuf> = outside(root).iter().map(|p| fold(&root.join(p))).collect();
+    let (mut seen, mut back) = (BTreeSet::new(), false);
+    while let Some(dir) = todo.pop() {
+        if dir.starts_with(root) {
+            back = true;
+        } else if seen.insert(dir.clone()) {
+            let Some(t) = read(&dir.join("Cargo.toml")) else { continue };
+            let ws = workspace_of(&dir);
+            let shared = ws.as_ref().and_then(|(_, w)| w.get("workspace")?.get("dependencies")?.as_table());
+            for (name, dep) in dep_tables(&t).into_iter().flat_map(|(_, deps)| deps) {
+                let inherited = || Some(ws.as_ref()?.0.join(shared?.get(name)?.get("path")?.as_str()?));
+                let path = match dep.get("path").and_then(Value::as_str) {
+                    Some(p) => Some(dir.join(p)),
+                    None if dep.get("workspace").and_then(Value::as_bool) == Some(true) => inherited(),
+                    None => None,
+                };
+                todo.extend(path.map(|p| fold(&p)));
+            }
+        }
+    }
+    if back { seen.into_iter().collect() } else { Vec::new() }
+}
+
+/// The workspace the crate at `dir` is a member of, as cargo looks for
+/// it: the nearest directory, `dir` or above, whose manifest has
+/// `[workspace]`, and that manifest. A crate's `edition.workspace = true`
+/// or `{ workspace = true }` reads it. None for a crate of no workspace.
+pub fn workspace_of(dir: &Path) -> Option<(PathBuf, Table)> {
+    dir.ancestors()
+        .find_map(|d| Some((d.to_path_buf(), read(&d.join("Cargo.toml")).filter(|t| t.contains_key("workspace"))?)))
+}
+
+/// The path dependencies of [`reaches_outside`] that leave `root`, each
+/// relative to `root`.
+fn outside(root: &Path) -> Vec<PathBuf> {
+    let Some(manifest) = read(&root.join("Cargo.toml")) else { return Vec::new() };
     let ws = manifest.get("workspace").and_then(Value::as_table);
     let shared = ws.and_then(|ws| ws.get("dependencies")).and_then(Value::as_table);
     let patches = manifest.get("patch").and_then(Value::as_table).into_iter().flat_map(|p| p.values());
@@ -62,7 +106,24 @@ pub fn reaches_outside(root: &Path) -> bool {
     for (t, m) in std::iter::once((manifest.clone(), PathBuf::new())).chain(manifests) {
         paths.extend(dep_tables(&t).into_iter().flat_map(|(_, deps)| paths_in(deps)).map(|p| m.join(p)));
     }
-    paths.iter().any(|p| leaves(p))
+    paths.retain(|p| leaves(p));
+    paths
+}
+
+/// `path` with each `x/..` folded away, as cargo reads a dependency's path:
+/// by its text, not by the links it passes.
+fn fold(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// The `path` of each entry of a dependency table that has one.
@@ -287,6 +348,47 @@ pub mod t {
             assert!(reaches_outside(d.path()), "{f}: {text}");
         }
         assert!(!reaches_outside(&d.path().join("missing")));
+    }
+
+    /// The crates outside the root are named, each once, only when one of
+    /// them, however far along, reaches back into the root.
+    #[test]
+    fn crates_outside_the_root_are_named_when_one_reaches_back() {
+        let d = tempfile::tempdir().unwrap();
+        let top = d.path().canonicalize().unwrap();
+        let pkg = |name: &str, dep: &str| format!("[package]\nname = \"{name}\"\n[dependencies]\n{dep}\n");
+        write(
+            &top,
+            &[
+                ("cli/Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
+                ("cli/crates/abi/Cargo.toml", &pkg("abi", "")),
+                ("cli/crates/worker/Cargo.toml", &pkg("worker", "m = { path = \"../../../modules/m\" }")),
+                ("cli/crates/tool/Cargo.toml", &pkg("tool", "m = { path = \"../../../modules/./m\" }")),
+                ("modules/m/Cargo.toml", &pkg("m", "n = { path = \"../n\" }")),
+                ("modules/n/Cargo.toml", &pkg("n", "")),
+            ],
+        );
+        let root = top.join("cli");
+        assert!(reached_back(&root).is_empty(), "nothing outside reaches cli");
+        write(&top, &[("modules/n/Cargo.toml", &pkg("n", "abi = { path = \"../../cli/crates/abi\" }"))]);
+        assert_eq!(reached_back(&root), [top.join("modules/m"), top.join("modules/n")]);
+        // Back through n's workspace's `[workspace.dependencies]`.
+        write(
+            &top,
+            &[
+                (
+                    "modules/Cargo.toml",
+                    "[workspace]\n[workspace.dependencies]\nabi = { path = \"../cli/crates/abi\" }\n",
+                ),
+                ("modules/n/Cargo.toml", &pkg("n", "abi = { workspace = true }")),
+            ],
+        );
+        assert_eq!(reached_back(&root), [top.join("modules/m"), top.join("modules/n")]);
+        assert_eq!(workspace_of(&top.join("modules/n")).unwrap().0, top.join("modules"));
+        // A dependency of that name from a registry is not the workspace's.
+        write(&top, &[("modules/n/Cargo.toml", &pkg("n", "abi = { version = \"1\" }"))]);
+        assert!(reached_back(&root).is_empty(), "n's abi is a registry's");
+        assert!(reached_back(&top.join("missing")).is_empty());
     }
 
     #[test]

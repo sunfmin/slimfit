@@ -45,6 +45,27 @@ fn line_of(v: &Value) -> u32 {
     v.as_u64().unwrap_or(0) as u32
 }
 
+/// nextest's exit when cargo could not load the workspace (`cargo
+/// metadata` failed): before any crate compiled.
+const NEXTEST_METADATA_FAILED: i64 = 102;
+
+/// A cargo-mutants mutant whose build exited [`NEXTEST_METADATA_FAILED`]:
+/// reported unviable, though nothing of it compiled, so no mutant was
+/// tested. `log` is its log's path, relative to the report's directory.
+#[derive(Debug, PartialEq)]
+pub struct Unloaded {
+    pub name: String,
+    pub log: String,
+}
+
+impl std::fmt::Display for Unloaded {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "cargo could not load the workspace to build `{}` (its log {})", self.name, self.log)
+    }
+}
+
+impl std::error::Error for Unloaded {}
+
 /// cargo-mutants' `outcomes.json`.
 fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
     let v: Value = serde_json::from_str(text).context("cargo-mutants outcomes.json")?;
@@ -67,6 +88,11 @@ fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
                 ));
             }
             continue;
+        }
+        let phases = o["phase_results"].as_array().into_iter().flatten();
+        if phases.filter(|p| p["phase"] == "Build").any(|p| p["process_status"]["Failure"] == NEXTEST_METADATA_FAILED) {
+            let s = |v: &Value| v.as_str().unwrap_or("").to_string();
+            return Err(Unloaded { name: s(&m["name"]), log: s(&o["log_path"]) }.into());
         }
         let status = match o["summary"].as_str().unwrap_or("") {
             "CaughtMutant" | "Timeout" => MutantStatus::Killed,
@@ -254,5 +280,23 @@ mod t {
         let f = &crate::fault::of(e)[0];
         assert!(f.fault.contains("fail on the unmutated tree (Failure)"), "{}", f.fault);
         assert!(f.fix.starts_with("make the tests pass unmutated (its log log/baseline.log"), "{}", f.fix);
+    }
+
+    /// A mutant whose build nextest ended with 102, cargo unable to load
+    /// the workspace, is named with its log; one that failed to compile is not.
+    #[test]
+    fn cargo_mutants_names_a_mutant_whose_workspace_did_not_load() {
+        let outcome = |name: &str, status: &str| {
+            format!(
+                r#"{{"scenario":{{"Mutant":{{"name":"{name}"}}}},"summary":"Unviable","log_path":"log/{name}.log",
+                "phase_results":[{{"phase":"Build","process_status":{status}}}]}}"#
+            )
+        };
+        let compiled = outcome("a", r#"{"Failure":101}"#);
+        assert!(read(MutantsFormat::CargoMutants, &[format!(r#"{{"outcomes":[{compiled}]}}"#)]).is_ok());
+        let text = format!(r#"{{"outcomes":[{compiled},{}]}}"#, outcome("b", r#"{"Failure":102}"#));
+        let e = read(MutantsFormat::CargoMutants, &[text]).unwrap_err();
+        assert_eq!(e.to_string(), "cargo could not load the workspace to build `b` (its log log/b.log)");
+        assert_eq!(e.downcast::<Unloaded>().unwrap(), Unloaded { name: "b".into(), log: "log/b.log".into() });
     }
 }

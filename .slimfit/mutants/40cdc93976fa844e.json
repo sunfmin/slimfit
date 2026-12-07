@@ -1,0 +1,16 @@
+{
+  "tree": "6b1bab836503165139fc81e7e9c43edd418f683e+d1fba762150c532c",
+  "picker": "codex:01a24f6d-b99e-7d91-95c8-108699013e67:default",
+  "author": "claude-code:d6193237-7729-5345-b1fb-cb3f9133d1cd:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/formats/mutants.rs:63:9: replace <impl std::fmt::Display for Unloaded>::fmt -> std::fmt::Result with Ok(Default::default())",
+        "why": "The parser test checks the error's fields, and the CLI builds its diagnostic separately, so an empty Display message could pass both.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 166
+}
