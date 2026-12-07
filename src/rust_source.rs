@@ -255,6 +255,12 @@ mod t {
         assert_eq!(item_text(raw, 1).map(|t| t.lines().count()), Some(4));
         let plain = "fn t() {\n    f(\"a\n    }\");\n}\nfn u() {}\n";
         assert_eq!(item_text(plain, 1).map(|t| t.lines().count()), Some(4));
+        let escaped = "fn t() {\n    f(\"\\\" }\");\n}\nfn u() {}\n";
+        assert_eq!(item_text(escaped, 1).map(|t| t.lines().count()), Some(3), "an escaped quote ends no string");
+        let bare_raw = "fn t() {\n    f(r\"}\", r#\"#}\"#);\n}\nfn u() {}\n";
+        assert_eq!(item_text(bare_raw, 1).map(|t| t.lines().count()), Some(3), "a raw string's own quote opens it");
+        let ident = "fn t() {\n    let bar = 1; f(\"}\");\n}\nfn u() {}\n";
+        assert_eq!(item_text(ident, 1).map(|t| t.lines().count()), Some(3), "an r in a name opens no raw string");
     }
 
     /// A test is found by its function's name; of two of that name, by the
