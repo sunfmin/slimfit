@@ -78,13 +78,13 @@ impl Baseline {
             })
             .cloned()
             .collect();
-        // A kept span no uncovered span of its suite is now, as kept, holds no more.
+        // A kept span no untested span of its suite is now, as kept, holds no more.
         let mut kept_spans = old.kept_spans.clone();
         kept_spans.retain(|k| {
             m.suites
                 .iter()
                 .find(|s| s.suite == k.suite)
-                .is_none_or(|s| s.uncovered.iter().any(|sp| k.holds(&s.suite, sp)))
+                .is_none_or(|s| s.untested.iter().any(|sp| k.holds(&s.suite, sp)))
         });
         Baseline {
             suites,
@@ -637,6 +637,8 @@ mod t {
             metrics,
             tests: vec![],
             uncovered: vec![],
+            lines: Default::default(),
+            untested: vec![],
             mutants: vec![],
             reach: None,
             mutated: survived.map(|n| Mutated { picks: vec![], change: change(n) }),
@@ -748,7 +750,7 @@ mod t {
         let tests = vec![test("same", "h"), test("edited", "h2")];
         cur.suites[0].reach = Some(Reach { tests, functions: BTreeMap::new(), lines: None });
         // The span at 1 as kept, the one at 5 edited, the one at 9 covered since.
-        cur.suites[0].uncovered = vec![span(1, "h"), span(5, "h2")];
+        cur.suites[0].untested = vec![span(1, "h"), span(5, "h2")];
         let suites: BTreeMap<String, Metrics> = [("s".to_string(), m(9, 5.0))].into();
         let next = Baseline::next(&old, suites.clone(), &cur);
         let names: Vec<&str> = next.kept.iter().map(|k| k.test.as_str()).collect();

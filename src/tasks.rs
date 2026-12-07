@@ -27,7 +27,7 @@ pub enum TaskKind {
     /// The change adds more than `growth_allowance` source lines net and no growth record: the gate's `check` fails until it does. Cut what you can, then ask a second agent, never yourself, whether it could be smaller (see [the reviewer](help:reviewer)), do or answer what it names, and ratchet with its verdict.
     #[value(verbatim_doc_comment)]
     JustifyGrowth,
-    /// Lines no test runs. No caller: delete them. A user path needs them: test it through its module's interface, with a fast test that asserts what the lines decide; a test that only runs them is no fix. A feature nobody uses: don't delete it, escalate: that is a product decision. Lines that run only against the real host or the real program, where a fast test could only run them: keep them (`slimfit keep <file>:<start>-<end>`). `uncovered_lines` is a trend, not a bound: these tasks, not `check`, are how it falls.
+    /// Lines no test runs, in any suite: a line one suite runs is tested for every suite that counts its file, and a span part of which another suite runs is proposed for the rest; lines no suite runs are proposed once, by the first suite (in `slimfit.toml`'s order) that counts them. Each suite's `uncovered_lines` stays its own. No caller: delete them. A user path needs them: test it through its module's interface, with a fast test that asserts what the lines decide; a test that only runs them is no fix. A feature nobody uses: don't delete it, escalate: that is a product decision. Lines that run only against the real host or the real program, where a fast test could only run them: keep them (`slimfit keep <file>:<start>-<end>`). `uncovered_lines` is a trend, not a bound: these tasks, not `check`, are how it falls.
     #[value(verbatim_doc_comment)]
     Uncovered,
     /// Coverage proposes a test whose every source line another test runs too, some past both binaries' shared setup (a test of setup alone, such as one reading a shipped file, gives coverage no evidence), or whose lines mostly overlap another's. Overlap leaves out the lines more than {const:COMMON_LINES} of a test binary's tests run (its shared setup; a package or test file where tests have no binary), so two tests overlap by what they run past it. A task is one test file with every candidate whose test is in it, files with the most CPU seconds to save first: read the file once and decide each candidate as its `class` says: delete it (`asserts-contained`), merge its group into one table-driven test (`same-shape`), or by both tests' assertions delete it, merge the two, or keep it (`slimfit keep`) (`read`). Only where the test run records coverage per test ({const:PER_TEST}); runs no mutant, but a delete or a merge then owes picks over the lines the removed test ran (a `pick-mutants` task).
@@ -200,9 +200,9 @@ fn all(repo: &Path, tree: &Tree, cfg: &Config, m: &Measurement, base: &Baseline)
     Ok(out)
 }
 
-/// The tasks a suite's measurement alone shows (everything but `deepen`,
-/// which reads git history), less the uncovered spans and redundant tests
-/// `base` keeps.
+/// The tasks a suite's measurement shows (everything but `deepen`, which
+/// reads git history), less the untested spans and redundant tests `base`
+/// keeps.
 pub fn of_measurement(s: &SuiteMeasurement, base: &Baseline) -> Vec<Task> {
     [failing(s), uncovered(s, &base.kept_spans), redundant(s, &base.kept), slow(s, &base.kept), surviving(s)].concat()
 }
@@ -308,10 +308,10 @@ fn justify_growth(h: &crate::landing::Held, allowance: u64) -> Option<Task> {
     })
 }
 
-/// A task per uncovered span of two lines or more, less those `kept`,
+/// A task per untested span of two lines or more, less those `kept`,
 /// unchanged since.
 fn uncovered(s: &SuiteMeasurement, kept: &[KeptSpan]) -> Vec<Task> {
-    s.uncovered
+    s.untested
         .iter()
         .filter(|sp| sp.lines >= 2 && !kept.iter().any(|k| k.holds(&s.suite, sp)))
         .map(|sp| Task {
@@ -996,6 +996,8 @@ mod t {
             metrics: Metrics::default(),
             tests: cases,
             uncovered: vec![],
+            lines: Default::default(),
+            untested: vec![],
             mutants: vec![],
             reach: Some(reach),
             mutated: None,

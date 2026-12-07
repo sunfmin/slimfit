@@ -1134,6 +1134,48 @@ mod answer_tests {
         assert_eq!(left.iter().map(|k| k.suite.as_str()).collect::<Vec<_>>(), ["go"]);
     }
 
+    /// Two suites over one file: `uncovered` tasks are due
+    /// only for lines neither runs, each once, a span cut where the other
+    /// suite runs a line of it; `keep` takes such a piece; each suite's
+    /// `uncovered_lines` is its own.
+    #[test]
+    fn a_line_any_suite_runs_is_tested() {
+        let dir = covered_sample(|cfg| {
+            // `other` runs line 7 of `unused` and not `negate` (16-17), which `rust` runs.
+            let mut other = cfg.suites[0].clone();
+            other.name = "other".into();
+            let tests = other.overrides.test_command.as_mut().unwrap();
+            let edit = "s/^DA:7,0/DA:7,1/; s/^DA:16,1/DA:16,0/; s/^DA:17,1/DA:17,0/";
+            tests.push_str(&format!(" && sed '{edit}' \"$SLIMFIT_OUT/lcov.info\" > \"$SLIMFIT_OUT/l\" && mv \"$SLIMFIT_OUT/l\" \"$SLIMFIT_OUT/lcov.info\""));
+            cfg.suites.push(other);
+        });
+        let repo = dir.path();
+        slimfit(repo, "init").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "init"]);
+        let proposed = || {
+            let (out, _) = slimfit(repo, "next --all --kind uncovered").unwrap();
+            let tasks = out["tasks"].as_array().unwrap().clone();
+            tasks
+                .iter()
+                .map(|t| (t["suite"].as_str().unwrap().to_string(), t["summary"].as_str().unwrap().to_string()))
+                .collect::<Vec<_>>()
+        };
+        let summary = |at: &str| format!("src/lib.rs:{at} (2 lines) runs under no test");
+        assert_eq!(
+            proposed(),
+            [
+                ("rust".to_string(), "src/lib.rs:5-6 (2 lines, in unused) runs under no test".to_string()),
+                ("rust".into(), summary("8-9"))
+            ]
+        );
+        let b = crate::ratchet::load(repo).unwrap();
+        assert_eq!((b.suites["rust"].uncovered_lines, b.suites["other"].uncovered_lines), (5, 6));
+        let out = slimfit_args(repo, &["keep", "src/lib.rs:8-9", "--reason", "r"]).unwrap().0;
+        assert_eq!(out["kept_spans"][0]["suite"], "rust", "{out:#}");
+        assert_eq!(proposed().len(), 1);
+    }
+
     /// A repo holding its mutants at the base (`mutants_target`) with one
     /// landing on proving since: what a promotion samples.
     fn promotion_repo(edit: impl FnOnce(&mut crate::config::Config)) -> tempfile::TempDir {
