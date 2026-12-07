@@ -1,0 +1,28 @@
+{
+  "tree": "94d764fc39e4c5bf963d7b6455230bb8307145f0+d1fba762150c532c",
+  "picker": "codex:01a250ff-6925-7e10-9c52-2c3ef1d09725:default",
+  "author": "claude-code:9297c98b-403b-5417-ac9e-a5f3d3a749bf:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/rust_source.rs:91:17: delete match arm '}' in test_module_files",
+        "why": "A stale module stack can put a later sibling under the wrong directory while the fixture's production file still classifies as source.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/rust_source.rs:105:20: replace match guard r.starts_with('(') with false in without_visibility",
+        "why": "The new fixture has no test module with restricted visibility, so losing recognition of declarations such as `pub(super) mod x;` may go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/rust_source.rs:106:20: replace match guard r.starts_with(' ') with false in without_visibility",
+        "why": "The fixture's only public module is expected to stay source, so ignoring its declaration can pass while public test modules are missed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 35
+}

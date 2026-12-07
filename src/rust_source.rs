@@ -52,28 +52,60 @@ pub fn test_blocks(text: &str) -> Vec<(u32, u32)> {
     out
 }
 
-/// The files of modules `path` declares as `#[cfg(test)] mod name;`.
+/// The files of the test modules `path` declares: each `mod name;` under
+/// `cfg(test)`, its own `#[cfg(test)]` or an inline module's that holds it
+/// (`#[cfg(test)] mod t { mod x; }`), whose file is under the directories
+/// of the inline modules around it (`a/t/x.rs`).
 pub fn test_module_files(path: &str, text: &str) -> Vec<String> {
     let (dir, file) = path.rsplit_once('/').map(|(d, f)| (format!("{d}/"), f)).unwrap_or((String::new(), path));
     let base = match file {
         "main.rs" | "lib.rs" | "mod.rs" => dir,
         _ => format!("{dir}{}/", file.trim_end_matches(".rs")),
     };
-    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    // The inline modules open around the line: name, under `cfg(test)`, and
+    // the brace depth outside it.
+    let mut open: Vec<(&str, bool, i32)> = Vec::new();
+    let (mut depth, mut lit, mut cfg_test) = (0i32, Literal::Code, false);
     let mut out = Vec::new();
-    for (i, l) in lines.iter().enumerate() {
-        if !l.starts_with("#[cfg(test)]") {
-            continue;
+    for line in text.lines() {
+        let l = line.trim();
+        let rest = l.strip_prefix("#[cfg(test)]").map(str::trim);
+        cfg_test |= rest.is_some();
+        let decl = without_visibility(rest.unwrap_or(l));
+        let in_test = cfg_test || open.last().is_some_and(|m| m.1);
+        let dirs: String = open.iter().map(|m| format!("{}/", m.0)).collect();
+        if let Some(name) = decl.strip_prefix("mod ").and_then(|d| d.strip_suffix(';')).map(str::trim) {
+            if in_test {
+                out.push(format!("{base}{dirs}{name}.rs"));
+                out.push(format!("{base}{dirs}{name}/mod.rs"));
+            }
+        } else if let Some(name) = decl.strip_prefix("mod ").and_then(|d| d.strip_suffix('{')).map(str::trim) {
+            open.push((name, in_test, depth));
         }
-        let rest = l.trim_start_matches("#[cfg(test)]").trim();
-        let decl = if rest.is_empty() { lines.get(i + 1).copied().unwrap_or("") } else { rest };
-        let decl = decl.trim_start_matches("pub(crate) ").trim_start_matches("pub ");
-        if let Some(name) = decl.strip_prefix("mod ").and_then(|d| d.strip_suffix(';')) {
-            out.push(format!("{base}{}.rs", name.trim()));
-            out.push(format!("{base}{}/mod.rs", name.trim()));
+        if !decl.is_empty() && !decl.starts_with("#[") && !decl.starts_with("//") {
+            cfg_test = false;
+        }
+        for ch in strip_strings(line, &mut lit).chars() {
+            match ch {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+        }
+        while open.last().is_some_and(|m| depth <= m.2) {
+            open.pop();
         }
     }
     out
+}
+
+/// An item's line without its leading `pub`, `pub(crate)`, `pub(super)`.
+fn without_visibility(line: &str) -> &str {
+    match line.strip_prefix("pub") {
+        Some(r) if r.starts_with('(') => r.split_once(')').map_or(line, |(_, d)| d.trim_start()),
+        Some(r) if r.starts_with(' ') => r.trim_start(),
+        _ => line,
+    }
 }
 
 /// The name a line declares a function of: `fn x(`, after any of `pub`,
