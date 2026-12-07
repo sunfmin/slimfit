@@ -1016,32 +1016,6 @@ pub(crate) mod t {
         assert_eq!(again, m);
     }
 
-    /// A run whose tool could not load the workspace to build a mutant
-    /// (nextest's 102) fails naming cargo's error, though its report counts
-    /// the mutant unviable.
-    #[test]
-    fn a_run_whose_workspace_did_not_load_fails_with_cargos_error() {
-        let (dir, mut cfg) = sample_repo();
-        let repo = dir.path();
-        git(repo, &["branch", "base"]);
-        cfg.check.target = Some("base".into());
-        let text = std::fs::read_to_string(repo.join("src/lib.rs")).unwrap();
-        std::fs::write(repo.join("src/lib.rs"), text.replacen("    age >= 18\n", "    age >= 18 // x\n", 1)).unwrap();
-        let r = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports");
-        let outcomes = format!(
-            r#"{{"outcomes":[{{"scenario":{{"Mutant":{{"name":"{KILLED}","file":"src/lib.rs"}}}},"summary":"Unviable","log_path":"log/m.log","phase_results":[{{"phase":"Build","process_status":{{"Failure":102}}}}]}}]}}"#
-        );
-        cfg.suites[0].overrides.mutants_command = Some(format!(
-            "f() {{ case \" $* \" in *\" --list \"*) cat '{}/mutants.list.json';; *) o=\"$SLIMFIT_OUT/mutants.out\"; \
-             mkdir -p \"$o/log\"; printf '%s' '{outcomes}' > \"$o/outcomes.json\"; \
-             printf 'error: package collision in the lockfile\\n*** result: Failure(102)\\n' > \"$o/log/m.log\";; esac; }}; f",
-            r.display()
-        ));
-        let f = crate::fault::of(run(repo, &cfg, &[KILLED]).unwrap_err());
-        assert!(f[0].fault.contains("cargo could not load the workspace to build"), "{f:?}");
-        assert!(f[0].fault.ends_with("error: package collision in the lockfile"), "{f:?}");
-    }
-
     /// Each test's CPU time is its own where the test command recorded it
     /// (0 for a test it has no record of); otherwise the command tree's,
     /// shared by the tests' wall times, which here cover the command. `test_seconds` is their sum.

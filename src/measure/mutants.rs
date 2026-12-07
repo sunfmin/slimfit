@@ -585,15 +585,14 @@ fn mutate(run: &Run, resolver: &Resolver, command: &str, env: &[(String, std::ff
         Err(_) if ok => vec![],
         r => r?,
     };
-    if suite.mutants_report.format == formats::MutantsFormat::CargoMutants {
-        for path in run.paths(&suite.mutants_report)? {
-            if let Some((name, mutant_log)) = formats::unloaded(&std::fs::read_to_string(&path).unwrap_or_default()) {
-                return Err(unloaded(&name, &path.parent().unwrap_or(&path).join(mutant_log)));
-            }
-        }
-    }
-    let mut mutants = formats::read_mutants(suite.mutants_report.format, &reports)
-        .map_err(|e| unreadable("mutants_report", suite.mutants_report.format, e))?;
+    // Where the report is: a mutant's log is named relative to it.
+    let at = run.paths(&suite.mutants_report)?.pop().and_then(|p| Some(p.parent()?.to_path_buf())).unwrap_or_default();
+    let mut mutants = formats::read_mutants(suite.mutants_report.format, &reports).map_err(|e| match e
+        .downcast::<formats::Unloaded>()
+    {
+        Ok(u) => unloaded(&u.name, &at.join(&u.log)),
+        Err(e) => unreadable("mutants_report", suite.mutants_report.format, e),
+    })?;
     for m in &mut mutants {
         m.file = resolver.resolve(&m.file).unwrap_or_else(|| m.file.clone());
     }

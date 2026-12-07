@@ -210,8 +210,11 @@ case " $langs " in *" rust "*)
       git init -q && commit sample
       "$bin" init >/dev/null 2>"$out/init.log" || { tail -20 "$out/init.log"; exit 1; }
       commit slimfit && git branch base
-      perl -pi -e 's/x \+ 1/x + 2/' cli/crates/abi/src/lib.rs
-      perl -pi -e 's/work\(3\), 8/work(3), 10/' cli/crates/worker/src/lib.rs
+      change() {
+        perl -pi -e 's/x \+ 1/x + 2/' cli/crates/abi/src/lib.rs
+        perl -pi -e 's/work\(3\), 8/work(3), 10/' cli/crates/worker/src/lib.rs
+      }
+      change
       "$bin" check --mutants >"$out/list.json" 2>"$out/list.log" || { tail -20 "$out/list.log"; exit 1; }
       pick=$(json "[c['name'] for c in d['candidates']['cli'] if c['function'] == 'base' and 'replace + with - in base' in c['name']][0]" <"$out/list.json")
       "$bin" check --mutants "$pick" --why "its sign" >"$out/change.json" 2>"$out/change.log" || :
@@ -220,12 +223,11 @@ case " $langs " in *" rust "*)
       git checkout -q -- cli && git -C cli init -q && cp slimfit.toml cli/ && perl -pi -e 's/^root = "cli"/root = "."/' cli/slimfit.toml
       (cd cli && commit alone && "$bin" init >/dev/null 2>"$out/alone-init.log" && commit slimfit && git branch base) \
         || { tail -20 "$out/alone-init.log"; exit 1; }
-      perl -pi -e 's/x \+ 1/x + 2/' cli/crates/abi/src/lib.rs
-      perl -pi -e 's/work\(3\), 8/work(3), 10/' cli/crates/worker/src/lib.rs
+      change
       if (cd cli && "$bin" check --mutants "$pick" --why "its sign" >"$out/alone.json" 2>"$out/alone.log"); then
         echo "e2e rust-loop: an unloadable workspace passed" >&2; cat "$out/alone.json"; exit 1
       fi
-      grep -q "cargo could not load the workspace" "$out/alone.json" \
+      grep -q "cargo could not load the workspace.*error: failed to load manifest" "$out/alone.json" \
         || { echo "e2e rust-loop: the failure does not name cargo's error" >&2; cat "$out/alone.json"; exit 1; }
       echo "e2e rust-loop: ok ($(( $(date +%s) - start ))s)"
     ) || { echo "e2e rust-loop: FAILED"; failed=1; }

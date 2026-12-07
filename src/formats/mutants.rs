@@ -49,18 +49,22 @@ fn line_of(v: &Value) -> u32 {
 /// metadata` failed): before any crate compiled.
 const NEXTEST_METADATA_FAILED: i64 = 102;
 
-/// In cargo-mutants' `outcomes.json`, the first mutant whose build exited
-/// [`NEXTEST_METADATA_FAILED`]: its name, and its log's path, relative to
-/// the report's directory. Such a mutant is reported unviable, though
-/// nothing of it compiled.
-pub fn unloaded(text: &str) -> Option<(String, String)> {
-    let v: Value = serde_json::from_str(text).ok()?;
-    let o = v["outcomes"].as_array()?.iter().find(|o| {
-        let phases = o["phase_results"].as_array().into_iter().flatten();
-        phases.filter(|p| p["phase"] == "Build").any(|p| p["process_status"]["Failure"] == NEXTEST_METADATA_FAILED)
-    })?;
-    Some((o["scenario"]["Mutant"]["name"].as_str()?.into(), o["log_path"].as_str()?.into()))
+/// A cargo-mutants mutant whose build exited [`NEXTEST_METADATA_FAILED`]:
+/// reported unviable, though nothing of it compiled, so no mutant was
+/// tested. `log` is its log's path, relative to the report's directory.
+#[derive(Debug, PartialEq)]
+pub struct Unloaded {
+    pub name: String,
+    pub log: String,
 }
+
+impl std::fmt::Display for Unloaded {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "cargo could not load the workspace to build `{}` (its log {})", self.name, self.log)
+    }
+}
+
+impl std::error::Error for Unloaded {}
 
 /// cargo-mutants' `outcomes.json`.
 fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
@@ -84,6 +88,11 @@ fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
                 ));
             }
             continue;
+        }
+        let phases = o["phase_results"].as_array().into_iter().flatten();
+        if phases.filter(|p| p["phase"] == "Build").any(|p| p["process_status"]["Failure"] == NEXTEST_METADATA_FAILED) {
+            let s = |v: &Value| v.as_str().unwrap_or("").to_string();
+            return Err(Unloaded { name: s(&m["name"]), log: s(&o["log_path"]) }.into());
         }
         let status = match o["summary"].as_str().unwrap_or("") {
             "CaughtMutant" | "Timeout" => MutantStatus::Killed,
@@ -284,8 +293,9 @@ mod t {
             )
         };
         let compiled = outcome("a", r#"{"Failure":101}"#);
-        assert_eq!(unloaded(&format!(r#"{{"outcomes":[{compiled}]}}"#)), None);
+        assert!(read(MutantsFormat::CargoMutants, &[format!(r#"{{"outcomes":[{compiled}]}}"#)]).is_ok());
         let text = format!(r#"{{"outcomes":[{compiled},{}]}}"#, outcome("b", r#"{"Failure":102}"#));
-        assert_eq!(unloaded(&text), Some(("b".into(), "log/b.log".into())));
+        let e = read(MutantsFormat::CargoMutants, &[text]).unwrap_err();
+        assert_eq!(e.downcast::<Unloaded>().unwrap(), Unloaded { name: "b".into(), log: "log/b.log".into() });
     }
 }
