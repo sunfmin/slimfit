@@ -17,6 +17,11 @@ pub struct State {
     /// Faults to inject, by step (`cargo llvm-cov`, `gradlew pitest`, ...).
     #[serde(default)]
     pub faults: BTreeMap<String, Fault>,
+    /// Tests that fail in cargo-mutants' copy, each while the copy's
+    /// `src/lib.rs` holds its text (the empty text: always). With any, a
+    /// mutant's outcome is its test phase's, not the real report's.
+    #[serde(default)]
+    pub copy_fails: BTreeMap<String, String>,
     #[serde(default)]
     pub calls: Vec<Call>,
 }

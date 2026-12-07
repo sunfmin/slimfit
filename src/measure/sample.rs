@@ -36,12 +36,15 @@ pub struct Sample {
     pub pool: usize,
     #[serde(default)]
     pub drawn: BTreeMap<String, Vec<Drawn>>,
+    /// Per suite, as [`Mutated::failing_unmutated`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub failing_unmutated: BTreeMap<String, Vec<String>>,
 }
 
 /// What a [`Sample`] prints, as the command pages name it.
 pub const SAMPLE_HELP: &str = "`tip` (the commit it was drawn at, which seeds the draw), `from` (the commit the \
      changes it was drawn from start at), `pool` (the mutants of those changes no record picked) and `drawn` (per \
-     suite, each drawn mutant's `name` and `outcome`)";
+     suite, each drawn mutant's `name` and `outcome`), and, when there are any, `failing_unmutated` (per suite, as in `mutated`)";
 
 /// A drawn mutant and its outcome (`None`: the run reported none).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -292,7 +295,11 @@ fn run(
         let known = ran.iter().filter(|(_, o)| built(o)).map(|(r, _)| *r).collect();
         let stop = stop.then(|| Stop { viable: n, ranks: ranks.clone(), known });
         let mutated = mutate_picks(&run, &st.resolver, &listed[s], &picks, tested, stop.as_ref())?;
-        ran.extend(ranks.into_iter().zip(mutated.mutated.picks.into_iter().map(|p| p.outcome)));
+        let mutated = mutated.mutated;
+        if !mutated.failing_unmutated.is_empty() {
+            sample.failing_unmutated.insert(s.clone(), mutated.failing_unmutated);
+        }
+        ran.extend(ranks.into_iter().zip(mutated.picks.into_iter().map(|p| p.outcome)));
     }
     let mut viable = 0;
     for (r, outcome) in ran {

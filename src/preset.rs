@@ -288,10 +288,13 @@ const SWIFT_MUTANTS: &str = include_str!("presets/swift-mutants.swift");
 /// the build goes to the test run's own target directory: a target at the
 /// same path, built the same way, keeps every crate but the mutated ones
 /// fresh (9-11s; ADR 0007). Without that environment (show-env failed) it
-/// builds cold, as before. show-env's `LLVM_PROFILE_FILE` (the test run's
-/// target directory) is left out: a mutant's test processes keep the one
-/// they had, unset in an agent's shell, so they write their profiles in
-/// the copy, which cargo-mutants deletes. `test_args` go to each mutant's
+/// builds cold, as before. Nothing reads a mutant's profiles, so they go to
+/// `/dev/null`, not show-env's `LLVM_PROFILE_FILE` (the test run's target
+/// directory): unset, an instrumented program writes one in the directory
+/// it runs in, where a test may look. Under the shim (`SLIMFIT_SELECT`)
+/// each test has its own timeout, and the test phase may also build and run
+/// the failed ones unmutated: cargo-mutants' timeout of the whole phase,
+/// which counts a mutant caught, is put out of the way. `test_args` go to each mutant's
 /// test run as cargo-mutants' `--cargo-test-arg`s, but cargo's build flags
 /// among them go as cargo-mutants' own, which it gives to each mutant's
 /// build and test run alike. nextest fails a run of no tests unless told
@@ -300,11 +303,12 @@ const SWIFT_MUTANTS: &str = include_str!("presets/swift-mutants.swift");
 const RUST_MUTANTS: &str = "{RUST_ARGS}eval \"set -- $test\" && n=$# && \
     for a in \"$@\"; do set -- \"$@\" \"--cargo-test-arg=$a\"; done && shift $n && \
     eval \"set -- $build \\\"\\$@\\\"\" || exit 64; \
-    eval \"$(cargo llvm-cov show-env --sh 2>/dev/null | sed '/^export LLVM_PROFILE_FILE=/d')\"; \
+    eval \"$(cargo llvm-cov show-env --sh 2>/dev/null)\"; export LLVM_PROFILE_FILE=/dev/null; \
     if [ -n \"${CARGO_LLVM_COV_TARGET_DIR:-}\" ]; then \
     export CARGO_TARGET_DIR=\"$CARGO_LLVM_COV_TARGET_DIR/llvm-cov-target\"; fi; \
     export NEXTEST_NO_TESTS=pass; \
     cargo mutants --workspace --test-workspace=true --no-shuffle --test-tool nextest --baseline skip \
+    ${SLIMFIT_SELECT:+--timeout 14400} \
     --output \"$SLIMFIT_OUT\" \"$@\"";
 
 fn strings(v: &[&str]) -> Vec<String> {

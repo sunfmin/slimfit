@@ -77,9 +77,6 @@
   "src/test_shape.rs": {
     "local_refs": 1
   },
-  "src/workspace.rs": {
-    "local_refs": 1
-  },
   "tests/standins.rs": {
     "local_refs": 3
   },

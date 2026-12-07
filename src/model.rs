@@ -178,6 +178,10 @@ pub struct Mutated {
     /// The picks by outcome: a survivor here is the change's own, and
     /// `check --mutants` holds them at 0.
     pub change: MutantCounts,
+    /// The tests that fail where the mutants run with no mutant: they
+    /// killed none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failing_unmutated: Vec<String>,
 }
 
 /// Who chose a mutant that ran: a second agent given the change (`picker`,

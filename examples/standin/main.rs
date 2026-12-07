@@ -16,6 +16,7 @@ mod state;
 mod tools;
 
 use state::{Call, ENV, Fault, State};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tools::*;
 
@@ -44,6 +45,9 @@ struct Kept {
     lines: Option<std::collections::BTreeMap<String, std::collections::BTreeSet<u64>>>,
     /// The real list: an outcome names no span, so its listed entry is kept or not.
     list: Vec<serde_json::Value>,
+    /// Where the test phase writes the names of the mutants it caught, when
+    /// their outcomes are its own.
+    caught: Option<PathBuf>,
     /// Where the build phase writes the names of the mutants that did not build.
     unviable: Option<PathBuf>,
 }
@@ -124,10 +128,10 @@ fn main() {
     let fault = state.faults.get(&step).copied().unwrap_or_default();
 
     let work = match tool.as_str() {
-        "cargo" => cargo(&sub, args, &dir, &state.reports),
+        "cargo" => cargo(&sub, args, &dir, &state.reports, !state.copy_fails.is_empty()),
         "llvm-profdata" => llvm_profdata(&sub, args),
         "llvm-cov" => llvm_cov(&sub, args, &state.reports),
-        "cargo-nextest" => nextest(args, &dir, &state.reports, fault.first_test_fails),
+        "cargo-nextest" => nextest(args, &dir, &state.reports, fault.first_test_fails, &state.copy_fails),
         "go" => go(&sub, args, &dir, &state.reports),
         t if t.ends_with(".test") => go_test_binary(args, &state.reports),
         "go-mutants" => mutator(args, &dir, &state.reports, GO_MUTANTS_OUTCOMES),
@@ -187,11 +191,10 @@ fn run(work: Work, reports: &Path, dir: &Path, fault: Fault, step: &str) {
 fn named(text: &str, kept: &Kept) -> String {
     let mut v: serde_json::Value = serde_json::from_str(text).unwrap();
     let listed = |name: &str| kept.list.iter().find(|m| m["name"] == name).is_some_and(|m| kept.keeps(m));
-    let unviable: Vec<String> = kept
-        .unviable
-        .as_ref()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map_or(vec![], |t| t.lines().map(String::from).collect());
+    let written = |p: &Option<PathBuf>| -> Option<Vec<String>> {
+        Some(std::fs::read_to_string(p.as_ref()?).ok()?.lines().map(String::from).collect())
+    };
+    let (caught, unviable) = (written(&kept.caught), written(&kept.unviable).unwrap_or_default());
     match v.as_array_mut() {
         Some(list) => list.retain(|m| kept.keeps(m)),
         None => {
@@ -200,6 +203,10 @@ fn named(text: &str, kept: &Kept) -> String {
                 o["scenario"]["Mutant"].is_null() || listed(o["scenario"]["Mutant"]["name"].as_str().unwrap_or(""))
             });
             for o in outcomes.iter_mut() {
+                let name = o["scenario"]["Mutant"]["name"].as_str().map(String::from);
+                if let (Some(caught), Some(name)) = (&caught, name) {
+                    o["summary"] = if caught.contains(&name) { "CaughtMutant" } else { "MissedMutant" }.into();
+                }
                 if unviable.iter().any(|u| o["scenario"]["Mutant"]["name"] == u.as_str()) {
                     o["summary"] = "Unviable".into();
                 }
@@ -277,7 +284,7 @@ fn sub_is(sub: &str, want: &str) -> Result<(), Refusal> {
 }
 
 /// `cargo llvm-cov nextest-archive`, `cargo llvm-cov show-env`, `cargo mutants`, and `cargo nextest`.
-fn cargo(sub: &str, args: &[String], dir: &Path, reports: &Path) -> Result<Work, Refusal> {
+fn cargo(sub: &str, args: &[String], dir: &Path, reports: &Path, own_outcomes: bool) -> Result<Work, Refusal> {
     match sub {
         // The environment the test run builds with, as the mutants command reads it.
         "llvm-cov" if args.get(1).map(String::as_str) == Some("show-env") => {
@@ -307,7 +314,8 @@ fn cargo(sub: &str, args: &[String], dir: &Path, reports: &Path) -> Result<Work,
             let list = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap_or("[]".into());
             let list = serde_json::from_str(&list).unwrap_or_default();
             let unviable = Some(out.join("standin-unviable"));
-            let kept = Kept { names: names(args)?, lines, list, unviable };
+            let caught = own_outcomes.then(|| out.join("standin-caught"));
+            let kept = Kept { names: names(args)?, lines, list, caught, unviable };
             // As cargo-mutants returns when `--in-diff` keeps no mutant: no report, exit 0.
             if kept.lines.is_some() && !kept.list.iter().any(|m| kept.keeps(m)) {
                 eprintln!(" INFO No mutants to filter");
@@ -398,10 +406,7 @@ fn test_mutants(
     // The build phase (`--no-run`), then, if it built, the test phase.
     let test = || {
         let built = nextest(&["--no-run"]);
-        if built {
-            nextest(&[]);
-        }
-        built
+        (built, built && !nextest(&[]))
     };
     let copy = |file: &str| {
         std::fs::create_dir_all(build.join(file).parent().unwrap()).unwrap();
@@ -413,7 +418,7 @@ fn test_mutants(
     if !skip {
         test();
     }
-    let mut unviable = String::new();
+    let (mut unviable, mut caught) = (String::new(), String::new());
     for m in listed.as_array().unwrap().iter().filter(|m| kept.keeps(m)) {
         let file = m["file"].as_str().unwrap();
         let text = std::fs::read_to_string(dir.join(file)).unwrap();
@@ -421,13 +426,18 @@ fn test_mutants(
         let (at, out, put) = changed(m["diff"].as_str().unwrap());
         lines.splice(at - 1..at - 1 + out, put);
         std::fs::write(build.join(file), lines.join("\n") + "\n").unwrap();
-        if !test() {
-            unviable.push_str(&format!("{}\n", m["name"].as_str().unwrap()));
+        let name = format!("{}\n", m["name"].as_str().unwrap());
+        match test() {
+            (false, _) => unviable.push_str(&name),
+            (_, true) => caught.push_str(&name),
+            _ => {}
         }
         copy(file);
     }
-    if let Some(p) = &kept.unviable {
-        std::fs::write(p, unviable).unwrap();
+    for (p, names) in [(&kept.unviable, unviable), (&kept.caught, caught)] {
+        if let Some(p) = p {
+            std::fs::write(p, names).unwrap();
+        }
     }
 }
 
@@ -471,11 +481,18 @@ const NEXTEST_CONFIG: &str = ".config/nextest.toml";
 /// to. From `--archive-file`, it extracts the binary to `--extract-to` and
 /// runs each test through the runner `--config` sets, writing the real
 /// JUnit report, of those tests only, under the profile's store;
-/// otherwise it prints each test it runs, and fails with none to run
-/// unless `$NEXTEST_NO_TESTS` is `pass`. `nextest list -T oneline` of an
+/// otherwise (cargo-mutants' copy) it prints each test it runs, those of
+/// `copy_fails` fail, the JUnit report a tool configuration asks for says
+/// which, and it fails with none to run unless `$NEXTEST_NO_TESTS` is `pass`. `nextest list -T oneline` of an
 /// archive prints the tests, as `<binary> <name>`, and takes no flag of a
 /// run's failures.
-fn nextest(args: &[String], dir: &Path, reports: &Path, first_fails: bool) -> Result<Work, Refusal> {
+fn nextest(
+    args: &[String],
+    dir: &Path,
+    reports: &Path,
+    first_fails: bool,
+    copy_fails: &BTreeMap<String, String>,
+) -> Result<Work, Refusal> {
     let list = match (args.first().map(String::as_str), args.get(1).map(String::as_str)) {
         (Some("nextest"), Some("run")) => false,
         (Some("nextest"), Some("list")) => true,
@@ -523,9 +540,15 @@ fn nextest(args: &[String], dir: &Path, reports: &Path, first_fails: bool) -> Re
         return Ok(Work::default());
     }
     let listed = tests.len();
-    let failed = first_fails && !tests.is_empty() && !args.iter().any(|a| a == "--no-run");
-    if failed && stops == Some(1) {
-        tests.truncate(1);
+    let (no_run, archive) = (args.iter().any(|a| a == "--no-run"), value(args, "--archive-file"));
+    let code = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap_or_default();
+    let in_copy = |n: &str| archive.is_none() && copy_fails.get(n).is_some_and(|text| code.contains(text.as_str()));
+    let mut fails: Vec<bool> =
+        tests.iter().enumerate().map(|(i, (_, n))| !no_run && (first_fails && i == 0 || in_copy(n))).collect();
+    let failed = fails.iter().position(|f| *f);
+    if let Some(at) = failed.filter(|_| stops == Some(1)) {
+        tests.truncate(at + 1);
+        fails.truncate(at + 1);
     }
     let not_run = listed - tests.len();
     let said = move || {
@@ -535,13 +558,24 @@ fn nextest(args: &[String], dir: &Path, reports: &Path, first_fails: bool) -> Re
             );
         }
     };
-    let exit = if failed { 100 } else { 0 };
-    let Some(archive) = value(args, "--archive-file") else {
-        if !args.iter().any(|a| a == "--no-run") {
-            tests.iter().for_each(|(b, n)| println!("standin nextest: runs {b} {n}"));
+    let exit = if failed.is_some() { 100 } else { 0 };
+    let Some(archive) = archive else {
+        if no_run {
+            return Ok(Work::default());
+        }
+        let mut cases = String::new();
+        for ((b, n), fails) in tests.iter().zip(fails) {
+            println!("standin nextest: runs {b} {n}");
+            let failure = if fails { "<failure type=\"test failure\"/>" } else { "" };
+            cases += &format!("<testcase name=\"{n}\" classname=\"{b}\" time=\"0.01\">{failure}</testcase>\n");
+        }
+        if let Some(junit) = junit {
+            let store = dir.join(NEXTEST_STORE).join(&profile);
+            std::fs::create_dir_all(&store).unwrap();
+            std::fs::write(store.join(junit), format!("<testsuites>\n{cases}</testsuites>\n")).unwrap();
         }
         said();
-        let none = tests.is_empty() && !args.iter().any(|a| a == "--no-run");
+        let none = tests.is_empty();
         if none && std::env::var("NEXTEST_NO_TESTS").as_deref() != Ok("pass") {
             eprintln!("error: no tests to run");
             return Ok(Work { exit: 4, ..Work::default() });
@@ -861,7 +895,7 @@ fn mutator(args: &[String], dir: &Path, reports: &Path, outcomes: &str) -> Resul
     let text = std::fs::read_to_string(&diff).map_err(|e| format!("--in-diff {diff}: {e}"))?;
     let list = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap();
     let list = serde_json::from_str(&list).unwrap();
-    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, unviable: None };
+    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, caught: None, unviable: None };
     if args.iter().any(|a| a == "--list") {
         has(args, "--json")?;
         return Ok(Work { stdout: Some("mutants.list.json".into()), named: Some(kept), ..Work::default() });
@@ -1078,7 +1112,7 @@ fn driver(args: &[String], dir: &Path, reports: &Path, outcomes: &str) -> Result
     let text = std::fs::read_to_string(&diff).map_err(|e| format!("--in-diff {diff}: {e}"))?;
     let list = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap();
     let list = serde_json::from_str(&list).unwrap();
-    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, unviable: None };
+    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, caught: None, unviable: None };
     if args.iter().any(|a| a == "--list") {
         has(args, "--json")?;
         return Ok(Work { stdout: Some("mutants.list.json".into()), named: Some(kept), ..Work::default() });
