@@ -45,6 +45,23 @@ fn line_of(v: &Value) -> u32 {
     v.as_u64().unwrap_or(0) as u32
 }
 
+/// nextest's exit when cargo could not load the workspace (`cargo
+/// metadata` failed): before any crate compiled.
+const NEXTEST_METADATA_FAILED: i64 = 102;
+
+/// In cargo-mutants' `outcomes.json`, the first mutant whose build exited
+/// [`NEXTEST_METADATA_FAILED`]: its name, and its log's path, relative to
+/// the report's directory. Such a mutant is reported unviable, though
+/// nothing of it compiled.
+pub fn unloaded(text: &str) -> Option<(String, String)> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    let o = v["outcomes"].as_array()?.iter().find(|o| {
+        let phases = o["phase_results"].as_array().into_iter().flatten();
+        phases.filter(|p| p["phase"] == "Build").any(|p| p["process_status"]["Failure"] == NEXTEST_METADATA_FAILED)
+    })?;
+    Some((o["scenario"]["Mutant"]["name"].as_str()?.into(), o["log_path"].as_str()?.into()))
+}
+
 /// cargo-mutants' `outcomes.json`.
 fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
     let v: Value = serde_json::from_str(text).context("cargo-mutants outcomes.json")?;
@@ -254,5 +271,21 @@ mod t {
         let f = &crate::fault::of(e)[0];
         assert!(f.fault.contains("fail on the unmutated tree (Failure)"), "{}", f.fault);
         assert!(f.fix.starts_with("make the tests pass unmutated (its log log/baseline.log"), "{}", f.fix);
+    }
+
+    /// A mutant whose build nextest ended with 102, cargo unable to load
+    /// the workspace, is named with its log; one that failed to compile is not.
+    #[test]
+    fn cargo_mutants_names_a_mutant_whose_workspace_did_not_load() {
+        let outcome = |name: &str, status: &str| {
+            format!(
+                r#"{{"scenario":{{"Mutant":{{"name":"{name}"}}}},"summary":"Unviable","log_path":"log/{name}.log",
+                "phase_results":[{{"phase":"Build","process_status":{status}}}]}}"#
+            )
+        };
+        let compiled = outcome("a", r#"{"Failure":101}"#);
+        assert_eq!(unloaded(&format!(r#"{{"outcomes":[{compiled}]}}"#)), None);
+        let text = format!(r#"{{"outcomes":[{compiled},{}]}}"#, outcome("b", r#"{"Failure":102}"#));
+        assert_eq!(unloaded(&text), Some(("b".into(), "log/b.log".into())));
     }
 }

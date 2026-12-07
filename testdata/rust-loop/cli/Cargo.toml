@@ -1,0 +1,5 @@
+# The suite's root: worker reaches m, outside it, and m reaches back into
+# it, to abi: a copy of cli/ alone would hold a second abi.
+[workspace]
+members = ["crates/abi", "crates/worker"]
+resolver = "3"

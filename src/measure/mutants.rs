@@ -491,25 +491,104 @@ fn beside(run: &Run) -> Option<std::path::PathBuf> {
     wanted.then(|| Some(run.root.canonicalize().ok()?.parent()?.to_path_buf())).flatten()
 }
 
+/// Where a Rust suite's mutants run when its workspace reaches a crate
+/// outside its root that reaches back into it ([`crate::workspace::reached_back`]):
+/// in a tree slimfit makes, `tree` in the run's directory, which holds the
+/// root and each such crate at its place in the repository (the files git
+/// lists, untracked ones it does not ignore, and the root's `Cargo.lock`),
+/// so that every path there reaches the copy; cargo-mutants then mutates
+/// that copy of the root in place. Answers the root in the tree. None for
+/// any other suite, and when such a crate is outside the repository.
+fn tree(run: &Run) -> Result<Option<std::path::PathBuf>> {
+    if run.suite.preset != Preset::Rust || run.suite.root == "." {
+        return Ok(None);
+    }
+    let root = run.root.canonicalize()?;
+    let reached = crate::workspace::reached_back(&root);
+    if reached.is_empty() {
+        return Ok(None);
+    }
+    let top = std::path::PathBuf::from(git::run(&root, &["rev-parse", "--show-toplevel"])?.trim());
+    let inside: Option<Vec<&Path>> = reached.iter().chain([&root]).map(|d| d.strip_prefix(&top).ok()).collect();
+    let Some(dirs) = inside else { return Ok(None) };
+    let tree = run.out.join("tree");
+    let _ = std::fs::remove_dir_all(&tree);
+    let mut args = vec!["ls-files", "-z", "-co", "--exclude-standard", "--"];
+    args.extend(dirs.iter().filter_map(|d| d.to_str()));
+    let listed = git::run(&top, &args)?;
+    let lock = dirs.last().map(|r| r.join("Cargo.lock").to_string_lossy().into_owned());
+    for f in listed.split('\0').filter(|f| !f.is_empty()).map(String::from).chain(lock) {
+        let (from, to) = (top.join(&f), tree.join(&f));
+        let Ok(meta) = from.symlink_metadata() else { continue };
+        std::fs::create_dir_all(to.parent().unwrap_or(&tree))?;
+        if meta.is_symlink() {
+            std::os::unix::fs::symlink(std::fs::read_link(&from)?, &to)?;
+        } else if !to.exists() {
+            std::fs::copy(&from, &to)?;
+        }
+    }
+    eprintln!(
+        "slimfit: {}: a crate outside its root reaches back into it: its mutants run in place in {}",
+        run.suite.name,
+        tree.display()
+    );
+    Ok(Some(tree.join(dirs[dirs.len() - 1])))
+}
+
 /// One run of the mutation tool, its paths resolved to the suite's files.
 /// A run limited to a change may have no mutant to test, and a tool may
-/// then write no report: a clean exit then reads as none.
+/// then write no report: a clean exit then reads as none. A run whose tool
+/// could not load the workspace fails with what cargo said.
 fn mutate(run: &Run, resolver: &Resolver, command: &str, env: &[(String, std::ffi::OsString)]) -> Result<Vec<Mutant>> {
     let suite = run.suite;
     run.clear(&suite.mutants_report)?;
     let mut env = env.to_vec();
-    env.extend(beside(run).map(|dir| ("TMPDIR".to_string(), dir.into_os_string())));
-    let (log, ok) = run.shell(command, "mutants", &env)?;
+    let in_tree;
+    let (run, command) = match tree(run)? {
+        Some(root) => {
+            in_tree = Run { suite, root, out: run.out.clone() };
+            (&in_tree, format!("{command} --in-place"))
+        }
+        None => {
+            env.extend(beside(run).map(|dir| ("TMPDIR".to_string(), dir.into_os_string())));
+            (run, command.to_string())
+        }
+    };
+    let (log, ok) = run.shell(&command, "mutants", &env)?;
     let reports = match run.texts("mutants_report", &suite.mutants_report, &log) {
         Err(_) if ok => vec![],
         r => r?,
     };
+    if suite.mutants_report.format == formats::MutantsFormat::CargoMutants {
+        for path in run.paths(&suite.mutants_report)? {
+            if let Some((name, mutant_log)) = formats::unloaded(&std::fs::read_to_string(&path).unwrap_or_default()) {
+                return Err(unloaded(&name, &path.parent().unwrap_or(&path).join(mutant_log)));
+            }
+        }
+    }
     let mut mutants = formats::read_mutants(suite.mutants_report.format, &reports)
         .map_err(|e| unreadable("mutants_report", suite.mutants_report.format, e))?;
     for m in &mut mutants {
         m.file = resolver.resolve(&m.file).unwrap_or_else(|| m.file.clone());
     }
     Ok(mutants)
+}
+
+/// The fault of a run whose tool could not load the workspace when it
+/// came to build mutant `name`, `log` that mutant's log: no mutant was
+/// tested, whatever the report counts unviable.
+fn unloaded(name: &str, log: &Path) -> anyhow::Error {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    let said: Vec<&str> = text.lines().filter(|l| l.starts_with("error")).collect();
+    let said = if said.is_empty() { tail(log) } else { said.join("\n") };
+    fault(
+        format!("cargo could not load the workspace to build `{name}`, so no mutant was tested: {said}"),
+        format!(
+            "make the suite's workspace load (`cargo metadata` in its root) as cargo-mutants' copy of it does; the \
+             mutant's log is {}",
+            log.display()
+        ),
+    )
 }
 
 /// A mutation run's mutants, and what it covered.
@@ -573,6 +652,62 @@ mod t {
         assert_eq!(at(".", Preset::Rust), None, "the repository's root: its parent is outside");
         assert_eq!(at("inner", Preset::Rust), None, "inner/b is inside inner");
         assert_eq!(at("cli", Preset::Go), None);
+    }
+
+    /// A Rust suite whose outside crate reaches back into its root runs in
+    /// a tree of the root and that crate at their places, made of what git
+    /// lists there and the root's lockfile; any other suite runs no tree.
+    #[test]
+    fn a_suite_reached_back_into_runs_in_a_tree_of_its_root_and_what_reaches_back() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path().canonicalize().unwrap();
+        let pkg = |name: &str, dep: &str| format!("[package]\nname = \"{name}\"\n[dependencies]\n{dep}\n");
+        crate::workspace::t::write(
+            &repo,
+            &[
+                (".gitignore", "target/\nCargo.lock\n"),
+                ("cli/Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n"),
+                ("cli/Cargo.lock", "# lock\n"),
+                ("cli/target/x", ""),
+                ("cli/crates/abi/Cargo.toml", &pkg("abi", "")),
+                ("cli/crates/worker/Cargo.toml", &pkg("worker", "m = { path = \"../../../modules/m\" }")),
+                ("modules/m/Cargo.toml", &pkg("m", "abi = { path = \"../../cli/crates/abi\" }")),
+                ("modules/m/src/lib.rs", ""),
+                ("modules/other/Cargo.toml", &pkg("other", "")),
+            ],
+        );
+        crate::measure::t::git(&repo, &["init", "-q"]);
+        let at = |root: &str, preset: Preset| {
+            let suite = Suite { root: root.into(), ..preset.suite() };
+            tree(&Run::new(&repo, &suite, repo.join("out"))).unwrap()
+        };
+        assert_eq!(at("cli", Preset::Go), None);
+        let tree = repo.join("out/tree");
+        assert_eq!(at("cli", Preset::Rust), Some(tree.join("cli")));
+        let mut files: Vec<String> = Vec::new();
+        let mut todo = vec![tree.clone()];
+        while let Some(dir) = todo.pop() {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    todo.push(p)
+                } else {
+                    files.push(p.strip_prefix(&tree).unwrap().to_string_lossy().into())
+                }
+            }
+        }
+        files.sort();
+        let want = [
+            "cli/Cargo.lock",
+            "cli/Cargo.toml",
+            "cli/crates/abi/Cargo.toml",
+            "cli/crates/worker/Cargo.toml",
+            "modules/m/Cargo.toml",
+            "modules/m/src/lib.rs",
+        ];
+        assert_eq!(files, want);
+        crate::workspace::t::write(&repo, &[("modules/m/Cargo.toml", &pkg("m", ""))]);
+        assert_eq!(at("cli", Preset::Rust), None, "m no longer reaches back");
     }
 
     /// The real list of a crate whose struct literals cargo-mutants lists
