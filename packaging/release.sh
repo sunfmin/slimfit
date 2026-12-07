@@ -23,7 +23,7 @@
 #                             (`cargo check -p slimfit --all-features --locked`,
 #                             no link) for each target the release builds, on
 #                             the pinned toolchain. Those are macOS's alone
-#                             (ADR 0013), which `dry` builds too: no other
+#                             (ADR 0022), which `dry` builds too: no other
 #                             platform's check stands between a change and a cut
 #   release.sh check-tag <vX.Y.Z>  exit 0 if cut would take the version, 2 if not
 #   release.sh dry            what the gate runs: build at the development form

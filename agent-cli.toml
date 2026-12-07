@@ -1,7 +1,7 @@
 # slimfit is a tool made by hand, before `agent-cli new`: no skeleton
 # (`agent-cli help alignment`). It takes no capability, only the core
 # (`agent-cli help capabilities`), and is released through Homebrew
-# (ADR 0013), for macOS alone. It declares no departure: doctor's `release`
+# (ADR 0013), for macOS alone (ADR 0022). It declares no departure: doctor's `release`
 # rule holds the modes and the gate's `check`, which slimfit keeps.
 name = "slimfit"
 with = []

@@ -1,0 +1,28 @@
+# 22. slimfit is released for macOS alone
+
+## Context
+
+`agent-cli help release` has a released tool built for five platforms:
+macOS universal, Linux (arm64, x86_64; musl) and Windows (x86_64; msvc),
+and its gate run `release.sh check`, which compiles the all-in-one build
+for Linux and Windows. slimfit's test seconds are its children's CPU time
+from `getrusage(RUSAGE_CHILDREN)` (ADR 0010); it reads the load with
+`getloadavg` and makes unix symlinks. Windows has none of these.
+
+## Decision
+
+- slimfit is released for macOS alone, as ADR 0013 builds it; the formula
+  `depends_on :macos`.
+- `packaging/release.sh check`, which the gate runs, checks the all-in-one
+  build (`cargo check -p slimfit --all-features --locked`) for each target
+  the release builds: the two macOS ones. No other platform is checked.
+- `agent-cli.toml` declares no departure: `agent-cli doctor`'s `release`
+  rule asks for the `check` mode and the gate's run of it, which slimfit
+  keeps, not for the platforms.
+
+## Consequences
+
+- Unix-only code is no finding. A Linux or Windows release would first
+  port the CPU-time measure, then add those targets to `check`.
+- `check` adds little to `dry`, which builds the same targets in full; it
+  is kept so the gate runs what agent-cli's gate runs.
