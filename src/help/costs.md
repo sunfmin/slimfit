@@ -37,6 +37,13 @@ A mutation tool builds its mutants in a copy of the tree. Its first build compil
 - Swift: slimfit's mutator is compiled on each run (about 1s), and the picks run in a copy of the package kept under `.slimfit/out/`, refreshed before each run, so its build stays warm from run to run: its first build is cold. Each run first runs every test unmutated, then builds each pick and runs every test on it (Swift's test run records no test's functions), each under 5× the unmutated run's time, at least 30s. On slimfit's Swift sample at host load 8-12, `slimfit check --mutants` with two picks took 18-21s, the copy's first build included, and its listing alone 0.7s (no test runs).
 - The other presets' first builds are not measured: time one `slimfit check --mutants <name>` on a small change.
 
+## A test that fails on a mutant
+
+A Rust test kills a mutant only once it has passed in cargo-mutants' copy with no mutant (see [mutants scope](help:mutants-scope)). cargo-mutants' baseline, which would run every test there first, stays skipped: only the tests that failed on a mutant run again, with the mutant taken out.
+
+- A killed mutant costs one more build and the tests that failed on it again; nothing more when one of them already passed unmutated in this run. A mutant no test fails on costs nothing more. On slimfit, at host load 117-199, three killed picks in a 131s run added 29s (1.0s of build, and its slowest test again, 27.4s), 2s and 0s.
+- The first mutant that a test fails on with or without it costs two more builds, and the tests not yet run on it; later mutants leave that test out.
+
 ## A mutant that hangs
 
 A mutant can make a test loop forever (`+=` to `*=` in a loop). Such a mutant counts as caught, but it costs whatever ends the test:
