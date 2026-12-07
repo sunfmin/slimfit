@@ -32,8 +32,8 @@
 # and after an edit of `add`'s line:
 #   check --mutants <2 picks> → `add`'s `+`→`-` killed, `positive`'s
 #                               `&&`→`||` unviable (it drops the binding)
-# moon and turtles are looked for in ~/.moon/bin, where their installers
-# put them.
+# moon and turtles (our fork, with --only: src/tools.rs's TURTLES) are
+# looked for in ~/.moon/bin, where their installers put them.
 # Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...
 set -eu
 cd "$(dirname "$0")"
@@ -61,7 +61,10 @@ missing() {
     go) need go ;;
     typescript) need npm ;;
     python) need uv ;;
-    moonbit) need moon; need turtles; need uv ;;
+    # turtles: our fork, which runs mutants by id; its --version is mooncakes'.
+    moonbit)
+      need moon; need uv
+      { have turtles && turtles --help 2>&1 | grep -q -- --only; } || m="$m turtles-with---only (slimfit doctor names its install)" ;;
     kotlin) [ -n "${JAVA_HOME:-}" ] && "$JAVA_HOME/bin/java" -version >/dev/null 2>&1 || m="$m java (JAVA_HOME)" ;;
     swift)
       need swift

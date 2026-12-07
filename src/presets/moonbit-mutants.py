@@ -1,21 +1,20 @@
 # The MoonBit preset's mutants command: turtles, driven as slimfit drives
 # cargo-mutants (ADR 0006-0008, 0023). turtles mutates on MoonBit's own
-# syntax tree and lists a diff's mutants (`--list --in-diff`), but runs no
-# mutant by name. So this lists them through turtles, each named as
+# syntax tree and lists a diff's mutants (`--list --in-diff`); our fork runs
+# them by id (`--only`). So this lists them through turtles, each named as
 # cargo-mutants names a mutant, `<file>:<line>:<column>: replace <old>
 # with <new> in <function> [<turtles' id>]`, from where its span starts and
 # what it puts there; `--list --json` prints them in cargo-mutants' list
 # shape. Otherwise the listed mutants a `-F` (an anchored regular
-# expression) names run, one at a time, in a copy of the module kept beside
-# `--output` (its `_build` kept warm from run to run, refreshed from the
-# module first): an unmutated test run first (its time sets each mutant's
-# timeout), then per mutant its span replaced as turtles lists it, `moon
-# check` (one that fails is unviable) and every test. The suite's
-# `test_args` go to each `moon test`, their `--target` to `moon check` and
-# to turtles. The outcomes go to `--output` in cargo-mutants' outcomes.json
-# shape: slimfit reads both as it reads cargo-mutants'.
-# Usage: moonbit-mutants.py --turtles <package>@<version> --output <file>
-#        --in-diff <diff> [--list --json] [-F <re>]...
+# expression) names run in turtles, by id, one at a time, each against
+# every test: turtles copies the module, runs its tests unmutated (twice),
+# then per mutant `moon check` (one that fails is unviable) and `moon test`,
+# under 5x the unmutated run's time. The suite's `test_args` give turtles
+# their `--target`. turtles' report goes beside `--output`, its outcomes to
+# `--output` in cargo-mutants' outcomes.json shape: slimfit reads both as
+# it reads cargo-mutants'.
+# Usage: moonbit-mutants.py --turtles <moon install's arguments> --output
+#        <file> --in-diff <diff> [--list --json] [-F <re>]...
 import json
 import os
 import re
@@ -23,7 +22,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 
@@ -75,10 +73,9 @@ def function(lines, line):
 
 
 def span(text, line, column, change):
-    """Where turtles' mutant starts in `text` (an offset), its original
-    and its replacement: `change` split at the ` -> ` whose left side is
-    what `text` holds at `line`:`column` (counted in characters, or in
-    bytes on a line that is not ASCII)."""
+    """turtles' mutant's original and its replacement: `change` split at
+    the ` -> ` whose left side is what `text` holds at `line`:`column`
+    (counted in characters, or in bytes on a line that is not ASCII)."""
     starts = text.split("\n")
     at = sum(len(s) + 1 for s in starts[: line - 1])
     here = starts[line - 1] if line - 1 < len(starts) else ""
@@ -87,7 +84,7 @@ def span(text, line, column, change):
         old, new = change[:k], change[k + 4 :]
         for c in columns:
             if text.startswith(old, at + c):
-                return at + c, old, new
+                return old, new
     return None
 
 
@@ -110,11 +107,7 @@ def git_diff(text):
 
 def listed(turtles, diff, test_args):
     """turtles' mutants of the lines `diff` (a file) adds, but those in
-    tests, each with its span and its cargo-mutants name."""
-    text = Path(diff).read_text()
-    if git_diff(text) != text:
-        diff = f"{diff}.git"
-        Path(diff).write_text(git_diff(text))
+    tests, each with its span, its cargo-mutants name and turtles' id."""
     run = subprocess.run(
         [turtles, "--dir", ".", "--list", "--in-diff", diff, *target(test_args)], capture_output=True, text=True
     )
@@ -132,7 +125,7 @@ def listed(turtles, diff, test_args):
         found = span(text, line, column, m["change"])
         if not found:
             fail(f"{file}:{line}:{column}: turtles lists {m['change']!r}, which the file does not hold there")
-        offset, old, new = found
+        old, new = found
         fn = function(text.split("\n"), line)
         flat = lambda t: " ".join(t.split()) or "nothing"
         name = f"{file}:{line}:{column}: replace {flat(old)} with {flat(new)}"
@@ -145,22 +138,12 @@ def listed(turtles, diff, test_args):
             "function": {"function_name": fn},
             "replacement": flat(new),
             "genre": "Turtles",
-            "offset": offset,
-            "original": old,
-            "new": new,
+            "id": m["id"],
         }
 
 
-def moon(args, cwd, log, limit=None):
-    """Runs `moon` in `cwd`, its output to `log`: whether it exited 0;
-    None when `limit` seconds passed first (its process group is ended)."""
-    p = subprocess.Popen(["moon", *args], cwd=cwd, stdout=log, stderr=log, start_new_session=True)
-    try:
-        return p.wait(timeout=limit) == 0
-    except subprocess.TimeoutExpired:
-        os.killpg(p.pid, 9)
-        p.wait()
-        return None
+# turtles' outcomes, as cargo-mutants names them.
+OUTCOMES = {"KILLED": "CaughtMutant", "SURVIVED": "MissedMutant", "UNVIABLE": "Unviable", "TIMEOUT": "Timeout"}
 
 
 def main(args):
@@ -180,14 +163,19 @@ def main(args):
         elif a != "--json":
             fail(f"no such argument {a!r}")
     if spec is None or diff is None or output is None:
-        fail("--turtles <package>@<version>, --output <file> and --in-diff <diff> are needed: nothing mutates the whole codebase")
+        fail("--turtles <moon install's arguments>, --output <file> and --in-diff <diff> are needed: nothing mutates the whole codebase")
     turtles = shutil.which("turtles")
-    version = subprocess.run([turtles, "--version"], capture_output=True, text=True).stdout.split() if turtles else []
-    if version[-1:] != [spec.rsplit("@", 1)[1]]:
-        fail(f"turtles {spec.rsplit('@', 1)[1]} is needed, found {' '.join(version) or 'none'}: `moon install {spec}`")
+    helped = subprocess.run([turtles, "--help"], capture_output=True, text=True) if turtles else None
+    if not helped or "--only" not in helped.stdout + helped.stderr:
+        found = "none" if not turtles else f"{turtles}, without `--only`"
+        fail(f"our fork of turtles, which runs mutants by id (`--only`), is needed, found {found}: `moon install {spec}`")
     test_args = os.environ.get("SLIMFIT_TEST_ARGS", "")
+    text = Path(diff).read_text()
+    if git_diff(text) != text:
+        diff = f"{diff}.git"
+        Path(diff).write_text(git_diff(text))
     kept = [m for m in listed(turtles, diff, test_args) if listing or any(p.fullmatch(m["name"]) for p in picks)]
-    shape = lambda m: {k: v for k, v in m.items() if k not in ("offset", "original", "new")}
+    shape = lambda m: {k: v for k, v in m.items() if k != "id"}
     if listing:
         print(json.dumps([shape(m) for m in kept], indent=1))
         return 0
@@ -195,55 +183,38 @@ def main(args):
     if not kept:
         return 0
 
-    # The copy: the module's files, without its build, its git or slimfit's
-    # and turtles' own; its own `_build` is kept, so only what changed since
-    # recompiles.
-    here = Path.cwd().resolve()
-    out = output.parent.resolve()
-    tree = out / "moonbit-mutants-tree"
-    excluded = ["/_build", "/.git", "/.slimfit", "/.turtles"]
-    if out.is_relative_to(here) and out != here:
-        excluded.append("/" + out.relative_to(here).parts[0])
-    tree.mkdir(parents=True, exist_ok=True)
-    rsync = ["rsync", "-a", "--delete", *[x for e in excluded for x in ("--exclude", e)], "./", f"{tree}/"]
-    if subprocess.run(rsync, stdout=sys.stderr).returncode != 0:
-        fail(f"cannot copy the module to {tree}")
-
-    outcomes = []
-
-    def finish():
-        output.write_text(json.dumps({"outcomes": outcomes}, indent=1) + "\n")
-        return 0
-
-    # The unmutated tests: when they fail, no mutant is tested.
-    tests = shlex.split(test_args)
-    log = Path(f"{output}.baseline.log")
+    # turtles runs the picks in its own copy of the module, which it keeps,
+    # with its report, under `out`.
+    out = output.parent / "turtles"
+    report = out / "run.json"
+    report.unlink(missing_ok=True)
+    log = Path(f"{output}.log")
+    ids = ",".join(m["id"] for m in kept)
+    command = [turtles, "--dir", ".", "--only", ids, "--in-diff", diff, "--json", str(report)]
+    command += ["--output-dir", str(out), *target(test_args), "--jobs", "1", "--timeout-multiplier", "5"]
+    say(f"{len(kept)} mutants, each against every test: {shlex.join(command)}")
     with log.open("w") as logged:
-        built = moon(["test", "--build-only", *tests], tree, logged)
-        began = time.monotonic()
-        if not (built and moon(["test", *tests], tree, logged)):
-            say(f"the tests fail on the unmutated copy {tree}")
-            outcomes.append({"scenario": "Baseline", "summary": "Failure", "log_path": str(log)})
-            return finish()
-    limit = max(30, 5 * (time.monotonic() - began))
-    outcomes.append({"scenario": "Baseline", "summary": "Success"})
-
-    for m in kept:
-        path = tree / m["file"]
-        original = Path(m["file"]).read_text()
-        at, old = m["offset"], m["original"]
-        path.write_text(original[:at] + m["new"] + original[at + len(old) :])
-        if not moon(["check", *target(test_args)], tree, sys.stderr):
-            say(f"{m['name']}: does not check")
-            summary = "Unviable"
-        else:
-            say(f"{m['name']}: every test runs, under {int(limit)}s")
-            ran = moon(["test", *tests], tree, sys.stderr, limit)
-            summary = "Timeout" if ran is None else "MissedMutant" if ran else "CaughtMutant"
-        path.write_text(original)
-        say(f"{m['name']}: {summary}")
-        outcomes.append({"scenario": {"Mutant": shape(m)}, "summary": summary})
-    return finish()
+        ran = subprocess.run(command, stdout=logged, stderr=subprocess.STDOUT)
+    sys.stderr.write(log.read_text()[-4000:])
+    # 0: every mutant killed; 1: one survived; 2: the unmutated tests fail
+    # (turtles writes no report).
+    if ran.returncode == 2:
+        say(f"the tests fail unmutated, or turtles refused: {log}")
+        outcomes = [{"scenario": "Baseline", "summary": "Failure", "log_path": str(log)}]
+    elif ran.returncode in (0, 1) and report.exists():
+        by_id = {m["id"]: m for m in json.loads(report.read_text())["mutants"]}
+        outcomes = [{"scenario": "Baseline", "summary": "Success"}]
+        for m in kept:
+            run = by_id.get(m["id"])
+            if run is None or run["outcome"] not in OUTCOMES:
+                fail(f"{m['name']}: turtles reports {run and run['outcome']!r}, see {log}")
+            killers = ", ".join(f"{k['filename']}::{k['test_name']}" for k in run.get("killed_by") or [])
+            say(f"{m['name']}: {OUTCOMES[run['outcome']]}" + (f" (by {killers})" if killers else ""))
+            outcomes.append({"scenario": {"Mutant": shape(m)}, "summary": OUTCOMES[run["outcome"]]})
+    else:
+        fail(f"turtles exited {ran.returncode}{'' if report.exists() else ', writing no report'}: see {log}")
+    output.write_text(json.dumps({"outcomes": outcomes}, indent=1) + "\n")
+    return 0
 
 
 if __name__ == "__main__":
