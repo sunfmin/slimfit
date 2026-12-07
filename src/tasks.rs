@@ -1516,9 +1516,12 @@ mod t {
             }
             s
         };
-        let overlap = of(&[("memory::put", 0.1, 1..=10, 1, put), ("sqlite::put", 0.2, 2..=11, 1, put)]);
+        let mut overlap = of(&[("memory::put", 0.1, 1..=10, 1, put), ("sqlite::put", 0.2, 2..=11, 1, put)]);
         let subset = of(&[("memory::put", 0.1, 1..=5, 1, put), ("sqlite::put", 0.2, 1..=10, 1, put)]);
         assert_eq!([pairs(&overlap, &[]), pairs(&subset, &[])], [vec![], vec![]]);
+        // Tests whose functions were not found are not known to be one.
+        overlap.reach.as_mut().unwrap().tests.iter_mut().for_each(|t| t.source = None);
+        assert_eq!(pairs(&overlap, &[]).len(), 1);
 
         let unlike = "fn other() {\n    let x = 1;\n    assert!(ok(x));\n}";
         for (other, class, groups) in [(put_two, "same-shape", 1), (unlike, "read", 0)] {
