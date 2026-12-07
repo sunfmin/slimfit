@@ -49,10 +49,13 @@ pub const SWIFT_MUTANTS_OUTCOMES: &str = "swift-mutants.json";
 /// output (moon writes no JUnit) and `moon coverage report`'s Cobertura.
 pub const MOON_TEST: &str = "moon-test.txt";
 pub const COBERTURA: &str = "cobertura.xml";
-/// The turtles the MoonBit preset drives, as `moon install` takes it (its
-/// version after the `@`), and where its driver writes the outcomes, under
-/// `$SLIMFIT_OUT` (ADR 0023).
-pub const TURTLES: &str = "f4ah6o/turtles/cmd/turtles@0.5.1";
+/// The turtles the MoonBit preset drives, as `moon install` takes it: our
+/// fork's pinned commit, which runs mutants by id (`--only`), and where its
+/// driver writes the outcomes, under `$SLIMFIT_OUT` (ADR 0023). Its
+/// `--version` is mooncakes' 0.5.1 too: what tells the fork is
+/// `TURTLES_FLAG` in its `--help`.
+pub const TURTLES: &str = "https://github.com/sunfmin/turtles.mbt.git cmd/turtles --rev 899db8a";
+pub const TURTLES_FLAG: &str = "--only";
 pub const TURTLES_OUTCOMES: &str = "turtles.json";
 /// The Rust, Go and Python presets' report of what each test ran, under
 /// `$SLIMFIT_OUT`.

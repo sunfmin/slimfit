@@ -29,7 +29,7 @@ pub enum Kind {
     NoTarget,
     /// The host is busy, by its 1-minute load (see [host load](help:host-load)): what runs now runs slow, so wall times measured now (a gate's, a mutants run's) are high. `test_seconds` is CPU time and rises less, and bounds nothing. Fix: time costs when the host is quiet.
     HostBusy,
-    /// A tool a suite's commands run is not installed on this host: the command that needs it fails. Fix: install it as the finding says.
+    /// A tool a suite's commands run is not installed on this host, or is a build without what they run (a turtles without our fork's `--only`): the command that needs it fails. Fix: install it as the finding says.
     ToolMissing,
 }
 
@@ -86,6 +86,13 @@ impl Host {
     fn has(&self, exe: &str) -> bool {
         find(&self.path, exe).is_some()
     }
+
+    /// Whether `exe`'s `--help` prints `text`.
+    fn helps(&self, exe: &str, text: &str) -> bool {
+        find(&self.path, exe)
+            .and_then(|p| std::process::Command::new(p).arg("--help").output().ok())
+            .is_some_and(|o| [o.stdout, o.stderr].iter().any(|b| String::from_utf8_lossy(b).contains(text)))
+    }
 }
 
 /// Where tools are looked for: PATH, then cargo's own bin directory, where
@@ -127,7 +134,15 @@ struct Tool {
     needle: &'static str,
     /// The executable that must be found; `None`: a JDK.
     exe: Option<&'static str>,
+    /// What the executable's `--help` must print, where another build of
+    /// it lacks what the preset runs.
+    help: Option<&'static str>,
     install: &'static str,
+}
+
+/// A tool any build of which runs what the preset runs.
+const fn tool(needle: &'static str, exe: Option<&'static str>, install: &'static str) -> Tool {
+    Tool { needle, exe, help: None, install }
 }
 
 /// Go, for its tests and the mutator its preset builds (`go.mod`'s version or later).
@@ -136,27 +151,27 @@ const GO_INSTALL: &str = "`brew install go`";
 const SWIFT_INSTALL: &str = "install Xcode, or a Swift toolchain from swift.org";
 
 const TOOLS: &[Tool] = &[
-    Tool { needle: "cargo ", exe: Some("cargo"), install: "install Rust: `curl https://sh.rustup.rs -sSf | sh`" },
-    Tool { needle: "cargo llvm-cov", exe: Some("cargo-llvm-cov"), install: "`cargo install cargo-llvm-cov --locked`" },
-    Tool { needle: "nextest", exe: Some("cargo-nextest"), install: "`cargo install cargo-nextest --locked`" },
-    Tool { needle: "cargo mutants", exe: Some("cargo-mutants"), install: "`cargo install cargo-mutants --locked`" },
-    Tool { needle: "go test", exe: Some("go"), install: GO_INSTALL },
+    tool("cargo ", Some("cargo"), "install Rust: `curl https://sh.rustup.rs -sSf | sh`"),
+    tool("cargo llvm-cov", Some("cargo-llvm-cov"), "`cargo install cargo-llvm-cov --locked`"),
+    tool("nextest", Some("cargo-nextest"), "`cargo install cargo-nextest --locked`"),
+    tool("cargo mutants", Some("cargo-mutants"), "`cargo install cargo-mutants --locked`"),
+    tool("go test", Some("go"), GO_INSTALL),
     // The Go preset's mutator, built from source (ADR 0018).
-    Tool { needle: "go build", exe: Some("go"), install: GO_INSTALL },
-    Tool { needle: "swift test", exe: Some("swift"), install: SWIFT_INSTALL },
+    tool("go build", Some("go"), GO_INSTALL),
+    tool("swift test", Some("swift"), SWIFT_INSTALL),
     // The Swift preset's mutator, compiled from source (ADR 0020).
-    Tool { needle: "swiftc ", exe: Some("swiftc"), install: SWIFT_INSTALL },
-    Tool { needle: "npx ", exe: Some("npx"), install: "install Node.js: `brew install node`" },
-    Tool { needle: "uv run", exe: Some("uv"), install: "`brew install uv`" },
-    Tool {
-        needle: "moon ",
-        exe: Some("moon"),
-        install: "install MoonBit: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`, then put \
+    tool("swiftc ", Some("swiftc"), SWIFT_INSTALL),
+    tool("npx ", Some("npx"), "install Node.js: `brew install node`"),
+    tool("uv run", Some("uv"), "`brew install uv`"),
+    tool(
+        "moon ",
+        Some("moon"),
+        "install MoonBit: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`, then put \
                   `~/.moon/bin` on PATH",
-    },
-    // The MoonBit preset's mutants tool, at the version its driver checks (ADR 0023).
-    Tool { needle: "turtles", exe: Some("turtles"), install: "`moon install {TURTLES}`" },
-    Tool { needle: "gradlew", exe: None, install: "`brew install openjdk@21`, then set `JAVA_HOME` to it" },
+    ),
+    // The MoonBit preset's mutants tool: our fork, which runs mutants by id, as its driver checks (ADR 0023).
+    Tool { help: Some(crate::tools::TURTLES_FLAG), ..tool("turtles", Some("turtles"), "`moon install {TURTLES}`") },
+    tool("gradlew", None, "`brew install openjdk@21`, then set `JAVA_HOME` to it"),
 ];
 
 /// Lines of a gate that run a project's tests (other than `slimfit check`).
@@ -410,15 +425,20 @@ fn tools(suites: &[Suite], host: &Host) -> Vec<Finding> {
         for (command, what) in commands {
             for t in TOOLS.iter().filter(|t| command.contains(t.needle)) {
                 let name = t.exe.unwrap_or("a JDK");
-                let found = t.exe.map_or(host.jdk, |e| host.has(e));
-                if found || seen.contains(&name) {
+                if seen.contains(&name) {
                     continue;
                 }
+                let lacks = match (t.exe, t.help) {
+                    (Some(e), _) if !host.has(e) => "is not installed",
+                    (None, _) if !host.jdk => "is not installed",
+                    (Some(e), Some(flag)) if !host.helps(e, flag) => &format!("has no `{flag}`"),
+                    _ => continue,
+                };
                 seen.push(name);
                 out.push(finding(
                     Kind::ToolMissing,
                     Some(&s.name),
-                    format!("{name} is not installed: the {} suite's {what} runs it", s.name),
+                    format!("{name} {lacks}: the {} suite's {what} runs it", s.name),
                     t.install.replace("{TURTLES}", crate::tools::TURTLES),
                 ));
             }
@@ -457,6 +477,9 @@ mod tests {
         for t in TOOLS.iter().filter_map(|t| t.exe) {
             install(bin.path(), t);
         }
+        // Our fork of turtles, whose help names the flag the preset runs.
+        let turtles = bin.path().join("turtles");
+        std::fs::write(&turtles, format!("#!/bin/sh\necho '{}'\n", crate::tools::TURTLES_FLAG)).unwrap();
         bin
     }
 
@@ -670,5 +693,20 @@ mod tests {
                 assert_eq!(f[0].fix, format!("`moon install {}`", crate::tools::TURTLES));
             }
         }
+    }
+
+    /// mooncakes' turtles has the fork's version but not its `--only`: it
+    /// is named, with the fork's install as the fix.
+    #[test]
+    fn a_turtles_without_the_forks_flag_is_named() {
+        let r = repo(&[(config::FILE, "[[suite]]\nname = \"s\"\npreset = \"moonbit\"\n")]);
+        let bin = every_tool();
+        let h = host(&bin);
+        assert_eq!(kinds(&diagnose(r.path(), &h)), vec![], "the fork");
+        install(bin.path(), "turtles");
+        let f = diagnose(r.path(), &h);
+        assert_eq!(kinds(&f), vec![Kind::ToolMissing], "{f:#?}");
+        assert!(f[0].what.starts_with("turtles has no `--only`"), "{f:#?}");
+        assert_eq!(f[0].fix, format!("`moon install {}`", crate::tools::TURTLES));
     }
 }
