@@ -34,6 +34,12 @@
 # and after an edit of `add`'s line:
 #   check --mutants <2 picks> → `add`'s `+`→`-` killed, `positive`'s
 #                               `&&`→`||` unviable (it drops the binding)
+# then with a second suite, `--target native`, sharing `_build`:
+#   check, add a function,
+#   check                     → both suites measured: each report reads its
+#                               own target's traces, not the other's from
+#                               before the change
+#                               ("conflicting trace metadata")
 # moon and turtles (our fork, with --only: src/tools.rs's TURTLES) are
 # looked for in ~/.moon/bin, where their installers put them.
 # Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...
@@ -162,6 +168,12 @@ for lang in $langs; do
       "$bin" check --mutants "$kill" "$unviable" --why "its sum" "its binding" >"$out/change2.json" 2>"$out/change2.log" || :
       json "[p['outcome'] for p in d['mutated']['moonbit']['picks']]" <"$out/change2.json" \
         | grep -qx "\['killed', 'unviable'\]" || { cat "$out/change2.json"; tail -20 "$out/change2.log"; exit 1; }
+      perl -0pi -e 's/^(\[check\]\n)/[[suite]]\nname = "native"\npreset = "moonbit"\nroot = "."\ntest_args = "--target native"\n\n$1/m' slimfit.toml
+      "$bin" check >"$out/targets.json" 2>"$out/targets.log" || :
+      printf '\n///|\npub fn twice(x : Int) -> Int {\n  x * 2\n}\n' >> calc/calc.mbt
+      "$bin" check >"$out/targets2.json" 2>>"$out/targets.log" || :
+      json "sorted(d['metrics'])" <"$out/targets2.json" | grep -qx "\['moonbit', 'native'\]" \
+        || { echo "e2e moonbit: a suite read another target's traces" >&2; cat "$out/targets2.json"; exit 1; }
     fi
     if [ "$lang" = rust ]; then
       printf '\n#[cfg(feature = "extra")]\npub fn quadruple(x: i64) -> i64 {\n    x * 4\n}\n\n#[cfg(feature = "extra")]\n#[test]\nfn quadruples() {\n    assert_eq!(quadruple(3), 12);\n}\n' >> src/lib.rs

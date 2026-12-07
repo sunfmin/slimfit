@@ -147,7 +147,7 @@ const MOONBIT: Lang = Lang {
     name: "moonbit",
     test_tools: &["moon"],
     build_steps: &["moon test --build-only"],
-    test_steps: &["moon coverage clean", "moon test", "moon coverage report"],
+    test_steps: &["moon coverage clean", "moon test", "moon test --dry-run", "moon coverage report"],
     runs_tests: "moon test",
     reach_steps: &[],
     // `uv` runs the preset's turtles driver.
@@ -566,8 +566,11 @@ fn faults_reach_the_agent(s: &Sample, lang: &Lang) {
     s.fault(first, None);
     s.fault(mutants, None);
     // cargo's `nextest` writes nothing: `cargo-nextest` does. Nor does
-    // `moon coverage clean`, which only deletes the last run's data.
-    for step in lang.test_steps.iter().filter(|s| !["cargo nextest", "moon coverage clean"].contains(*s)) {
+    // `moon coverage clean`, which only deletes the last run's data, or
+    // `moon test --dry-run`, which only prints its plan.
+    for step in
+        lang.test_steps.iter().filter(|s| !["cargo nextest", "moon coverage clean", "moon test --dry-run"].contains(*s))
+    {
         s.fault(step, no_report);
         s.error(
             args,
@@ -912,8 +915,8 @@ fn rust_keeps_a_test_out_of_mutant_runs() {
     assert_eq!(ran(), [""; 0]);
 }
 
-/// A MoonBit suite's `test_args` reach both `moon test` runs, the build's
-/// and the tests'.
+/// A MoonBit suite's `test_args` reach every `moon test`: the build's, the
+/// tests', and the dry run that names the traces the report reads.
 fn moonbit_test_args() {
     let s = Sample::new(&MOONBIT);
     let toml = "[[suite]]\nname = \"moonbit\"\npreset = \"moonbit\"\ntest_args = \"--target native\"\n";
@@ -921,7 +924,7 @@ fn moonbit_test_args() {
     let init = s.ok(&["init"]);
     assert_eq!(init["baseline"]["moonbit"]["tests"], 5, "{init:#}");
     let runs: Vec<_> = s.take().into_iter().filter(|c| c.step.starts_with("moon test")).collect();
-    assert_eq!(runs.len(), 2, "{runs:?}");
+    assert_eq!(runs.len(), 3, "{runs:?}");
     assert!(runs.iter().all(|c| c.args.windows(2).any(|w| w == ["--target", "native"])), "{runs:?}");
 }
 
