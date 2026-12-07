@@ -60,27 +60,13 @@ pub(super) fn picked(m: &Measurement) -> BTreeSet<&str> {
     m.suites.iter().filter_map(|s| s.mutated.as_ref()).flat_map(|d| &d.picks).map(|p| p.name.as_str()).collect()
 }
 
-/// The suites whose tool cannot list a change's mutants and run them by
-/// name: `--mutants` refuses them, `check --sample` leaves them out.
-pub fn unpickable(cfg: &Config) -> Vec<String> {
-    cfg.suites.iter().map(|s| s.resolve()).filter(|s| !s.mutates()).map(|s| s.name).collect()
-}
-
-/// Refuses `--mutants` when a suite's tool cannot list a change's mutants
-/// and run them by name: nothing runs every mutant.
-pub fn refuse_unpickable(cfg: &Config) -> Result<()> {
-    fault::all(unpickable(cfg).into_iter().map(|name| {
-        Err::<(), _>(fault(
-            format!(
-                "suite {name}: its mutation tool cannot list a change's mutants and run them by name, so `--mutants` \
-                 would run every mutant"
-            ),
-            "if its tool takes a diff and a mutant's name, set the suite's `mutants_diff_flag` and \
-             `mutants_pick_flag` in slimfit.toml; otherwise run `slimfit check` without `--mutants`: slimfit never \
-             mutates the whole codebase",
-        ))
-    }))?;
-    Ok(())
+/// A note per suite whose tool cannot list a change's mutants and run them
+/// by name, which no command mutates: its mutants were not `done` (`listed`
+/// by `check --mutants`, `sampled` by `check --sample`).
+pub fn left_out(cfg: &Config, done: &str) -> Vec<String> {
+    (cfg.suites.iter().map(|s| s.resolve()).filter(|s| !s.mutates()))
+        .map(|s| format!("mutants not {done} in suite {}: its mutation tool cannot run a mutant by name", s.name))
+        .collect()
 }
 
 /// The change's mutants in one suite: the source lines it adds and those
@@ -193,9 +179,9 @@ pub(super) struct Change(BTreeMap<String, Picked>);
 
 impl Change {
     /// The change's mutants listed by each suite's tool, and the picks among
-    /// them; refuses, before anything runs, a suite whose tool cannot pick,
-    /// a name no suite lists, a pick named twice, and one that cannot run
-    /// without a field deletion not picked.
+    /// them; refuses, before anything runs, a name no suite lists, a pick
+    /// named twice, and one that cannot run without a field deletion not
+    /// picked.
     pub(super) fn pick(
         repo: &Path,
         cfg: &Config,
@@ -203,11 +189,11 @@ impl Change {
         scratch: &Path,
         picks: &[Pick],
     ) -> Result<Self> {
-        refuse_unpickable(cfg)?;
         choose(listed(repo, cfg, tree, scratch)?, picks).map(Self)
     }
 
-    /// The picks of suite `name`: none when it adds no source line.
+    /// The picks of suite `name`: none when it adds no source line, or its
+    /// tool cannot pick.
     pub(super) fn take(&mut self, name: &str) -> Picked {
         self.0.remove(name).unwrap_or_default()
     }

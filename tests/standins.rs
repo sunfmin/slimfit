@@ -9,7 +9,7 @@
 #[path = "../examples/standin/state.rs"]
 mod state;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use state::{Fault, State};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -396,6 +396,7 @@ fn every_preset_through_its_standins() {
         measures_through_its_tools(&s, lang, false);
         faults_reach_the_agent(&s, lang);
     }
+    a_suite_that_cannot_pick_is_left_out();
     moonbit_test_args();
     moonbit_toolchain_off_path();
 }
@@ -435,8 +436,9 @@ fn doctor_names_each_fix_and_changes_nothing(s: &Sample) -> Value {
 
 /// `init` runs the preset's test tools once each, and no mutant; `next`
 /// and `check` then work from that measurement. A preset whose mutants tool
-/// cannot list a change's mutants and run them by name refuses `--mutants` and runs nothing
-/// (Rust's, given the change's diff, is driven in `rust`). With
+/// cannot list a change's mutants and run them by name is left out of
+/// `--mutants`, and runs nothing (`a_suite_that_cannot_pick_is_left_out`:
+/// beside one that can). With
 /// `dry`, `init` and `ratchet` are each asked first with `--dry-run`, which
 /// writes nothing and answers what the real run then writes (on one
 /// sample: what a dry run writes does not depend on the language). What
@@ -481,7 +483,8 @@ fn measures_through_its_tools(s: &Sample, lang: &Lang, dry: bool) -> Vec<(&'stat
     let tasks = next["tasks"].as_array().unwrap();
     assert!(tasks.iter().any(|t| t["kind"] == "uncovered" && t["files"][0] == lang.source), "{}: {next:#}", lang.name);
     if lang.mutates.is_none() {
-        s.error(&["check", "--mutants"], &["cannot list a change's mutants", "never mutates the whole codebase"]);
+        let listed = s.ok(&["check", "--mutants"]);
+        assert_eq!((&listed["candidates"], &listed["notes"]), (&json!({}), &json!([left_out(lang.name)])));
     }
     let check = s.ok(&["check"]);
     if dry {
@@ -490,6 +493,55 @@ fn measures_through_its_tools(s: &Sample, lang: &Lang, dry: bool) -> Vec<(&'stat
     assert_eq!(s.steps(), Vec::<String>::new(), "{}: the commands after init reuse its measurement", lang.name);
     printed.extend([("init", init), ("next", next), ("check", check)]);
     printed
+}
+
+/// The note `check --mutants` lists a suite it leaves out with.
+fn left_out(suite: &str) -> String {
+    format!("mutants not listed in suite {suite}: its mutation tool cannot run a mutant by name")
+}
+
+/// A Go suite and a TypeScript one, each at its preset's settings, both
+/// changed, the record held at the base (`mutants_target`): `--mutants`
+/// lists Go's candidates and names the suite left out, the picks run in Go
+/// alone, and their record is all the range owes.
+fn a_suite_that_cannot_pick_is_left_out() {
+    let s = Sample::new(&GO);
+    let testdata = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
+    copy_tree(&testdata.join("typescript"), &s.repo.join("web"));
+    // The two samples' reports share no name: one directory holds both.
+    let reports = s.bin.with_file_name("reports");
+    for lang in ["go", "typescript"] {
+        copy_tree(&testdata.join(lang).join("reports"), &reports);
+    }
+    State { reports, ..s.state() }.save(&s.state);
+    s.ok(&["init"]);
+    let cfg = s.read("slimfit.toml").replace("[check]\n", "[check]\nmutants_target = \"origin/main\"\n");
+    std::fs::write(s.repo.join("slimfit.toml"), cfg).unwrap();
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "adopt"]);
+    git(&s.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    for (file, edit) in
+        [("calc.go", GO.mutates.unwrap().0), ("web/src/calc.ts", |t| t.to_string() + "export const a = 1;\n")]
+    {
+        std::fs::write(s.repo.join(file), edit(&s.read(file))).unwrap();
+    }
+    git(&s.repo, &["commit", "-qam", "a change"]);
+    s.take();
+
+    let target = ["--target", "origin/main"];
+    let listed = s.ok(&[&["check", "--mutants"], &target[..]].concat());
+    let candidates = listed["candidates"].as_object().unwrap();
+    assert_eq!(candidates.keys().collect::<Vec<_>>(), ["go"], "{listed:#}");
+    assert_eq!(candidates["go"][0]["name"], GO_PICK, "{listed:#}");
+    assert_eq!(listed["notes"], json!([left_out("web")]), "{listed:#}");
+    let ran = s.ok(&[&["check", "--mutants", GO_PICK, "--why", "the sum"], &target[..]].concat());
+    assert_eq!(ran["mutated"]["go"]["picks"][0]["outcome"], "killed", "{ran:#}");
+    assert_eq!(ran["mutated"]["web"]["picks"], json!([]), "{ran:#}");
+    s.ok(&[&["record-mutants", "--picker", "p:1:m", "--author", "a:2:m"], &target[..]].concat());
+    s.ok(&[&["check"], &target[..]].concat());
+    let steps = s.steps();
+    assert!(steps.iter().any(|t| t == GO.mutants_step), "{steps:?}");
+    assert!(!steps.iter().any(|t| t == TYPESCRIPT.mutants_step), "{steps:?}");
 }
 
 /// A bound with room to tighten: `ratchet --dry-run` answers exactly the
