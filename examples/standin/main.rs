@@ -1011,7 +1011,7 @@ fn moon(step: &str, args: &[String]) -> Result<Work, Refusal> {
     }
 }
 
-/// What `uv run [--with <req>]... <program> <args>...` runs: the program,
+/// What `uv run [--with <req>]... [--no-project] <program> <args>...` runs: the program,
 /// named with its script for `python` (`python -`, stdin's, or the
 /// script's file name), and the requirements `--with` adds.
 fn uv_program(args: &[String]) -> Result<(String, Vec<String>), Refusal> {
@@ -1021,10 +1021,14 @@ fn uv_program(args: &[String]) -> Result<(String, Vec<String>), Refusal> {
     let (mut with, mut i) = (Vec::new(), 1);
     while let Some(a) = args.get(i).filter(|a| a.starts_with('-')) {
         match a.as_str() {
-            "--with" => with.extend(args.get(i + 1).cloned()),
+            "--with" => {
+                with.extend(args.get(i + 1).cloned());
+                i += 1;
+            }
+            "--no-project" => {}
             _ => return Err(format!("uv run: no option {a}")),
         }
-        i += 2;
+        i += 1;
     }
     let program = args.get(i).ok_or("uv run: no program")?;
     let script = args.get(i + 1).filter(|_| program == "python");
@@ -1032,13 +1036,32 @@ fn uv_program(args: &[String]) -> Result<(String, Vec<String>), Refusal> {
     Ok((script.map_or(program.clone(), |s| format!("python {}", name(s))), with))
 }
 
+/// A preset's driver, run by `python <script>` and given cargo-mutants'
+/// flags: lists the real list's mutants the diff touches, or writes the
+/// outcomes of those `-F` names (its real `outcomes`) to `--output`.
+fn driver(args: &[String], dir: &Path, reports: &Path, outcomes: &str) -> Result<Work, Refusal> {
+    if !Path::new(&args[0]).is_file() {
+        return Err(format!("python: can't open file {:?}", args[0]));
+    }
+    let output = PathBuf::from(need(args, "--output")?);
+    let diff = need(args, "--in-diff")?;
+    let text = std::fs::read_to_string(&diff).map_err(|e| format!("--in-diff {diff}: {e}"))?;
+    let list = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap();
+    let list = serde_json::from_str(&list).unwrap();
+    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, unviable: None };
+    if args.iter().any(|a| a == "--list") {
+        has(args, "--json")?;
+        return Ok(Work { stdout: Some("mutants.list.json".into()), named: Some(kept), ..Work::default() });
+    }
+    Ok(Work { copies: vec![(outcomes.into(), output)], named: Some(kept), ..Work::default() })
+}
+
 /// `uv run` of the Python preset's commands: `true` (the build); pytest
 /// with pytest-cov, writing the JUnit report and the LCOV where their
 /// flags say (coverage.py's data file where `COVERAGE_FILE` says, test
 /// contexts on); `python -` reading that data file, which prints what each
-/// test ran; and the mutmut driver, given cargo-mutants' flags, which lists
-/// the real list's mutants the diff touches, or writes the outcomes of
-/// those `-F` names to `--output`.
+/// test ran; and the mutmut driver (the Python preset's) or the turtles
+/// driver (the MoonBit preset's, `--no-project`), each a [`driver`].
 fn uv(args: &[String], dir: &Path, reports: &Path) -> Result<Work, Refusal> {
     let (program, with) = uv_program(args)?;
     let after = |p: &str| args.iter().position(|a| a == p).map_or(&[][..], |i| &args[i + 1..]);
@@ -1071,21 +1094,14 @@ fn uv(args: &[String], dir: &Path, reports: &Path) -> Result<Work, Refusal> {
             if with != [MUTMUT] {
                 return Err(format!("the mutmut driver: --with {with:?}, not {MUTMUT}"));
             }
+            driver(after("python"), dir, reports, MUTMUT_OUTCOMES)
+        }
+        "python moonbit-mutants.py" => {
             let args = after("python");
-            if !Path::new(&args[0]).is_file() {
-                return Err(format!("python: can't open file {:?}", args[0]));
+            if !with.is_empty() || value(args, "--turtles").as_deref() != Some(TURTLES) {
+                return Err(format!("the turtles driver: --with {with:?}, not --turtles {TURTLES}"));
             }
-            let output = PathBuf::from(need(args, "--output")?);
-            let diff = need(args, "--in-diff")?;
-            let text = std::fs::read_to_string(&diff).map_err(|e| format!("--in-diff {diff}: {e}"))?;
-            let list = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap();
-            let list = serde_json::from_str(&list).unwrap();
-            let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, unviable: None };
-            if args.iter().any(|a| a == "--list") {
-                has(args, "--json")?;
-                return Ok(Work { stdout: Some("mutants.list.json".into()), named: Some(kept), ..Work::default() });
-            }
-            Ok(Work { copies: vec![(MUTMUT_OUTCOMES.into(), output)], named: Some(kept), ..Work::default() })
+            driver(args, dir, reports, TURTLES_OUTCOMES)
         }
         p => Err(format!("uv run: no stand-in for {p}")),
     }

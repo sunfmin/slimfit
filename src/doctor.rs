@@ -154,6 +154,8 @@ const TOOLS: &[Tool] = &[
         install: "install MoonBit: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`, then put \
                   `~/.moon/bin` on PATH",
     },
+    // The MoonBit preset's mutants tool, at the version its driver checks (ADR 0023).
+    Tool { needle: "turtles", exe: Some("turtles"), install: "`moon install {TURTLES}`" },
     Tool { needle: "gradlew", exe: None, install: "`brew install openjdk@21`, then set `JAVA_HOME` to it" },
 ];
 
@@ -417,7 +419,7 @@ fn tools(suites: &[Suite], host: &Host) -> Vec<Finding> {
                     Kind::ToolMissing,
                     Some(&s.name),
                     format!("{name} is not installed: the {} suite's {what} runs it", s.name),
-                    t.install.to_string(),
+                    t.install.replace("{TURTLES}", crate::tools::TURTLES),
                 ));
             }
         }
@@ -650,7 +652,9 @@ mod tests {
         assert_eq!(named, ["cargo-llvm-cov", "cargo-nextest", "cargo-mutants"], "{f:#?}");
         assert!(f[0].what.contains("test command") && f[2].what.contains("mutants command"), "{f:#?}");
         assert!(f[0].fix.contains("cargo install cargo-llvm-cov"), "{f:#?}");
-        for (preset, missing) in [("go", "go"), ("swift", "swiftc"), ("kotlin", "a JDK"), ("moonbit", "moon")] {
+        let presets =
+            [("go", "go"), ("swift", "swiftc"), ("kotlin", "a JDK"), ("moonbit", "moon"), ("moonbit", "turtles")];
+        for (preset, missing) in presets {
             let r = repo(&[(config::FILE, &format!("[[suite]]\nname = \"s\"\npreset = \"{preset}\"\n"))]);
             let bin = every_tool();
             let mut h = host(&bin);
@@ -661,6 +665,10 @@ mod tests {
             let f = diagnose(r.path(), &h);
             assert_eq!(kinds(&f), vec![Kind::ToolMissing], "{preset}: {f:#?}");
             assert!(f[0].what.starts_with(missing), "{preset}: {f:#?}");
+            // turtles' fix installs the version the MoonBit preset pins.
+            if missing == "turtles" {
+                assert_eq!(f[0].fix, format!("`moon install {}`", crate::tools::TURTLES));
+            }
         }
     }
 }

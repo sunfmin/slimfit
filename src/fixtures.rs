@@ -300,8 +300,9 @@ fn swift_sample() {
 
 /// moon writes no JUnit: its `-v` line per test is read, with no time, and
 /// its coverage is Cobertura. A `test` block inside a source file is test
-/// code. MoonBit has no mutation tool, so the sample has no mutants report
-/// and no mutant.
+/// code. The turtles driver lists the sample's mutants, each named by its
+/// span and turtles' id, and its run of them reports in cargo-mutants'
+/// shape: `add`'s and `is_adult`'s caught, the untested `unused`'s missed.
 #[test]
 fn moonbit_sample() {
     let s = measure(
@@ -309,7 +310,7 @@ fn moonbit_sample() {
         Preset::Moonbit,
         (TestsFormat::MoonTest, &["moon-test.txt"]),
         (CoverageFormat::Cobertura, &["cobertura.xml"]),
-        (MutantsFormat::CargoMutants, &[]),
+        (MutantsFormat::CargoMutants, &["turtles.json"]),
     );
     let ids: Vec<(&str, bool)> = s.tests.iter().map(|t| (t.id.as_str(), t.passed)).collect();
     assert_eq!(
@@ -330,7 +331,14 @@ fn moonbit_sample() {
     assert!(unused.is_some(), "`unused` is uncovered: {:?}", s.uncovered);
     let tasks = of_measurement(&s, &Default::default());
     assert!(tasks.iter().any(|t| t.kind == TaskKind::Uncovered && t.files == ["calc/calc.mbt"]), "{tasks:#?}");
-    assert!(s.mutants.is_empty() && s.mutated.is_none());
+    let outcomes: Vec<(u32, MutantStatus)> = s.mutants.iter().map(|m| (m.line, m.status)).collect();
+    let survived = MutantStatus::Survived;
+    let (killed, unused) =
+        (MutantStatus::Killed, [(8, survived), (8, survived), (8, survived), (9, survived), (11, survived)]);
+    assert_eq!(outcomes, [[(3, killed)].as_slice(), &unused, &[(17, killed)]].concat(), "{:?}", s.mutants);
+    let listed = formats::read_mutants_list(&read("moonbit", &["mutants.list.json"])[0]).unwrap();
+    assert_eq!(listed[0].name, "calc/calc.mbt:3:5: replace + with - in add [m-fba9a7c9dd585e88]");
+    assert_eq!((listed[0].function.as_str(), listed.len()), ("add", s.mutants.len()));
 }
 
 /// With no test, moon records no coverage and refuses to report it: the

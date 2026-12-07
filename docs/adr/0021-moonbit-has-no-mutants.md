@@ -1,5 +1,9 @@
 # 21. MoonBit's suite runs no mutants: there is no mutation tool for it
 
+Superseded by `0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md`:
+the MoonBit preset drives turtles. What it says of moon's tests and
+coverage still holds.
+
 ## Context
 
 Mutants run only on a change, each picked by name (ADR 0006, 0008). The
