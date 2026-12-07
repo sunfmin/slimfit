@@ -274,6 +274,9 @@ impl Sample {
             .env("PATH", &self.bin)
             // cargo's own bin directory, where doctor looks for its subcommands: empty.
             .env("CARGO_HOME", self.bin.with_file_name("cargo-home"))
+            // Where a MoonBit suite's tools are looked for after PATH: empty too.
+            .env("MOON_HOME", self.bin.with_file_name("moon-home"))
+            .env("HOME", self.bin.with_file_name("home"))
             // Where the Rust preset finds llvm-profdata and llvm-cov, as cargo llvm-cov does.
             .env("LLVM_TOOLS", &self.bin)
             .env(state::ENV, &self.state)
@@ -384,6 +387,7 @@ fn every_preset_through_its_standins() {
         faults_reach_the_agent(&s, lang);
     }
     moonbit_test_args();
+    moonbit_toolchain_off_path();
 }
 
 /// `doctor` reads and writes nothing: on a fresh sample it says to run
@@ -883,6 +887,39 @@ fn moonbit_test_args() {
     let runs: Vec<_> = s.take().into_iter().filter(|c| c.step.starts_with("moon test")).collect();
     assert_eq!(runs.len(), 2, "{runs:?}");
     assert!(runs.iter().all(|c| c.args.windows(2).any(|w| w == ["--target", "native"])), "{runs:?}");
+}
+
+/// moon and turtles are found as PATH has them, else in `$MOON_HOME/bin`,
+/// else in `~/.moon/bin`, by the suite's commands and by `doctor` alike; a
+/// run that finds no moon names those places.
+fn moonbit_toolchain_off_path() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = Sample::new(&MOONBIT);
+    s.unlink("moon");
+    s.error(&["init"], &["moon is not on PATH, in $MOON_HOME/bin or in ~/.moon/bin"]);
+    let missing = || {
+        let doctor = s.ok(&["doctor"]);
+        let found = doctor["findings"].as_array().unwrap().iter().filter(|f| f["kind"] == "tool_missing");
+        found.map(|f| f["what"].as_str().unwrap().split(' ').next().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(missing(), ["moon", "turtles"]);
+    let beside = |p: &str| s.bin.with_file_name(p);
+    let (real, ran) = (beside("real"), beside("ran"));
+    std::fs::create_dir(&real).unwrap();
+    s.relink(&real.join("moon"));
+    // The last place first: each place before it wins once it has them.
+    for dir in [beside("home").join(".moon/bin"), beside("moon-home").join("bin"), s.bin.clone()] {
+        std::fs::create_dir_all(&dir).unwrap();
+        let moon =
+            format!("echo '{}' > '{}'\nexec '{}' \"$@\"", dir.display(), ran.display(), real.join("moon").display());
+        for (tool, script) in [("moon", moon.as_str()), ("turtles", "echo --only")] {
+            std::fs::write(dir.join(tool), format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::set_permissions(dir.join(tool), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        s.ok(&["init"]);
+        assert_eq!(std::fs::read_to_string(&ran).unwrap().trim(), dir.to_str().unwrap());
+        assert_eq!(missing(), Vec::<String>::new(), "{}", dir.display());
+    }
 }
 
 /// A failing test stops none of the Rust test run (slimfit#79): every test

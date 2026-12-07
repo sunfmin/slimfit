@@ -295,7 +295,8 @@ impl<'a> Run<'a> {
         if root == "." { String::new() } else { format!("{}/", root.trim_end_matches('/')) }
     }
 
-    /// Runs `command`, with `env` added, and the suite's `test_args`. A failing exit status is not an
+    /// Runs `command`, with `env` added, the suite's `test_args`, and its
+    /// preset's `tool_dirs` after PATH. A failing exit status is not an
     /// error: failing tests still write reports. The log is kept; the flag
     /// says whether the command exited 0.
     fn shell(&self, command: &str, label: &str, env: &[(String, std::ffi::OsString)]) -> Result<(PathBuf, bool)> {
@@ -307,10 +308,13 @@ impl<'a> Run<'a> {
         }
         let log = self.out.join(format!("{label}.log"));
         let file = std::fs::File::create(&log)?;
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let path = std::env::join_paths(std::env::split_paths(&path).chain(self.suite.preset.tool_dirs()))?;
         let status = Command::new("sh")
             .arg("-c")
             .arg(command)
             .current_dir(&self.root)
+            .env("PATH", path)
             .env(crate::tools::OUT_ENV, &self.out)
             .env(crate::tools::TEST_ARGS_ENV, &self.suite.test_args)
             .envs(env.iter().map(|(k, v)| (k, v)))

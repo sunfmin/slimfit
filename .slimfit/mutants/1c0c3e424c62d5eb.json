@@ -1,0 +1,28 @@
+{
+  "tree": "54ba2432abec67a84ae691e743d9eb1a0a740fa7+d1fba762150c532c",
+  "picker": "codex:01a25087-599d-7dd1-9f9c-df09ee876bd1:default",
+  "author": "claude-code:afb57d89-6bba-567f-9cae-21077f78c331:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/doctor.rs:93:5: replace helps -> bool with true",
+        "why": "The new stand-ins all advertise `--only`, so the lookup test can pass even if doctor accepts a turtles binary that lacks the flag.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/doctor.rs:428:53: delete ! in tools",
+        "why": "The missing MoonBit executable checks still pass if doctor reverses the JDK check for Gradle.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/preset.rs:211:21: delete field build_command from struct Suite expression in Preset::suite",
+        "why": "The test command also invokes moon and writes the reports, so the fallback test can pass without the separate build-only invocation.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 35
+}

@@ -142,6 +142,10 @@ def listed(turtles, diff, test_args):
         }
 
 
+# Where slimfit has turtles, and the moon it starts, looked for: PATH, as it
+# runs this, ends in the last two.
+PLACES = "{MOON_PLACES}"
+
 # turtles' outcomes, as cargo-mutants names them.
 OUTCOMES = {"KILLED": "CaughtMutant", "SURVIVED": "MissedMutant", "UNVIABLE": "Unviable", "TIMEOUT": "Timeout"}
 
@@ -167,7 +171,7 @@ def main(args):
     turtles = shutil.which("turtles")
     helped = subprocess.run([turtles, "--help"], capture_output=True, text=True) if turtles else None
     if not helped or "--only" not in helped.stdout + helped.stderr:
-        found = "none" if not turtles else f"{turtles}, without `--only`"
+        found = f"{turtles}, without `--only`" if turtles else "none " + PLACES
         fail(f"our fork of turtles, which runs mutants by id (`--only`), is needed, found {found}: `moon install {spec}`")
     test_args = os.environ.get("SLIMFIT_TEST_ARGS", "")
     text = Path(diff).read_text()

@@ -60,7 +60,7 @@ pub(crate) enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `slimfit.toml`, `.slimfit/baseline.json`, the gates and idle work in `factorium.toml` (each `[gate]` entry and `[idle]` step, and the lines of a repository script it names), the host's load, and whether the tools the suites' commands run are installed (on PATH, or in cargo's bin directory). It writes nothing.
+    /// It reads `slimfit.toml`, `.slimfit/baseline.json`, the gates and idle work in `factorium.toml` (each `[gate]` entry and `[idle]` step, and the lines of a repository script it names), the host's load, and whether the tools the suites' commands run are installed (on PATH, or in cargo's bin directory; a MoonBit suite's, {const:MOON_PLACES}). It writes nothing.
     ///
     /// ## What it answers
     ///
@@ -113,7 +113,8 @@ pub(crate) enum Cmd {
     /// - A test that fails now is recorded as it is: `failures` above 0 in the baseline. Fix it first, then run `init` again.
     /// - Run again, it keeps `.slimfit/mutants/`: the records there stay.
     /// - A Rust suite's tests run as the repo's own gate runs them only with its `test_args`: in the shell's syntax, expanded each time a command runs, so a list kept in a file is read from it then and lives nowhere else, e.g. `test_args = '--profile fast -E "not ($(cat .config/slow-tests))"'`. The JUnit report is then read from that profile's directory (`target/nextest/fast/`). Only the {const:TEST_ARGS_READERS} presets read them (as `$SLIMFIT_TEST_ARGS`, which a suite's own `test_command` may read too); no `test_command` of the repo's own is needed for this. cargo's build flags among them (`--features <list>` or `-F <list>`, `--all-features`, `--no-default-features`, before any `--`) go instead to every build of the tests: the archive's build (`cargo llvm-cov nextest-archive`), and each mutant's build and test run (as cargo-mutants' own flags), never to nextest's run of the archive, which refuses them; so a suite whose tests build only with a feature says e.g. `test_args = "--features serve"`. The test run runs every test whatever fails (`--no-fail-fast`), as coverage and which tests run each function must be of every test; `test_args` that say when a failure stops the run (`--fail-fast`, `--max-fail`) are passed instead, and a run they leave tests out of is refused, naming them. Each mutant's test run still stops at its first failure.
-    /// - A MoonBit suite tests the target `moon` picks (the module's `preferred_target`, else wasm-gc) unless its `test_args` name one, e.g. `test_args = "--target native"`; they go to both `moon test` runs, the build's and the tests', and to each mutant's (its `--target` also to turtles and `moon check`). moon writes no JUnit, so its tests are read from `moon test -v`'s line per test (the `moon-test` format), which gives no test's time: each test's `seconds` is 0, and the run's CPU time is shared evenly among its tests, so a slow-test task there names no test slower than another. Its mutants are turtles' (`turtles` on PATH, at the version the preset pins: `slimfit doctor` names the `moon install` for it), listed and run by slimfit's driver through `uv`: each named `<file>:<line>:<column>: replace <old> with <new> in <function> [<turtles' id>]`, run in a copy of the module kept under `$SLIMFIT_OUT` with every test; one that fails `moon check` is unviable.
+    /// - A MoonBit suite's commands look for `moon` and `turtles` {const:MOON_PLACES}, in that order: a daemon's PATH need not name where their installers put them.
+    /// - A MoonBit suite tests the target `moon` picks (the module's `preferred_target`, else wasm-gc) unless its `test_args` name one, e.g. `test_args = "--target native"`; they go to both `moon test` runs, the build's and the tests', and to each mutant's (its `--target` also to turtles and `moon check`). moon writes no JUnit, so its tests are read from `moon test -v`'s line per test (the `moon-test` format), which gives no test's time: each test's `seconds` is 0, and the run's CPU time is shared evenly among its tests, so a slow-test task there names no test slower than another. Its mutants are turtles' (`turtles`, at the version the preset pins: `slimfit doctor` names the `moon install` for it), listed and run by slimfit's driver through `uv`: each named `<file>:<line>:<column>: replace <old> with <new> in <function> [<turtles' id>]`, run in a copy of the module kept under `$SLIMFIT_OUT` with every test; one that fails `moon check` is unviable.
     #[command(next_help_heading = "Run once, to adopt slimfit on a repo", verbatim_doc_comment)]
     Init {
         #[command(flatten)]
@@ -624,6 +625,7 @@ fn help() -> Help {
         .constant("TIMEOUT_FACTOR", select::TIMEOUT_FACTOR)
         .table::<doctor::Kind>("finding")
         .constant("BUSY_LOAD", doctor::BUSY)
+        .constant("MOON_PLACES", crate::tools::MOON_PLACES)
         .constant("COVERAGE_SLACK", check.coverage_slack)
         .constant("GROWTH_ALLOWANCE", check.growth_allowance)
         .constant("GROWTH_RECORDS", growth::RECORDS_HELP)

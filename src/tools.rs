@@ -49,6 +49,9 @@ pub const SWIFT_MUTANTS_OUTCOMES: &str = "swift-mutants.json";
 /// output (moon writes no JUnit) and `moon coverage report`'s Cobertura.
 pub const MOON_TEST: &str = "moon-test.txt";
 pub const COBERTURA: &str = "cobertura.xml";
+/// Where `Preset::tool_dirs` has a MoonBit suite's tools looked for, as its
+/// commands name it when they find none.
+pub const MOON_PLACES: &str = "on PATH, in $MOON_HOME/bin or in ~/.moon/bin";
 /// The turtles the MoonBit preset drives, as `moon install` takes it: our
 /// fork's pinned commit, which runs mutants by id (`--only`), and where its
 /// driver writes the outcomes, under `$SLIMFIT_OUT` (ADR 0023). Its
