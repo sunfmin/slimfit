@@ -34,6 +34,17 @@ no signing secret and no release workflow.
   archive, `slimfit-<X.Y.Z>-macos-universal.tar.gz`) and `Formula/slimfit.rb`
   with its own `GITHUB_TOKEN`. A bare binary cannot be stapled: Gatekeeper
   checks its ticket online.
+- **macOS alone.** slimfit is released for macOS only (the formula
+  `depends_on :macos`), not for the Linux and Windows of `agent-cli help
+  release`: its test seconds are the children's CPU time from
+  `getrusage(RUSAGE_CHILDREN)` (ADR 0010), and it reads the load with
+  `getloadavg` and makes unix symlinks, none of which Windows has.
+  `release.sh check`, which the gate runs, checks the all-in-one build
+  (`cargo check -p slimfit --all-features --locked`) for each target the
+  release builds, the two macOS ones; no other platform is checked, so
+  unix-only code is no finding. `agent-cli.toml` declares no departure:
+  `agent-cli doctor`'s `release` rule asks for the `check` mode and the
+  gate's run of it, not for the platforms.
 - **The cut waits.** `cut` builds here first, pushes the tag, runs
   `gh workflow run release.yml -R sunfmin/homebrew-tap -f repo=slimfit -f
   tag=<tag>`, finds that run (the newest named `slimfit <tag>`, newer than any
@@ -51,7 +62,8 @@ no signing secret and no release workflow.
   rolesmith follow the same contract, each adding only a `build`.
 - Anyone who can change the tap's workflow on `main` can use the identity:
   the tap's push access, who can already publish every formula.
-- The gate builds two more release targets (`dry`), and a cut takes the CI
+- The gate builds two more release targets (`dry`) and checks them
+  (`check`), and a cut takes the CI
   run's minutes: `[cut] limit` covers the host's build plus the wait.
 - A cut no longer needs a tap token or a deploy key on the host: only `gh`
   logged in as a user who may push slimfit and dispatch the tap's workflow.

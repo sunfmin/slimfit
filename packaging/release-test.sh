@@ -1,6 +1,7 @@
 #!/bin/sh
-# Checks `release.sh cut` without building or publishing (gate.sh runs it):
-# cargo, lipo, rustup and gh are faked, origin is a bare repo here. The cut
+# Checks `release.sh check` and `cut` without building or publishing (gate.sh
+# runs it): cargo, lipo, rustup and gh are faked, origin is a bare repo here.
+# check checks each target the release builds. The cut
 # dispatches the tap's workflow, waits for that run and fails with its log
 # when it fails; a tag it pushed is gone from origin when it ends, and a tag
 # origin already had on HEAD stays.
@@ -12,6 +13,12 @@ mkdir -p "$t/bin" "$t/repo/packaging"
 cp "$here/release.sh" "$t/repo/packaging/"
 cat >"$t/bin/cargo" <<'EOF'
 #!/bin/sh
+# check: each call recorded; one for $CARGO_FAILS fails.
+if [ "$1" = check ]; then
+    echo "$*" >>"$CARGO_CALLS"
+    case "$*" in *"$CARGO_FAILS"*) exit 101 ;; esac
+    exit 0
+fi
 for a; do case "$prev" in --target) target=$a ;; esac; prev=$a; done
 mkdir -p "target/$target/release"
 printf '#!/bin/sh\necho "slimfit %s"\n' "$SLIMFIT_RELEASE" >"target/$target/release/slimfit"
@@ -59,6 +66,18 @@ run_cut() {
 }
 fail() { echo "release-test: $*" >&2; cat "$t/out" >&2; exit 1; }
 tagged() { git ls-remote "$t/origin.git" refs/tags/v1.2.3 | cut -f1; }
+
+# check: the all-in-one build, checked for each target the release builds;
+# one that does not compile fails it.
+run_check() {
+    PATH="$t/bin:$PATH" CARGO_CALLS="$t/cargo.calls" CARGO_FAILS="$1" \
+        packaging/release.sh check >"$t/out" 2>&1
+}
+run_check none || fail "check fails when every target compiles"
+want="check -p slimfit --all-features --locked --quiet --target aarch64-apple-darwin
+check -p slimfit --all-features --locked --quiet --target x86_64-apple-darwin"
+[ "$(cat "$t/cargo.calls")" = "$want" ] || fail "check ran '$(cat "$t/cargo.calls")'"
+if run_check x86_64-apple-darwin; then fail "check passes a target that does not compile"; fi
 
 echo 0 >"$t/gh.n"
 run_cut "completed success" || fail "a run that succeeds fails the cut"
