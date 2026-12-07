@@ -21,7 +21,7 @@ mod removed;
 pub mod sample;
 
 use mutants::{Change, Mutation, Picked};
-pub use mutants::{Mutants, candidates, refuse_unpickable, unpickable};
+pub use mutants::{Mutants, candidates, left_out};
 
 pub const OUT: &str = ".slimfit/out";
 
@@ -900,11 +900,11 @@ pub(crate) mod t {
 
     /// One fixture through picking. The candidates are what the tool lists
     /// of the landing's diff (what HEAD adds since its merge base with the
-    /// target, untracked files included); with no target, or a tool that
-    /// cannot run a mutant by name, `--mutants` refuses. A pick no candidate
-    /// is named is refused before anything runs; the tool runs only the
-    /// picks, each by its anchored name, and each pick gets its outcome.
-    /// The same picks of the same tree do not run again.
+    /// target, untracked files included); with no target, `--mutants`
+    /// refuses. A pick no candidate is named, as any is with a tool that
+    /// cannot run a mutant by name, is refused before anything runs; the tool
+    /// runs only the picks, each by its anchored name, and each pick gets its
+    /// outcome. The same picks of the same tree do not run again.
     ///
     /// `--mutants` with no cached test run of the tree runs the tests at its
     /// own (background) priority: that run is `untimed`, and holds no
@@ -939,10 +939,6 @@ pub(crate) mod t {
         assert!(candidates(repo, &cfg, &tree(repo)).is_err());
         git(repo, &["branch", "base"]);
         cfg.check.target = Some("base".into());
-        // A tool that cannot run a mutant by name: refused up front.
-        let mut unnamed = cfg.clone();
-        unnamed.suites[0].overrides.mutants_pick_flag = Some(String::new());
-        assert!(refused(&unnamed, &[KILLED]).contains("cannot list a change's mutants and run them by name"));
         // No source line added: nothing listed, the tool not run.
         assert_eq!(candidates(repo, &cfg, &tree(repo)).unwrap()["rust"], []);
         assert!(!repo.join(OUT).join("rust/list-args").exists());
@@ -960,6 +956,10 @@ pub(crate) mod t {
         let patch = std::fs::read_to_string(&diff).unwrap();
         assert!(patch.contains("+    age >= 18 // x") && patch.contains("+++ b/src/new.rs"), "{patch}");
 
+        // A tool that cannot run a mutant by name lists none, so no name is a pick of its suite.
+        let mut unnamed = cfg.clone();
+        unnamed.suites[0].overrides.mutants_pick_flag = Some(String::new());
+        assert!(refused(&unnamed, &[KILLED]).contains(&format!("no mutant of the change is named `{KILLED}`")));
         // Not listed, or picked twice: refused, nothing run.
         let refusal = refused(&cfg, &[KILLED, "src/lib.rs:99:1: replace nothing", KILLED]);
         assert!(refusal.contains("no mutant of the change is named `src/lib.rs:99:1: replace nothing`"), "{refusal}");

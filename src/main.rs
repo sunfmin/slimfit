@@ -122,12 +122,12 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
                     "give each pick's name to `--mutants`, in the order of `--why`",
                 ));
             }
-            measure::refuse_unpickable(&s.cfg)?;
             let candidates = measure::candidates(&repo, &s.cfg, &s.tree)?;
             let listing = listing::of(&candidates, &Default::default(), &function);
             let next = listing.next();
             let mut answer = serde_json::to_value(&listing)?;
             answer["landing"] = serde_json::to_value(landing::hold(&repo, &s.cfg, &s.tree, false)?)?;
+            answer["notes"] = measure::left_out(&s.cfg, "listed").into();
             answer["next"] = next.into();
             Ok((answer, EXIT_OK))
         }
@@ -297,15 +297,12 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
 /// tasks; with the suites whose tool cannot run a mutant by name named.
 fn sampled_of(s: &Session, m: &model::Measurement, n: usize) -> Result<serde_json::Value> {
     let sampled = measure::sample::sample(&s.repo, &s.tree, &s.cfg, m, n, &s.base.kept_mutants)?;
-    let notes: Vec<String> = (measure::unpickable(&s.cfg).iter())
-        .map(|s| format!("mutants not sampled in suite {s}: its mutation tool cannot run a mutant by name"))
-        .collect();
     Ok(json!({
         "record": sampled.sample,
         "path": sampled.sample.file()?.0,
         "counts": sampled.counts(),
         "tasks": tasks::sampled(&sampled),
-        "notes": notes,
+        "notes": measure::left_out(&s.cfg, "sampled"),
     }))
 }
 
