@@ -6,6 +6,7 @@ use crate::config::{MutantTests, Report, Suite};
 use crate::formats::{CoverageFormat, MutantsFormat, ReachFormat, TestsFormat};
 use crate::tools::*;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
@@ -41,6 +42,21 @@ impl Preset {
     /// The preset whose project root a file of this name marks.
     pub fn marked_by(file_name: &str) -> Option<Preset> {
         MARKERS.iter().find(|(m, _)| *m == file_name).map(|(_, p)| *p)
+    }
+
+    /// Where the language's tools are looked for after PATH, in order: where
+    /// their installers put them, which a daemon's PATH lacks. A suite's
+    /// commands run with these at the end of PATH, so what PATH has wins and
+    /// a tool another starts (turtles' moon) is found too.
+    pub fn tool_dirs(self) -> Vec<PathBuf> {
+        let dir = |var: &str, under: &str| {
+            std::env::var_os(var).filter(|v| !v.is_empty()).map(|v| PathBuf::from(v).join(under))
+        };
+        match self {
+            // As `MOON_PLACES` says.
+            Preset::Moonbit => dir("MOON_HOME", "bin").into_iter().chain(dir("HOME", ".moon/bin")).collect(),
+            _ => vec![],
+        }
     }
 
     /// The defaults for the language: the tools its community uses, each run
@@ -194,14 +210,18 @@ impl Preset {
                     // Builds the instrumented tests as the test run does, and runs none.
                     build_command: "eval \"moon test --build-only --enable-coverage $SLIMFIT_TEST_ARGS\" > /dev/null"
                         .into(),
-                    test_command: MOONBIT_TEST.replace("{MOON_TEST}", MOON_TEST).replace("{COBERTURA}", COBERTURA),
+                    test_command: MOONBIT_TEST
+                        .replace("{MOON_TEST}", MOON_TEST)
+                        .replace("{COBERTURA}", COBERTURA)
+                        .replace("{MOON_PLACES}", MOON_PLACES),
                     tests_report: report(TestsFormat::MoonTest, &format!("$SLIMFIT_OUT/{MOON_TEST}")),
                     coverage_report: report(CoverageFormat::Cobertura, &format!("$SLIMFIT_OUT/{COBERTURA}")),
                     // The driver is written out, then run; the flags slimfit gives follow.
                     mutants_command: format!(
                         "f=\"$SLIMFIT_OUT/moonbit-mutants.py\"; cat > \"$f\" <<'DRIVER'\n{MOONBIT_MUTANTS}DRIVER\n\
                          uv run --no-project python \"$f\" --turtles '{TURTLES}' --output \"$SLIMFIT_OUT/{TURTLES_OUTCOMES}\""
-                    ),
+                    )
+                    .replace("{MOON_PLACES}", MOON_PLACES),
                     mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{TURTLES_OUTCOMES}")),
                     mutants_diff_flag: "--in-diff".into(),
                     mutants_pick_flag: "-F".into(),

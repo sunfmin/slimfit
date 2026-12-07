@@ -44,6 +44,9 @@ gpui-mbt/turtles.mbt#55.
   turtles whose `--help` has no `--only` (the fork's `--version` is
   mooncakes' 0.5.1 too); the driver refuses one, naming the `moon install`
   that fixes it.
+- slimfit finds `moon` and `turtles` where their installers put them, after
+  PATH (`Preset::tool_dirs`), not each repo's gate or a daemon's PATH: a
+  promotion's listing is run with no line of the repo's to set one.
 - Each pick runs every test (`mutants_tests = "all"`): moon records no
   test's functions.
 - turtles' listing format and report are read as text and JSON; a change

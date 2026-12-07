@@ -3,6 +3,7 @@
 //! host, changes nothing, and answers each finding with its fix.
 
 use crate::config::{self, Suite};
+use crate::preset::Preset;
 use crate::ratchet;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -59,6 +60,9 @@ pub struct Host {
     /// directory (where `cargo install` puts cargo's subcommands).
     #[serde(skip)]
     pub path: Vec<PathBuf>,
+    /// The directories searched after those for a suite of a preset.
+    #[serde(skip)]
+    pub tool_dirs: fn(Preset) -> Vec<PathBuf>,
     /// Whether a Java development kit is installed (Gradle needs one).
     #[serde(skip)]
     pub jdk: bool,
@@ -80,19 +84,14 @@ impl Host {
         let (load, cores) = load();
         let path = tool_path();
         let jdk = jdk(&path);
-        Host { load, cores, path, jdk }
+        Host { load, cores, path, tool_dirs: Preset::tool_dirs, jdk }
     }
+}
 
-    fn has(&self, exe: &str) -> bool {
-        find(&self.path, exe).is_some()
-    }
-
-    /// Whether `exe`'s `--help` prints `text`.
-    fn helps(&self, exe: &str, text: &str) -> bool {
-        find(&self.path, exe)
-            .and_then(|p| std::process::Command::new(p).arg("--help").output().ok())
-            .is_some_and(|o| [o.stdout, o.stderr].iter().any(|b| String::from_utf8_lossy(b).contains(text)))
-    }
+/// Whether `exe`'s `--help` prints `text`.
+fn helps(exe: &Path, text: &str) -> bool {
+    let help = std::process::Command::new(exe).arg("--help").output();
+    help.is_ok_and(|o| [o.stdout, o.stderr].iter().any(|b| String::from_utf8_lossy(b).contains(text)))
 }
 
 /// Where tools are looked for: PATH, then cargo's own bin directory, where
@@ -163,12 +162,7 @@ const TOOLS: &[Tool] = &[
     tool("swiftc ", Some("swiftc"), SWIFT_INSTALL),
     tool("npx ", Some("npx"), "install Node.js: `brew install node`"),
     tool("uv run", Some("uv"), "`brew install uv`"),
-    tool(
-        "moon ",
-        Some("moon"),
-        "install MoonBit: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`, then put \
-                  `~/.moon/bin` on PATH",
-    ),
+    tool("moon ", Some("moon"), "install MoonBit: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`"),
     // The MoonBit preset's mutants tool: our fork, which runs mutants by id, as its driver checks (ADR 0023).
     Tool { help: Some(crate::tools::TURTLES_FLAG), ..tool("turtles", Some("turtles"), "`moon install {TURTLES}`") },
     tool("gradlew", None, "`brew install openjdk@21`, then set `JAVA_HOME` to it"),
@@ -417,6 +411,7 @@ fn tools(suites: &[Suite], host: &Host) -> Vec<Finding> {
     let mut out = Vec::new();
     for s in suites {
         let mut seen = Vec::new();
+        let path = [host.path.clone(), (host.tool_dirs)(s.preset)].concat();
         let commands = [
             (&s.build_command, "build command"),
             (&s.test_command, "test command"),
@@ -428,10 +423,10 @@ fn tools(suites: &[Suite], host: &Host) -> Vec<Finding> {
                 if seen.contains(&name) {
                     continue;
                 }
-                let lacks = match (t.exe, t.help) {
-                    (Some(e), _) if !host.has(e) => "is not installed",
-                    (None, _) if !host.jdk => "is not installed",
-                    (Some(e), Some(flag)) if !host.helps(e, flag) => &format!("has no `{flag}`"),
+                let exe = t.exe.and_then(|e| find(&path, e));
+                let lacks = match (&exe, t.help) {
+                    (None, _) if t.exe.is_some() || !host.jdk => "is not installed",
+                    (Some(e), Some(flag)) if !helps(e, flag) => &format!("has no `{flag}`"),
                     _ => continue,
                 };
                 seen.push(name);
@@ -485,7 +480,7 @@ mod tests {
 
     /// An idle host with a JDK and the tools in `bin`.
     fn host(bin: &tempfile::TempDir) -> Host {
-        Host { load: 0.5, cores: 8, path: vec![bin.path().into()], jdk: true }
+        Host { load: 0.5, cores: 8, path: vec![bin.path().into()], tool_dirs: |_| vec![], jdk: true }
     }
 
     fn install(bin: &Path, exe: &str) {

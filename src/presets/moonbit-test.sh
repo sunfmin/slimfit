@@ -7,6 +7,7 @@
 # without them moon tests the module's `preferred_target`, or wasm-gc.
 # With no test at all moon records no coverage and refuses to report it:
 # the report is then empty, and slimfit counts every source line unrun.
+command -v moon > /dev/null || { echo 'moon is not {MOON_PLACES}: `slimfit doctor` names its install' >&2; exit 127; }
 moon coverage clean > /dev/null 2>&1
 eval "moon test --enable-coverage -v $SLIMFIT_TEST_ARGS" > "$SLIMFIT_OUT/{MOON_TEST}"
 rc=$?
