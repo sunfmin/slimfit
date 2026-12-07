@@ -304,8 +304,7 @@ pub(super) fn mutate_picks(
         command.push_str(&format!(" {} {}", suite.mutants_pick_flag, quoted(&anchored(&p.name))));
     }
     let prefix = run.prefix();
-    let files: BTreeSet<&str> =
-        listed.candidates.iter().filter(|c| picks.iter().any(|p| p.name == c.name)).map(|c| c.file.as_str()).collect();
+    let files: BTreeSet<&str> = listed.candidates.iter().map(|c| c.file.as_str()).collect();
     let files = files.into_iter().map(|f| f.strip_prefix(&prefix).unwrap_or(f).to_string()).collect();
     let env = selecting(run, tested, &command, files, picks, stop)?;
     let reported = mutate(run, resolver, &command, &env)?;
@@ -689,6 +688,24 @@ mod t {
         assert_eq!(p.iter().map(|p| &p.name).collect::<Vec<_>>(), names.iter().collect::<Vec<_>>());
         assert!(Mutants::of(names, vec!["w".into(); 11]).is_err());
         assert_eq!(Mutants::of(vec![], vec![]).unwrap(), Mutants::None);
+    }
+
+    /// A listing its tool failed on plans nothing, whatever it printed:
+    /// every mutant then runs every test.
+    #[test]
+    fn a_failed_listing_chooses_no_tests() {
+        let d = tempfile::tempdir().unwrap();
+        let (suite, list) = (
+            Preset::Rust.suite(),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports/mutants.list.json"),
+        );
+        let run = Run::new(d.path(), &suite, d.path().to_path_buf());
+        let tested = SuiteMeasurement { reach: Some(Reach::default()), ..Default::default() };
+        let exits = |code: i32| {
+            planned(&run, &tested, &format!("f() {{ cat '{}'; return {code}; }}; f", list.display())).unwrap()
+        };
+        assert_eq!(exits(0).unwrap().0.functions.len(), 5);
+        assert!(exits(1).unwrap_err().starts_with("its mutation tool listed no mutants (log "));
     }
 
     /// cargo-mutants copies a Rust suite beside its root only when its

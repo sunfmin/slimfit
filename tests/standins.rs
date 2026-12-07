@@ -927,7 +927,8 @@ fn rust_keeps_a_test_out_of_mutant_runs() {
 /// answer names it; one that passes there unmutated (`adds`) still does.
 fn rust_kills_no_mutant_by_a_test_that_fails_unmutated() {
     let s = Sample::new(&RUST);
-    let toml = "[[suite]]\nname = \"rust\"\npreset = \"rust\"\nmutants_tests = \"all\"\n";
+    let toml = "[[suite]]\nname = \"rust\"\npreset = \"rust\"\nmutants_tests = \"all\"\n\
+                [check]\nmutants_target = \"origin/main\"\n";
     std::fs::write(s.repo.join("slimfit.toml"), toml).unwrap();
     s.ok(&["init"]);
     git(&s.repo, &["add", "-A"]);
@@ -944,6 +945,14 @@ fn rust_kills_no_mutant_by_a_test_that_fails_unmutated() {
     assert_eq!(mutated["failing_unmutated"], serde_json::json!(["calc::tests::triples"]), "{check:#}");
     let mutants = s.take().into_iter().rfind(|c| c.step == "cargo mutants").unwrap();
     assert!(mutants.args.windows(2).any(|w| w == ["--timeout", "14400"]), "{mutants:?}");
+    // A sample's record names it too. Every test on every mutant: its run
+    // cannot stop early, so it holds no replacements.
+    git(&s.repo, &["commit", "-qam", "a change"]);
+    let (_, check, stderr) = s.slimfit(&["check", "--sample", "2", "--target", "origin/main"]);
+    let failing = &check["sampled"]["record"]["failing_unmutated"];
+    assert_eq!(*failing, serde_json::json!({"rust": ["calc::tests::triples"]}), "{check:#}\n{stderr}");
+    let mutants = s.take().into_iter().rfind(|c| c.step == "cargo mutants").unwrap();
+    assert_eq!(mutants.args.iter().filter(|a| *a == "-F").count(), 2, "{mutants:?}");
 }
 
 /// A MoonBit suite's `test_args` reach every `moon test`: the build's, the

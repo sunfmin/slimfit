@@ -244,7 +244,7 @@ impl Span {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct SuiteMeasurement {
     pub suite: String,
     pub metrics: Metrics,
