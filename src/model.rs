@@ -193,36 +193,28 @@ pub enum Source {
     Sampled,
 }
 
-/// The lines of one file a suite's coverage counts, each as runs of
-/// consecutive line numbers, first to last.
+/// The lines of one file a suite's coverage counts, as runs of consecutive
+/// line numbers, first to last: `(first, last, ran)`, `ran` whether its
+/// tests ran them.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-pub struct FileLines {
-    pub ran: Vec<(u32, u32)>,
-    pub unrun: Vec<(u32, u32)>,
-}
+pub struct FileLines(pub Vec<(u32, u32, bool)>);
 
 impl FileLines {
     /// From each counted line's hits.
     pub fn of(hits: &BTreeMap<u32, u64>) -> Self {
-        let runs = |ran: bool| {
-            let mut out: Vec<(u32, u32)> = Vec::new();
-            for (&n, _) in hits.iter().filter(|(_, h)| (**h > 0) == ran) {
-                match out.last_mut() {
-                    Some((_, end)) if *end + 1 == n => *end = n,
-                    _ => out.push((n, n)),
-                }
+        let mut out: Vec<(u32, u32, bool)> = Vec::new();
+        for (&n, &h) in hits {
+            match out.last_mut() {
+                Some((_, end, ran)) if *end + 1 == n && *ran == (h > 0) => *end = n,
+                _ => out.push((n, n, h > 0)),
             }
-            out
-        };
-        Self { ran: runs(true), unrun: runs(false) }
+        }
+        Self(out)
     }
 
-    pub fn runs(&self, line: u32) -> bool {
-        self.ran.iter().any(|&(a, b)| (a..=b).contains(&line))
-    }
-
-    pub fn leaves_unrun(&self, line: u32) -> bool {
-        self.unrun.iter().any(|&(a, b)| (a..=b).contains(&line))
+    /// Whether its tests ran `line`; `None` where the coverage does not count it.
+    pub fn ran(&self, line: u32) -> Option<bool> {
+        self.0.iter().find(|(a, b, _)| (*a..=*b).contains(&line)).map(|r| r.2)
     }
 }
 
