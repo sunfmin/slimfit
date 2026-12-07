@@ -1,0 +1,28 @@
+{
+  "tree": "59ef4b319af4529097bf6964789037d8e1d80618+d1fba762150c532c",
+  "picker": "codex:01a2509c-f4a4-7fb0-af35-efa755bed367:default",
+  "author": "claude-code:27571594-5c01-583c-a86b-5f01f7705a6d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/measure.rs:91:45: replace && with || in cached",
+        "why": "The coverage cases use matching snapshots, so stale timing data from the right suites could still be accepted.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure.rs:82:5: replace cached -> Option<Measurement> with None",
+        "why": "Fresh measurement can reproduce the expected tasks and metrics, masking a cache miss on every call.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/model.rs:208:40: replace match guard *end + 1 == n && *ran == (h > 0) with false in FileLines::of",
+        "why": "One record per line preserves every coverage lookup while defeating range compression in the saved measurement.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 77
+}

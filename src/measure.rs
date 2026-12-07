@@ -89,7 +89,9 @@ pub fn cached(repo: &Path, tree: &crate::landing::Tree, cfg: &Config) -> Option<
         .ok()
         .and_then(|text| serde_json::from_str::<Timed>(&text).ok())
         .filter(|t| t.content == wt.content && same_suites(&t.measurement));
-    retimed(tested, timed_run.map(|t| t.measurement), &wt.key)
+    let mut m = retimed(tested, timed_run.map(|t| t.measurement), &wt.key)?;
+    cut(&mut m.suites, |f| std::fs::read_to_string(repo.join(f)).ok());
+    Some(m)
 }
 
 /// The measurement of the tree as it is now: from the cache when it was
@@ -144,7 +146,8 @@ pub fn current(repo: &Path, tree: &crate::landing::Tree, cfg: &Config, opts: &Op
         suites.push(r.map_err(|e| fault::within(&format!("suite {}", s.name), e)));
     }
     // Every suite is measured, so one that fails does not hide another's faults.
-    let suites = fault::all(suites)?;
+    let mut suites = fault::all(suites)?;
+    cut(&mut suites, |f| std::fs::read_to_string(repo.join(f)).ok());
     let m = Measurement { tree: key, with_mutants: with_mutants || kept, suites };
     if !opts.dry_run {
         std::fs::write(&cache, serde_json::to_string_pretty(&m)?)?;
@@ -606,7 +609,9 @@ pub(crate) fn reduce(
         suite: suite.name.clone(),
         metrics,
         tests,
+        untested: uncovered.clone(),
         uncovered,
+        lines: lines.iter().map(|(f, hits)| (f.clone(), FileLines::of(hits))).collect(),
         mutants: Vec::new(),
         reach,
         mutated: None,
@@ -754,12 +759,64 @@ fn spans(file: &str, hits: &BTreeMap<u32, u64>, functions: &[Function], text: Op
     out.extend(open);
     for s in &mut out {
         s.function = functions.iter().filter(|f| f.line <= s.start).max_by_key(|f| f.line).map(|f| f.name.clone());
-        s.hash = text.and_then(|t| {
-            let lines: Vec<&str> = t.lines().collect();
-            Some(crate::test_shape::fnv(&lines.get(s.start as usize - 1..s.end as usize)?.join("\n")))
-        });
+        s.hash = span_hash(text, s.start, s.end);
     }
     out
+}
+
+/// A hash of lines `start` to `end` of `text`: what a kept span holds to.
+fn span_hash(text: Option<&str>, start: u32, end: u32) -> Option<String> {
+    let lines: Vec<&str> = text?.lines().collect();
+    Some(crate::test_shape::fnv(&lines.get(start as usize - 1..end as usize)?.join("\n")))
+}
+
+/// Sets each suite's `untested`: its uncovered spans, less the lines no
+/// `uncovered` task is due for: those another suite counting the file runs (a line any suite runs is
+/// tested), and those an earlier suite leaves unrun too (a line no suite
+/// runs is proposed once, by the first suite that counts it). A span that
+/// lost a line is split there, each piece hashed by its text as `read`
+/// gives it, and named after its span's function only when it starts where
+/// the span does. A suite's span with no record of its lines stays whole.
+pub fn cut(suites: &mut [SuiteMeasurement], read: impl Fn(&str) -> Option<String>) {
+    let mut out = Vec::new();
+    for (i, s) in suites.iter().enumerate() {
+        let mut spans = Vec::new();
+        for sp in &s.uncovered {
+            let Some(own) = s.lines.get(&sp.file) else {
+                spans.push(sp.clone());
+                continue;
+            };
+            let unrun: Vec<u32> = (sp.start..=sp.end).filter(|n| own.ran(*n) == Some(false)).collect();
+            let others = suites.iter().enumerate().filter(|(j, _)| *j != i);
+            let others: Vec<_> = others.filter_map(|(j, o)| Some((j, o.lines.get(&sp.file)?))).collect();
+            let taken =
+                |n: &u32| others.iter().any(|(j, o)| o.ran(*n) == Some(true) || (*j < i && o.ran(*n).is_some()));
+            let pieces: Vec<&[u32]> = unrun.split(taken).filter(|p| !p.is_empty()).collect();
+            if let [p] = pieces.as_slice()
+                && p.len() as u64 == sp.lines
+            {
+                spans.push(sp.clone());
+                continue;
+            }
+            let text = if pieces.is_empty() { None } else { read(&sp.file) };
+            for p in pieces {
+                let (start, end) = (p[0], p[p.len() - 1]);
+                spans.push(Span {
+                    file: sp.file.clone(),
+                    start,
+                    end,
+                    lines: p.len() as u64,
+                    function: sp.function.clone().filter(|_| start == sp.start),
+                    hash: span_hash(text.as_deref(), start, end),
+                });
+            }
+        }
+        spans.sort_by(|a, b| b.lines.cmp(&a.lines).then(a.file.cmp(&b.file)).then(a.start.cmp(&b.start)));
+        out.push(spans);
+    }
+    for (s, spans) in suites.iter_mut().zip(out) {
+        s.untested = spans;
+    }
 }
 
 #[cfg(test)]
@@ -1175,6 +1232,46 @@ pub(crate) mod t {
         assert_eq!(r.resolve("/r/svc/other/a.go").as_deref(), Some("svc/other/a.go"));
         assert_eq!(r.resolve("com/x/A.kt").as_deref(), Some("app/src/main/kotlin/com/x/A.kt"));
         assert_eq!(r.resolve("/rustc/library/core/src/x.rs"), None);
+    }
+
+    /// A later suite's span loses only the lines an earlier suite leaves
+    /// unrun or another runs: lines the earlier one does not count stay,
+    /// across a line neither counts; an untouched span stays as measured.
+    #[test]
+    fn cut_leaves_what_no_suite_runs_once() {
+        let suite = |name: &str, hits: &[(u32, u64)]| {
+            let hits: BTreeMap<u32, u64> = hits.iter().copied().collect();
+            let mut uncovered = spans("f", &hits, &[], None);
+            uncovered.iter_mut().for_each(|s| s.hash = Some("h".into()));
+            let lines = [("f".to_string(), FileLines::of(&hits))].into();
+            let metrics = Metrics::default();
+            SuiteMeasurement {
+                suite: name.into(),
+                metrics,
+                tests: vec![],
+                uncovered,
+                lines,
+                untested: vec![],
+                mutants: vec![],
+                reach: None,
+                mutated: None,
+                command_seconds: 0.0,
+                startup_seconds: 0.0,
+                untimed: false,
+            }
+        };
+        // `b` counts neither 1 nor 2; 3 is a blank to both.
+        let mut s = [
+            suite("b", &[(4, 0), (5, 0), (6, 1), (8, 0), (9, 0)]),
+            suite("a", &[(1, 0), (2, 0), (4, 0), (5, 0), (6, 0), (7, 1)]),
+        ];
+        cut(&mut s, |_| Some("1\n2\n3\n4\n5\n".into()));
+        let at = |s: &SuiteMeasurement| {
+            s.untested.iter().map(|s| (s.start, s.end, s.lines, s.hash.clone())).collect::<Vec<_>>()
+        };
+        let h = |t: &str| Some(crate::test_shape::fnv(t));
+        assert_eq!(at(&s[0]), [(4, 5, 2, Some("h".into())), (8, 9, 2, Some("h".into()))]);
+        assert_eq!(at(&s[1]), [(1, 2, 2, h("1\n2"))]);
     }
 
     #[test]

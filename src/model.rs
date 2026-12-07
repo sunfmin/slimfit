@@ -193,6 +193,31 @@ pub enum Source {
     Sampled,
 }
 
+/// The lines of one file a suite's coverage counts, as runs of consecutive
+/// line numbers, first to last: `(first, last, ran)`, `ran` whether its
+/// tests ran them.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct FileLines(pub Vec<(u32, u32, bool)>);
+
+impl FileLines {
+    /// From each counted line's hits.
+    pub fn of(hits: &BTreeMap<u32, u64>) -> Self {
+        let mut out: Vec<(u32, u32, bool)> = Vec::new();
+        for (&n, &h) in hits {
+            match out.last_mut() {
+                Some((_, end, ran)) if *end + 1 == n && *ran == (h > 0) => *end = n,
+                _ => out.push((n, n, h > 0)),
+            }
+        }
+        Self(out)
+    }
+
+    /// Whether its tests ran `line`; `None` where the coverage does not count it.
+    pub fn ran(&self, line: u32) -> Option<bool> {
+        self.0.iter().find(|(a, b, _)| (*a..=*b).contains(&line)).map(|r| r.2)
+    }
+}
+
 /// A run of uncovered lines in one file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Span {
@@ -221,6 +246,16 @@ pub struct SuiteMeasurement {
     pub metrics: Metrics,
     pub tests: Vec<TestCase>,
     pub uncovered: Vec<Span>,
+    /// Per source file, the lines its coverage report counts: which its
+    /// tests ran and which they did not. What `measure::untested` reads
+    /// across suites; empty in a measurement from before it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub lines: BTreeMap<String, FileLines>,
+    /// The spans of `uncovered` an `uncovered` task is due for, as
+    /// `measure::untested` cuts them across the measurement's suites: set
+    /// where a measurement is taken or read, never stored.
+    #[serde(skip)]
+    pub untested: Vec<Span>,
     /// Empty when mutants were not run.
     pub mutants: Vec<Mutant>,
     /// What each test ran, when the test run records coverage per test (the

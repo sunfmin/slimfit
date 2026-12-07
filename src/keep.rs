@@ -112,7 +112,7 @@ fn keep(
         }
         let m = keep_measurement(s, measured)?;
         let found = m.suites.iter().find_map(|m| {
-            let sp = m.uncovered.iter().find(|sp| (sp.file.as_str(), sp.start, sp.end) == (file, start, end))?;
+            let sp = m.untested.iter().find(|sp| (sp.file.as_str(), sp.start, sp.end) == (file, start, end))?;
             Some((m.suite.clone(), sp.clone(), sp.hash.clone()?))
         });
         let Some((suite, sp, hash)) = found else {
