@@ -240,14 +240,16 @@ mod t {
     #[test]
     fn a_file_declared_in_an_inline_cfg_test_module_is_test_code() {
         let tree: Vec<String> =
-            ["src/a.rs", "src/a/t/x.rs", "src/a/t/y/mod.rs", "src/a/t/n/z.rs", "src/a/p/x.rs"].map(String::from).into();
+            ["src/a.rs", "src/a/t/x.rs", "src/a/t/y/mod.rs", "src/a/t/n/z.rs", "src/a/q.rs", "src/a/p/x.rs"]
+                .map(String::from)
+                .into();
         let text = |f: &str| {
             Some(
                 match f {
                     "src/a.rs" => concat!(
-                        "#[cfg(test)]\nmod t {\n    fn s() { let _ = \"}\"; }\n    mod x;\n",
-                        "    #[cfg(test)]\n    mod y;\n    mod n {\n        mod z;\n    }\n}\n",
-                        "pub mod p {\n    mod x;\n}\n"
+                        "#[cfg(test)]\nmod t {\n    fn s() { let _ = \"}\"; }\n    pub mod x;\n",
+                        "    #[cfg(test)]\n    pub(super) mod y;\n    mod n {\n        mod z;\n    }\n}\n",
+                        "#[cfg(test)]\nmod q;\npub mod p {\n    mod x;\n}\n"
                     ),
                     _ => "fn t() {}\n",
                 }
@@ -257,6 +259,6 @@ mod t {
         let c = Classifier::new(&Preset::Rust.suite(), Path::new("."), &tree, text).unwrap();
         let kinds = tree.iter().map(|f| c.kind(f)).collect::<Vec<_>>();
         let (s, t) = (Some(Kind::Source), Some(Kind::Test));
-        assert_eq!(kinds, [s, t, t, t, s]);
+        assert_eq!(kinds, [s, t, t, t, t, s]);
     }
 }
