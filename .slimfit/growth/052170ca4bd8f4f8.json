@@ -1,0 +1,10 @@
+{
+  "tree": "34ad44a52400219c4cbc2484c1ebb3ddd106122f+d1fba762150c532c",
+  "lines": 191,
+  "serves": "slimfit#276",
+  "considered": "cargo-mutants own baseline run (its cost follows the suite), the test run archived binaries (built in the tree, they may start the mutated program), the JUnit reader (reused), the filterset and plan code of select.rs (reused)",
+  "reviewer": "codex:01a25255-9f94-7ce2-9377-d8894f319119:default",
+  "author": "claude-code:20d30e0c-d055-51d5-9a83-ce3aaec0f419:opus",
+  "cut": "In src/measure/mutants.rs, have planned log why selection fell back and return Result<Option<(Plan, String)>>, so selecting can install the Rust fallback or return without carrying an error string through a second Result. In src/select.rs, reuse one binary-and-test predicate renderer for selection filters and timeout overrides. In examples/standin/main.rs, write build and test outcomes to one per-mutant status file, preserving fixture verdicts when outcome simulation is off, and delete the separate caught and unviable file plumbing.",
+  "answer": "All three made: planned returns an Option and says why itself, one() renders the predicate for both, and the stand-in writes one file of phases."
+}

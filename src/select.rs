@@ -12,14 +12,21 @@
 //! the functions around that line from the plan slimfit wrote, and runs the
 //! real nextest on only those. Whatever it cannot tell (no file differs, a
 //! line in no listed function, a function no profile names) runs every
-//! test: never fewer tests than a mutant may need.
+//! test: never fewer tests than a mutant may need. When they fail, it asks
+//! which of them pass there with no mutant ([`unmutated`]): only those
+//! catch it.
 
+mod unmutated;
+
+use crate::formats::JunitCase;
 use crate::model::{Reach, TestCase};
+use crate::tools::{NEXTEST_JUNIT, NEXTEST_STORE};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use unmutated::{Code, Known, Ran, Test, Tests};
 
 /// The environment variable naming the plan the shim reads.
 pub const PLAN_ENV: &str = "SLIMFIT_SELECT";
@@ -33,11 +40,19 @@ pub const SHIM: &str = "cargo-nextest";
 /// mutant is caught.
 pub const TIMEOUT_FLOOR: f64 = 5.0;
 pub const TIMEOUT_FACTOR: f64 = 5.0;
+/// The timeout, in seconds, of a test whose duration is not known.
+const TIMEOUT_UNKNOWN: u64 = 300;
+
+/// What the shim found of the tests with no mutant, beside the plan.
+const UNMUTATED: &str = "unmutated.json";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Plan {
     /// The suite's root: the unmutated files a build directory is compared with.
     pub root: PathBuf,
+    /// The files its mutants are in, relative to `root`.
+    #[serde(default)]
+    pub files: Vec<String>,
     pub tests: Vec<PlanTest>,
     pub functions: Vec<PlanFunction>,
     /// A sample's stop, when the run holds more mutants than it wants.
@@ -174,7 +189,7 @@ pub fn plan(
         };
         functions.push(PlanFunction { file: file.into(), start, end, tests });
     }
-    Ok(Plan { root: root.into(), tests: plan_tests, functions, budget: None })
+    Ok(Plan { root: root.into(), files: Vec::new(), tests: plan_tests, functions, budget: None })
 }
 
 /// The tests that ran a line of `file` in `lines`, from the lines each test
@@ -192,30 +207,41 @@ fn ran_lines(reach: &Reach, file: &str, lines: std::ops::RangeInclusive<u32>) ->
     Some((0..each.len() as u32).filter(|i| ran(&each[*i as usize])).collect())
 }
 
-/// The tests to run in build directory `dir`, and why: `None` runs every
-/// test.
-pub fn choose(plan: &Plan, dir: &Path) -> (Option<BTreeSet<u32>>, String) {
-    let files: BTreeSet<&str> = plan.functions.iter().map(|f| f.file.as_str()).collect();
-    for file in files {
-        let (Ok(mutated), Ok(own)) =
-            (std::fs::read_to_string(dir.join(file)), std::fs::read_to_string(plan.root.join(file)))
-        else {
-            continue;
-        };
-        let Some(line) = first_difference(&own, &mutated) else { continue };
-        let around: Vec<&PlanFunction> =
-            plan.functions.iter().filter(|f| f.file == file && f.start <= line && line <= f.end).collect();
-        if around.is_empty() {
-            return (None, format!("{file}:{line} is in no function cargo-mutants listed: every test runs"));
-        }
-        if around.iter().any(|f| f.tests.is_none()) {
-            return (None, format!("{file}:{line}: no test profile names its function: every test runs"));
-        }
-        let chosen: BTreeSet<u32> = around.iter().flat_map(|f| f.tests.iter().flatten().copied()).collect();
-        let why = format!("{file}:{line}: {} of {} tests run its function", chosen.len(), plan.tests.len());
-        return (Some(chosen), why);
+/// The mutant applied in a build directory: the file it is in, the first
+/// line it changes, and that file's text without it and with it.
+struct Applied<'a> {
+    file: &'a str,
+    line: u32,
+    own: String,
+    mutated: String,
+}
+
+/// The mutant applied in build directory `dir`, if a file there differs
+/// from the suite's own.
+fn applied<'a>(plan: &'a Plan, dir: &Path) -> Option<Applied<'a>> {
+    plan.files.iter().find_map(|file| {
+        let mutated = std::fs::read_to_string(dir.join(file)).ok()?;
+        let own = std::fs::read_to_string(plan.root.join(file)).ok()?;
+        Some(Applied { file, line: first_difference(&own, &mutated)?, own, mutated })
+    })
+}
+
+/// The tests to run on the mutant applied, and why: `None` runs every test.
+fn choose(plan: &Plan, applied: Option<&Applied>) -> (Option<BTreeSet<u32>>, String) {
+    let Some(Applied { file, line, .. }) = applied else {
+        return (None, "no file differs from the suite's own: every test runs".into());
+    };
+    let around: Vec<&PlanFunction> =
+        plan.functions.iter().filter(|f| f.file == *file && f.start <= *line && *line <= f.end).collect();
+    if around.is_empty() {
+        return (None, format!("{file}:{line} is in no function cargo-mutants listed: every test runs"));
     }
-    (None, "no file differs from the suite's own: every test runs".into())
+    if around.iter().any(|f| f.tests.is_none()) {
+        return (None, format!("{file}:{line}: no test profile names its function: every test runs"));
+    }
+    let chosen: BTreeSet<u32> = around.iter().flat_map(|f| f.tests.iter().flatten().copied()).collect();
+    let why = format!("{file}:{line}: {} of {} tests run its function", chosen.len(), plan.tests.len());
+    (Some(chosen), why)
 }
 
 /// The first line (from 1) where `b` differs from `a`.
@@ -233,14 +259,29 @@ fn first_difference(a: &str, b: &str) -> Option<u32> {
     }
 }
 
-/// A nextest filterset matching exactly the tests `chosen`.
-pub fn filter(plan: &Plan, chosen: &BTreeSet<u32>) -> String {
-    chosen
-        .iter()
-        .filter_map(|i| plan.tests.get(*i as usize))
-        .map(|t| format!("(binary_id(={}) & test(={}))", escape(&t.binary), escape(&t.name)))
-        .collect::<Vec<_>>()
-        .join(" | ")
+/// A nextest filterset matching test `name` of `binary` alone.
+fn one(binary: &str, name: &str) -> String {
+    format!("binary_id(={}) & test(={})", escape(binary), escape(name))
+}
+
+/// A nextest filterset matching exactly `tests`.
+fn filter<'a>(tests: impl IntoIterator<Item = &'a Test>) -> String {
+    tests.into_iter().map(|t| format!("({})", one(&t.binary, &t.name))).collect::<Vec<_>>().join(" | ")
+}
+
+/// `args` with their own flags of when a failure stops the run (before
+/// `--`; nextest takes one) replaced: none does.
+fn whatever_fails(args: &mut Vec<OsString>) {
+    let end = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    let mut number = false;
+    let mut kept: Vec<OsString> = args.drain(..end).collect();
+    kept.retain(|a| {
+        let a = a.to_string_lossy();
+        let flag = matches!(&*a, "--no-fail-fast" | "--nff" | "--fail-fast" | "--ff" | "--max-fail");
+        !std::mem::replace(&mut number, a == "--max-fail") && !flag && !a.starts_with("--max-fail=")
+    });
+    kept.push("--no-fail-fast".into());
+    args.splice(..0, kept);
 }
 
 /// `filter` within the filtersets `args` give before `--` (a suite's
@@ -268,28 +309,27 @@ fn escape(s: &str) -> String {
 }
 
 /// nextest configuration giving each test of `chosen` (every test: `None`)
-/// its own timeout, after which it is ended and fails.
-pub fn timeouts(plan: &Plan, chosen: Option<&BTreeSet<u32>>) -> String {
-    let mut out = String::new();
-    for (i, t) in plan.tests.iter().enumerate() {
-        if chosen.is_some_and(|c| !c.contains(&(i as u32))) {
-            continue;
-        }
-        let filter = format!("binary_id(={}) & test(={})", escape(&t.binary), escape(&t.name));
-        out.push_str(&format!(
-            "[[profile.default.overrides]]\nfilter = {}\nslow-timeout = {{ period = \"{}s\", terminate-after = 1 }}\n\n",
-            toml::Value::String(filter),
-            t.timeout
-        ));
-    }
-    out
+/// its own timeout, after which it is ended and fails; any other test,
+/// [`TIMEOUT_UNKNOWN`] (nextest takes the first override that matches).
+fn timeouts(plan: &Plan, chosen: Option<&BTreeSet<u32>>) -> String {
+    let own = plan.tests.iter().enumerate().filter(|(i, _)| chosen.is_none_or(|c| c.contains(&(*i as u32))));
+    own.map(|(_, t)| (one(&t.binary, &t.name), t.timeout))
+        .chain([("all()".to_string(), TIMEOUT_UNKNOWN)])
+        .map(|(filter, timeout)| {
+            format!(
+                "[[profile.default.overrides]]\nfilter = {}\nslow-timeout = {{ period = \"{timeout}s\", terminate-after = 1 }}\n\n",
+                toml::Value::String(filter)
+            )
+        })
+        .collect()
 }
 
 /// The shim, run by cargo as `cargo-nextest nextest <args>`: a test run
-/// (`nextest run`, not `--no-run`) runs only the mutant's tests; anything
-/// else goes to the real nextest as it came.
+/// (`nextest run`, not `--no-run`) runs only the mutant's tests, and fails
+/// only for one that passes with no mutant; anything else goes to the real
+/// nextest as it came.
 pub fn shim(args: Vec<OsString>) -> ! {
-    let mut args: Vec<OsString> = args.into_iter().skip(1).collect();
+    let args: Vec<OsString> = args.into_iter().skip(1).collect();
     let test_run = args.first().is_some_and(|a| a == "nextest")
         && args.get(1).is_some_and(|a| a == "run")
         && !args.iter().any(|a| a == "--no-run");
@@ -298,21 +338,19 @@ pub fn shim(args: Vec<OsString>) -> ! {
         let (plan, here) = (std::env::var_os(PLAN_ENV).map(PathBuf::from), std::env::current_dir().ok());
         std::process::exit(budgeted(plan, here, || real_or_fail(&args)));
     }
-    test_run.then(|| narrow(&mut args));
+    let tested = test_run.then(|| {
+        let plan = PathBuf::from(std::env::var_os(PLAN_ENV).context(format!("{PLAN_ENV} is not set"))?);
+        tested(&plan, &std::env::current_dir()?, &args, real_or_fail)
+    });
     // Not exec: this process must exit to write its own coverage profile.
-    std::process::exit(real_or_fail(&args));
-}
-
-/// A test run's `args`, narrowed to the mutant's tests; none to run: exit.
-fn narrow(args: &mut Vec<OsString>) {
-    match narrowed(args) {
-        Ok(Some(extra)) => {
-            let at = args.iter().position(|a| a == "--").unwrap_or(args.len());
-            args.splice(at..at, extra);
+    std::process::exit(match tested {
+        Some(Ok(code)) => code,
+        Some(Err(e)) => {
+            eprintln!("slimfit: {e:#}: every test runs");
+            real_or_fail(&args)
         }
-        Ok(None) => std::process::exit(0),
-        Err(e) => eprintln!("slimfit: {e:#}: every test runs"),
-    }
+        None => real_or_fail(&args),
+    });
 }
 
 /// A build (`--no-run`) in build directory `here`, under the plan at
@@ -354,29 +392,97 @@ fn real_or_fail(args: &[OsString]) -> i32 {
 fn real(args: &[OsString]) -> Result<i32> {
     let real =
         std::env::var_os(NEXTEST_ENV).context(format!("{NEXTEST_ENV} is not set: the real {SHIM} is unknown"))?;
-    let status = std::process::Command::new(&real).args(args).status();
+    // A run left with no test catches nothing: nextest would fail it.
+    let status = std::process::Command::new(&real).args(args).env("NEXTEST_NO_TESTS", "pass").status();
     Ok(status.with_context(|| format!("running {}", Path::new(&real).display()))?.code().unwrap_or(101))
 }
 
-/// The arguments that narrow this run (`args`, whose own filtersets they
-/// take in) to the mutant's tests, each under its timeout; `None` when no
-/// test runs the mutant's function, so none runs.
-fn narrowed(args: &mut Vec<OsString>) -> Result<Option<Vec<OsString>>> {
-    let path = PathBuf::from(std::env::var_os(PLAN_ENV).context(format!("{PLAN_ENV} is not set"))?);
-    let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+/// A mutant's test run (`args`) in build directory `dir`, by `nextest`,
+/// under the plan at `path`: its exit, as [`unmutated::judge`] answers it
+/// of the mutant's tests. No test to run: 0, and nextest is not run. Where
+/// no file differs there is no mutant to take out: nextest's own exit.
+fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsString]) -> i32) -> Result<i32> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let plan: Plan = serde_json::from_str(&text).with_context(|| format!("reading {}", path.display()))?;
-    let (chosen, why) = choose(&plan, &std::env::current_dir()?);
+    let mutant = applied(&plan, dir);
+    let (chosen, why) = choose(&plan, mutant.as_ref());
     eprintln!("slimfit: {why}");
-    if chosen.as_ref().is_some_and(BTreeSet::is_empty) {
-        return Ok(None);
-    }
     let config = path.with_file_name(format!("nextest-{}.toml", std::process::id()));
-    std::fs::write(&config, timeouts(&plan, chosen.as_ref()))?;
-    let mut extra: Vec<OsString> = vec!["--tool-config-file".into(), format!("slimfit:{}", config.display()).into()];
-    if let Some(c) = &chosen {
-        extra.extend(["-E".into(), within(args, filter(&plan, c)).into()]);
+    let junit = format!("[profile.default.junit]\npath = \"{NEXTEST_JUNIT}\"\n\n");
+    std::fs::write(&config, junit + &timeouts(&plan, chosen.as_ref()))?;
+    let chosen: Option<BTreeSet<Test>> = chosen.map(|c| {
+        let tests = c.iter().filter_map(|i| plan.tests.get(*i as usize));
+        tests.map(|t| Test { binary: t.binary.clone(), name: t.name.clone() }).collect()
+    });
+    let run = |tests: Tests| {
+        let filter = match (tests, &chosen) {
+            (Tests::Only(these), _) => Some(filter(these)),
+            (Tests::But(left) | Tests::EveryBut(left), Some(c)) => {
+                if c.is_subset(left) {
+                    return Ran::default();
+                }
+                Some(filter(c.difference(left)))
+            }
+            (Tests::But(left) | Tests::EveryBut(left), None) => {
+                (!left.is_empty()).then(|| format!("not ({})", filter(left)))
+            }
+        };
+        let mut args = args.to_vec();
+        if !matches!(tests, Tests::But(_)) {
+            whatever_fails(&mut args);
+        }
+        let mut extra: Vec<OsString> =
+            vec!["--tool-config-file".into(), format!("slimfit:{}", config.display()).into()];
+        if let Some(f) = filter {
+            extra.extend(["-E".into(), within(&mut args, f).into()]);
+        }
+        let at = args.iter().position(|a| a == "--").unwrap_or(args.len());
+        args.splice(at..at, extra);
+        for report in reports(dir) {
+            let _ = std::fs::remove_file(report);
+        }
+        let exit = nextest(&args);
+        let cases = reports(dir).filter_map(|r| crate::formats::read_junit(&std::fs::read_to_string(r).ok()?).ok());
+        let (passed, failed): (Vec<JunitCase>, _) = cases.flatten().partition(|c| c.passed);
+        let tests = |cases: Vec<JunitCase>| cases.into_iter().map(|c| Test { binary: c.class, name: c.name }).collect();
+        Ran { exit, passed: tests(passed), failed: tests(failed) }
+    };
+    let Some(mutant) = mutant else { return Ok(run(Tests::But(&BTreeSet::new())).exit) };
+    let found = path.with_file_name(UNMUTATED);
+    let mut known = known(&found);
+    let at = dir.join(mutant.file);
+    let put = |text: &str| std::fs::write(&at, text).with_context(|| format!("writing {}", at.display()));
+    let exit = unmutated::judge(&mut known, |code, tests| {
+        if code == Code::Mutated {
+            return Ok(run(tests));
+        }
+        eprintln!("slimfit: {} without the mutant: do the tests that failed on it pass here?", mutant.file);
+        put(&mutant.own)?;
+        let ran = run(tests);
+        put(&mutant.mutated)?;
+        Ok(ran)
+    })?;
+    for t in known.named() {
+        eprintln!("slimfit: fails here with no mutant, so it catches none: {t}");
     }
-    Ok(Some(extra))
+    std::fs::write(&found, serde_json::to_string_pretty(&known)?)?;
+    Ok(exit)
+}
+
+/// nextest's JUnit reports in build directory `dir`, one per profile that ran.
+fn reports(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    let profiles = std::fs::read_dir(dir.join(NEXTEST_STORE)).into_iter().flatten().flatten();
+    profiles.map(|p| p.path().join(NEXTEST_JUNIT)).filter(|r| r.is_file())
+}
+
+fn known(path: &Path) -> Known {
+    std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// The tests the run whose shim is in `shim_dir` found to fail with no
+/// mutant: they caught none.
+pub fn failing_unmutated(shim_dir: &Path) -> Vec<String> {
+    known(&shim_dir.join(UNMUTATED)).named()
 }
 
 /// The real `cargo-nextest`, where cargo would find it, outside `shim_dir`.
@@ -486,7 +592,8 @@ mod tests {
         let plans = tempfile::tempdir().unwrap();
         let plan = plans.path().join("plan.json");
         let budget = Budget { viable: 1, ..b };
-        let p = Plan { root: build.path().into(), tests: vec![], functions: vec![], budget: Some(budget) };
+        let p =
+            Plan { root: build.path().into(), files: vec![], tests: vec![], functions: vec![], budget: Some(budget) };
         std::fs::write(&plan, serde_json::to_string(&p).unwrap()).unwrap();
         let ran = std::cell::Cell::new(0);
         let build_of = |plan: &Path| {
@@ -513,33 +620,36 @@ mod tests {
         let t = |b: &str, n: &str| PlanTest { binary: b.into(), name: n.into(), timeout: 7 };
         let plan = Plan {
             root: own.path().into(),
+            files: vec!["gone.rs".into(), "lib.rs".into()],
             tests: vec![t("calc", "x"), t("calc::it", "a,b)\\"), t("calc", "z")],
             functions: vec![f(1, 3, Some(vec![0, 1])), f(5, 7, None), f(5, 5, Some(vec![]))],
             budget: None,
         };
         let choose_at = |plan: &Plan, from: &str, to: &str| {
             std::fs::write(build.path().join("lib.rs"), text.replacen(from, to, 1)).unwrap();
-            choose(plan, build.path())
+            choose(plan, applied(plan, build.path()).as_ref())
         };
         assert_eq!(choose_at(&plan, "", "").0, None);
         let (chosen, why) = choose_at(&plan, "    1", "    0 /* ~ changed by cargo-mutants ~ */");
         assert_eq!((chosen.clone(), why.as_str()), (Some([0, 1].into()), "lib.rs:2: 2 of 3 tests run its function"));
         assert_eq!(
-            filter(&plan, &chosen.unwrap()),
+            filter(&[("calc", "x"), ("calc::it", "a,b)\\")].map(|(b, n)| Test { binary: b.into(), name: n.into() })),
             r"(binary_id(=calc) & test(=x)) | (binary_id(=calc::it) & test(=a\,b\)\\))"
         );
         assert_eq!(choose_at(&plan, "    2", "    3").0, None, "a function of unknown tests");
         assert!(choose_at(&plan, "// c", "// d").1.contains("lib.rs:8 is in no function"));
         let gone = PlanFunction { file: "gone.rs".into(), start: 1, end: 9, tests: Some(vec![0]) };
         let plan = Plan { functions: vec![gone, f(5, 7, Some(vec![]))], ..plan };
-        assert_eq!(choose(&plan, build.path()).0, None, "line 8 again");
+        assert_eq!(choose(&plan, applied(&plan, build.path()).as_ref()).0, None, "line 8 again");
         assert_eq!(choose_at(&plan, "    2", "    3").0, Some(BTreeSet::new()));
 
         let config = timeouts(&plan, Some(&[2].into()));
         assert_eq!(
             config,
             "[[profile.default.overrides]]\nfilter = \"binary_id(=calc) & test(=z)\"\n\
-             slow-timeout = { period = \"7s\", terminate-after = 1 }\n\n"
+             slow-timeout = { period = \"7s\", terminate-after = 1 }\n\n\
+             [[profile.default.overrides]]\nfilter = \"all()\"\n\
+             slow-timeout = { period = \"300s\", terminate-after = 1 }\n\n"
         );
         // A run's own filtersets (a suite's `test_args`) hold the chosen tests in.
         let mut args: Vec<OsString> =
@@ -548,6 +658,62 @@ mod tests {
         assert_eq!(args, ["run", "--profile", "fast", "--", "-E", "c"].map(OsString::from));
         assert_eq!(within(&mut args, "x".into()), "x");
         let all: toml::Table = timeouts(&plan, None).parse().unwrap();
-        assert_eq!(all["profile"]["default"]["overrides"].as_array().unwrap().len(), 3);
+        assert_eq!(all["profile"]["default"]["overrides"].as_array().unwrap().len(), 4);
+    }
+
+    /// The shim's test run of a const's mutant, which every test runs, in a
+    /// copy where `needs_git` fails whatever the code: the mutant is taken
+    /// out to ask, put back for the tests left, and caught by none; the
+    /// test is named, and left out of the next mutant's run, which
+    /// `asserts` catches. A suite's own flag of failures gives way.
+    #[test]
+    fn a_test_that_fails_in_the_copy_anyway_catches_no_mutant() {
+        let (own, copy, plans) =
+            (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let write = |d: &tempfile::TempDir, text: &str| std::fs::write(d.path().join("lib.rs"), text).unwrap();
+        write(&own, "const WEEK: u64 = 7 * 86_400;\n");
+        let plan = Plan {
+            root: own.path().into(),
+            files: vec!["lib.rs".into()],
+            tests: vec![],
+            functions: vec![],
+            budget: None,
+        };
+        let path = plans.path().join("plan.json");
+        std::fs::write(&path, serde_json::to_string(&plan).unwrap()).unwrap();
+        // nextest, of `needs_git` then `asserts`, which catches a `-`.
+        let ran = std::cell::RefCell::new(Vec::new());
+        let nextest = |args: &[OsString]| {
+            let args: Vec<&str> = args.iter().map(|a| a.to_str().unwrap()).collect();
+            let filter = args.iter().position(|a| *a == "-E").map_or("", |i| args[i + 1]);
+            let code = std::fs::read_to_string(copy.path().join("lib.rs")).unwrap();
+            let (mut exit, mut cases) = (0, String::new());
+            for test in ["needs_git", "asserts"] {
+                let stops = exit != 0 && !args.contains(&"--no-fail-fast");
+                if stops || !filter.is_empty() && filter.contains(test) == filter.starts_with("not ") {
+                    continue;
+                }
+                let failed = test == "needs_git" || code.contains("7 - ");
+                exit = if failed { 100 } else { exit };
+                let failure = if failed { "<failure/>" } else { "" };
+                cases += &format!("<testcase classname=\"calc\" name=\"{test}\">{failure}</testcase>");
+                ran.borrow_mut().push(format!("{test} {}", code.split_whitespace().nth(5).unwrap()));
+            }
+            assert!(args.iter().filter(|a| a.contains("fail")).count() == 1, "{args:?}");
+            let store = copy.path().join(NEXTEST_STORE).join("default");
+            std::fs::create_dir_all(&store).unwrap();
+            std::fs::write(store.join(NEXTEST_JUNIT), format!("<testsuites>{cases}</testsuites>")).unwrap();
+            exit
+        };
+        let judged = |mutated: &str| {
+            write(&copy, mutated);
+            let exit = tested(&path, copy.path(), &["nextest", "run", "--max-fail", "1"].map(OsString::from), nextest);
+            assert_eq!(std::fs::read_to_string(copy.path().join("lib.rs")).unwrap(), mutated, "put back");
+            (exit.unwrap(), ran.take().join(", "))
+        };
+        let plus = judged("const WEEK: u64 = 7 + 86_400;\n");
+        assert_eq!(plus, (0, "needs_git +, needs_git *, asserts +".into()));
+        assert_eq!(failing_unmutated(plans.path()), ["calc::needs_git"]);
+        assert_eq!(judged("const WEEK: u64 = 7 - 86_400;\n"), (100, "asserts -, asserts *".into()));
     }
 }

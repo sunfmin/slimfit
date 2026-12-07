@@ -8,7 +8,7 @@ pub fn read(format: TestsFormat, texts: &[String]) -> Result<Vec<TestCase>> {
     let mut out = Vec::new();
     for t in texts {
         match format {
-            TestsFormat::Junit => junit(t, &mut out)?,
+            TestsFormat::Junit => out.extend(junit(t)?.into_iter().map(TestCase::from)),
             TestsFormat::GoTestJson => go_test_json(t, &mut out)?,
             TestsFormat::MoonTest => moon_test(t, &mut out),
         }
@@ -16,18 +16,31 @@ pub fn read(format: TestsFormat, texts: &[String]) -> Result<Vec<TestCase>> {
     Ok(out)
 }
 
+/// A test case a JUnit report names: nextest's `class` is its test binary.
+#[derive(Debug)]
+pub struct JunitCase {
+    pub class: String,
+    pub name: String,
+    pub seconds: f64,
+    pub passed: bool,
+}
+
+impl From<JunitCase> for TestCase {
+    fn from(c: JunitCase) -> Self {
+        let id = if c.class.is_empty() { c.name } else { format!("{}::{}", c.class, c.name) };
+        TestCase { id, seconds: c.seconds, passed: c.passed, cpu: 0.0 }
+    }
+}
+
 /// Skipped test cases are left out: they neither cost time nor test anything.
-fn junit(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
-    let mut current: Option<(TestCase, bool)> = None;
+pub fn junit(text: &str) -> Result<Vec<JunitCase>> {
+    let mut out = Vec::new();
+    let mut current: Option<(JunitCase, bool)> = None;
     walk(text, |node| match node {
         Node::Open { name, attrs } if name == "testcase" => {
-            let n = attrs.get("name").cloned().unwrap_or_default();
-            let id = match attrs.get("classname").filter(|c| !c.is_empty()) {
-                Some(c) => format!("{c}::{n}"),
-                None => n,
-            };
+            let attr = |k: &str| attrs.get(k).cloned().unwrap_or_default();
             let seconds = attrs.get("time").and_then(|t| t.replace(',', "").parse().ok()).unwrap_or(0.0);
-            current = Some((TestCase { id, seconds, passed: true, cpu: 0.0 }, false));
+            current = Some((JunitCase { class: attr("classname"), name: attr("name"), seconds, passed: true }, false));
         }
         Node::Open { name, .. } if name == "failure" || name == "error" => {
             if let Some((t, _)) = current.as_mut() {
@@ -47,7 +60,8 @@ fn junit(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
             }
         }
         _ => {}
-    })
+    })?;
+    Ok(out)
 }
 
 /// Top-level tests only: a subtest's time is already inside its parent's.

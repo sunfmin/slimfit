@@ -28,6 +28,11 @@
 #                               killed by that test; then, with that test
 #                               kept out by `$SLIMFIT_MUTANT` in `test_args`,
 #                               the same pick survives, the test still measured
+# and (E2E_MUTANTS=1) a const no test asserts, a test that needs `.git`, which
+# cargo-mutants' copy has not, and one that fails if an instrumented program
+# leaves a file in the directory it runs in:
+#   check --mutants <2 picks> → the const's survives, `add`'s is killed, and
+#                               `failing_unmutated` names the first test alone
 # A language whose toolchain for this run is incomplete (cargo-mutants too
 # under E2E_MUTANTS=1) is skipped, and the skip names what is missing.
 # For moonbit, whose injection also adds `positive`, a binding under `&&`,
@@ -195,6 +200,35 @@ for lang in $langs; do
         json "[p['outcome'] for p in d['mutated']['rust']['picks']]" <"$out/kept-out.json" | grep -qx "\['survived'\]" \
           && grep -q 'quadruples' .slimfit/out/rust/reach.txt \
           || { echo "e2e rust: a test kept out of mutant runs ran on one, or was not measured" >&2; cat "$out/kept-out.json"; tail -20 "$out/feature.log"; exit 1; }
+        perl -ni -e 'print unless /^test_args = /' slimfit.toml
+        perl -pi -e 's/^    a \+ b$/    a + b \/\/ a change/' src/lib.rs
+        cat >> src/lib.rs <<'RUST'
+
+pub const WEEK: u64 = 7 * 86_400;
+
+#[test]
+fn needs_git() {
+    assert!(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".git").exists());
+}
+
+#[test]
+fn leaves_no_file() {
+    let dir = std::env::temp_dir().join(format!("calc-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let program = std::env::current_exe().unwrap();
+    std::process::Command::new(program).arg("--list").current_dir(&dir).output().unwrap();
+    let left = std::fs::read_dir(&dir).unwrap().count();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(left, 0);
+}
+RUST
+        "$bin" check --mutants >"$out/copy-list.json" 2>"$out/copy.log" || { tail -20 "$out/copy.log"; exit 1; }
+        named() { json "[c['name'] for c in d['candidates']['rust'] if c['function'] == '$1' and c['name'].endswith('$2')][0]" <"$out/copy-list.json"; }
+        week=$(named "" "replace * with +") add=$(named add "replace + with - in add")
+        "$bin" check --mutants "$week" "$add" --why "its value" "its sum" >"$out/copy.json" 2>>"$out/copy.log" || :
+        json "[p['outcome'] for p in d['mutated']['rust']['picks']], d['mutated']['rust'].get('failing_unmutated')" <"$out/copy.json" \
+          | grep -qxF "['survived', 'killed'] ['calc::needs_git']" \
+          || { echo "e2e rust: a test that fails with no mutant killed one, or is not named" >&2; cat "$out/copy.json"; tail -20 "$out/copy.log"; exit 1; }
       fi
     fi
     echo "e2e $lang: ok ($(( $(date +%s) - start ))s)"

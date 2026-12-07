@@ -641,7 +641,7 @@ mod t {
             untested: vec![],
             mutants: vec![],
             reach: None,
-            mutated: survived.map(|n| Mutated { picks: vec![], change: change(n) }),
+            mutated: survived.map(|n| Mutated { change: change(n), ..Default::default() }),
             command_seconds: 0.0,
             startup_seconds: 0.0,
             untimed: false,

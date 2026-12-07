@@ -16,6 +16,9 @@ use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+/// The directory of a run's plan and shim, in its scratch directory.
+const SHIMS: &str = "shim";
+
 /// How much mutation testing a measurement runs.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum Mutants {
@@ -273,7 +276,7 @@ pub(super) fn stops(suite: &Suite, tested: &SuiteMeasurement, out: &Path) -> boo
     suite.mutants_tests == MutantTests::Reached
         && suite.preset == Preset::Rust
         && tested.reach.is_some()
-        && crate::select::real_nextest(&out.join("shim")).is_some()
+        && crate::select::real_nextest(&out.join(SHIMS)).is_some()
 }
 
 /// Runs the suite's picked mutants of the change, and reads each pick's
@@ -300,10 +303,10 @@ pub(super) fn mutate_picks(
     for p in picks {
         command.push_str(&format!(" {} {}", suite.mutants_pick_flag, quoted(&anchored(&p.name))));
     }
-    let env = match suite.mutants_tests {
-        MutantTests::Reached => selecting(run, tested, &command, picks, stop)?,
-        MutantTests::All => Vec::new(),
-    };
+    let prefix = run.prefix();
+    let files: BTreeSet<&str> = listed.candidates.iter().map(|c| c.file.as_str()).collect();
+    let files = files.into_iter().map(|f| f.strip_prefix(&prefix).unwrap_or(f).to_string()).collect();
+    let env = selecting(run, tested, &command, files, picks, stop)?;
     let reported = mutate(run, resolver, &command, &env)?;
     // A pick is the mutant the run reports at its place, as its name describes it.
     let ran = |name: &str| {
@@ -313,7 +316,11 @@ pub(super) fn mutate_picks(
     };
     let mutants: Vec<Mutant> = picks.iter().filter_map(|p| ran(&p.name)).cloned().collect();
     let picks = picks.iter().map(|p| Pick { outcome: ran(&p.name).map(|m| m.status), ..p.clone() }).collect();
-    Ok(Mutation { mutated: Mutated { picks, change: MutantCounts::of(&mutants) }, mutants })
+    let failing_unmutated = crate::select::failing_unmutated(&run.out.join(SHIMS));
+    for t in &failing_unmutated {
+        eprintln!("slimfit: {}: fails where the mutants run with no mutant, so it killed none: {t}", suite.name);
+    }
+    Ok(Mutation { mutated: Mutated { picks, change: MutantCounts::of(&mutants), failing_unmutated }, mutants })
 }
 
 /// The diff a run of `picks` is limited to: one line of each, chosen so
@@ -418,54 +425,49 @@ fn anchored(name: &str) -> String {
 /// only (ADR 0007): the plan, from the mutants it lists and the tests that
 /// ran each function. cargo-mutants (the Rust preset) runs it through the
 /// shim, first on PATH; any other tool reads the plan itself (the Go
-/// preset's mutator). Empty, and every test runs, when the test run
+/// preset's mutator). Every test runs when the suite says so, the test run
 /// recorded no reach, the real nextest is not found, or the mutants cannot
-/// be listed; stderr says which.
+/// be listed; stderr says which. cargo-mutants still runs through the shim
+/// then, which alone tells a test that fails with no mutant, unless there
+/// is no real nextest; for any other tool the environment is empty.
 fn selecting(
     run: &Run,
     tested: &SuiteMeasurement,
     command: &str,
+    files: Vec<String>,
     picks: &[Pick],
     stop: Option<&Stop>,
 ) -> Result<Vec<(String, std::ffi::OsString)>> {
     let suite = run.suite;
-    let every = |why: String| {
-        eprintln!("slimfit: {}: {why}: every mutant runs every test", suite.name);
-        Ok(Vec::new())
-    };
-    let Some(reach) = &tested.reach else { return every("the test run recorded no test's functions".into()) };
-    let shims = run.out.join("shim");
+    // One directory per run: the plan, the shim, and what it writes.
+    let shims = run.out.join(SHIMS);
+    let _ = std::fs::remove_dir_all(&shims);
     let real = match suite.preset {
         Preset::Rust => match crate::select::real_nextest(&shims) {
             Some(real) => Some(real),
-            None => return every(format!("no {} on PATH or in cargo's bin directory", crate::select::SHIM)),
+            None => {
+                every::<()>(suite, &format!("no {} on PATH or in cargo's bin directory", crate::select::SHIM));
+                return Ok(Vec::new());
+            }
         },
+        // Its driver chooses its tests, if any are left out.
+        _ if suite.mutants_tests == MutantTests::All => return Ok(Vec::new()),
         _ => None,
     };
-    let list = run.out.join("mutants.list.json");
-    let listing = format!("{command} --list --json > {}", quoted(&list.to_string_lossy()));
-    let (log, ok) = run.shell(&listing, "mutants-list", &[])?;
-    let listed = std::fs::read_to_string(&list).unwrap_or_default();
-    let prefix = run.prefix();
-    let mut plan = match crate::select::plan(&run.root, &listed, |f| format!("{prefix}{f}"), reach, &tested.tests) {
-        Ok(p) if ok => p,
-        _ => return every(format!("its mutation tool listed no mutants (log {})", log.display())),
+    let (mut plan, listed) = match planned(run, tested, command)? {
+        Some(p) => p,
+        None if real.is_none() => return Ok(Vec::new()),
+        None => {
+            let reach = tested.reach.clone().unwrap_or_default();
+            (crate::select::plan(&run.root, "[]", |f| f.into(), &reach, &tested.tests)?, "[]".into())
+        }
     };
+    plan.files = files;
     let rank = |name: &str| picks.iter().position(|p| p.name == name);
     if let Some(s) = stop {
         let mutants = crate::select::drawn(&listed, |n| Some(s.ranks[rank(n)?]))?;
         plan.budget = Some(crate::select::Budget { viable: s.viable, known: s.known.clone(), mutants });
     }
-    let unknown = plan.functions.iter().filter(|f| f.tests.is_none()).count();
-    eprintln!(
-        "slimfit: {}: each mutant runs only the tests that ran its function ({} function(s), {unknown} of them \
-         run by tests unknown)",
-        suite.name,
-        plan.functions.len()
-    );
-    // One directory per run: the plan, the shim, and the configuration
-    // it writes for each mutant.
-    let _ = std::fs::remove_dir_all(&shims);
     std::fs::create_dir_all(&shims)?;
     let plan_path = shims.join("plan.json");
     std::fs::write(&plan_path, serde_json::to_string_pretty(&plan)?)?;
@@ -477,6 +479,39 @@ fn selecting(
         env.extend([("PATH".into(), path), (crate::select::NEXTEST_ENV.into(), real.into())]);
     }
     Ok(env)
+}
+
+/// The plan of which tests each of `command`'s mutants runs, and their
+/// listing it was made from; none when every one runs every test.
+fn planned(run: &Run, tested: &SuiteMeasurement, command: &str) -> Result<Option<(crate::select::Plan, String)>> {
+    let suite = run.suite;
+    if suite.mutants_tests == MutantTests::All {
+        return Ok(every(suite, "its mutants_tests is \"all\""));
+    }
+    let Some(reach) = &tested.reach else { return Ok(every(suite, "the test run recorded no test's functions")) };
+    let list = run.out.join("mutants.list.json");
+    let listing = format!("{command} --list --json > {}", quoted(&list.to_string_lossy()));
+    let (log, ok) = run.shell(&listing, "mutants-list", &[])?;
+    let listed = std::fs::read_to_string(&list).unwrap_or_default();
+    let prefix = run.prefix();
+    let plan = match crate::select::plan(&run.root, &listed, |f| format!("{prefix}{f}"), reach, &tested.tests) {
+        Ok(p) if ok => p,
+        _ => return Ok(every(suite, &format!("its mutation tool listed no mutants (log {})", log.display()))),
+    };
+    let unknown = plan.functions.iter().filter(|f| f.tests.is_none()).count();
+    eprintln!(
+        "slimfit: {}: each mutant runs only the tests that ran its function ({} function(s), {unknown} of them \
+         run by tests unknown)",
+        suite.name,
+        plan.functions.len()
+    );
+    Ok(Some((plan, listed)))
+}
+
+/// Says why every mutant of `suite` runs every test: no plan.
+fn every<T>(suite: &Suite, why: &str) -> Option<T> {
+    eprintln!("slimfit: {}: {why}: every mutant runs every test", suite.name);
+    None
 }
 
 /// Where cargo-mutants makes its copy of a Rust suite whose workspace has a
@@ -651,6 +686,24 @@ mod t {
         assert_eq!(p.iter().map(|p| &p.name).collect::<Vec<_>>(), names.iter().collect::<Vec<_>>());
         assert!(Mutants::of(names, vec!["w".into(); 11]).is_err());
         assert_eq!(Mutants::of(vec![], vec![]).unwrap(), Mutants::None);
+    }
+
+    /// A listing its tool failed on plans nothing, whatever it printed:
+    /// every mutant then runs every test.
+    #[test]
+    fn a_failed_listing_chooses_no_tests() {
+        let d = tempfile::tempdir().unwrap();
+        let (suite, list) = (
+            Preset::Rust.suite(),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports/mutants.list.json"),
+        );
+        let run = Run::new(d.path(), &suite, d.path().to_path_buf());
+        let tested = SuiteMeasurement { reach: Some(Reach::default()), ..Default::default() };
+        let exits = |code: i32| {
+            planned(&run, &tested, &format!("f() {{ cat '{}'; return {code}; }}; f", list.display())).unwrap()
+        };
+        assert_eq!(exits(0).unwrap().0.functions.len(), 5);
+        assert!(exits(1).is_none());
     }
 
     /// cargo-mutants copies a Rust suite beside its root only when its

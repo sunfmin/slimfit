@@ -325,6 +325,12 @@ impl Sample {
         e
     }
 
+    /// Sets the tests that fail in cargo-mutants' copy, each while its source holds the text.
+    fn copy_fails(&self, tests: &[(&str, &str)]) {
+        let copy_fails = tests.iter().map(|(t, text)| (t.to_string(), text.to_string())).collect();
+        State { copy_fails, ..self.state() }.save(&self.state);
+    }
+
     fn state(&self) -> State {
         State::load(&self.state)
     }
@@ -377,6 +383,7 @@ fn every_preset_through_its_standins() {
     faults_reach_the_agent(&s, &RUST);
     rust_test_args();
     rust_keeps_a_test_out_of_mutant_runs();
+    rust_kills_no_mutant_by_a_test_that_fails_unmutated();
     rust_runs_every_test_whatever_fails();
 
     go();
@@ -791,9 +798,9 @@ fn rust(s: &Sample, printed: &mut Vec<(&'static str, Value)>) {
             c.args.iter().skip_while(|a| *a != "-E").nth(1).map(String::as_str).unwrap_or("")
         })
         .collect();
-    // In the order the tests ran, as the reach report lists them.
-    let adds = "(binary_id(=calc) & test(=tests::adds_again)) | (binary_id(=calc) & test(=tests::slow)) | \
-                (binary_id(=calc) & test(=tests::adds))";
+    // Sorted by binary and name.
+    let adds = "(binary_id(=calc) & test(=tests::adds)) | (binary_id(=calc) & test(=tests::adds_again)) | \
+                (binary_id(=calc) & test(=tests::slow))";
     let adult = "(binary_id(=calc) & test(=tests::adult))";
     assert_eq!((runs, filters), (3, vec![adds, adult]), "{calls:#?}");
     let mutants = calls.iter().rfind(|c| c.step == "cargo mutants").unwrap();
@@ -915,6 +922,39 @@ fn rust_keeps_a_test_out_of_mutant_runs() {
     assert_eq!(ran(), [""; 0]);
 }
 
+/// A test that fails in cargo-mutants' copy whatever the code (`triples`)
+/// kills no mutant that runs it, with every test on every mutant, and the
+/// answer names it; one that passes there unmutated (`adds`) still does.
+fn rust_kills_no_mutant_by_a_test_that_fails_unmutated() {
+    let s = Sample::new(&RUST);
+    let toml = "[[suite]]\nname = \"rust\"\npreset = \"rust\"\nmutants_tests = \"all\"\n\
+                [check]\nmutants_target = \"origin/main\"\n";
+    std::fs::write(s.repo.join("slimfit.toml"), toml).unwrap();
+    s.ok(&["init"]);
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "slimfit"]);
+    let lib = s.repo.join("src/lib.rs");
+    let text = std::fs::read_to_string(&lib).unwrap();
+    std::fs::write(&lib, text.replacen("a + b", "a + b // c", 1).replacen("x * 2;", "x * 2; // c", 1)).unwrap();
+    s.copy_fails(&[("tests::triples", ""), ("tests::adds", "a - ")]);
+    let (code, check, stderr) =
+        s.slimfit(&["check", "--mutants", PICK_KILLED, PICK_MISSED, "--why", "the sum", "the result"]);
+    let mutated = &check["mutated"]["rust"];
+    let outcomes: Vec<&Value> = mutated["picks"].as_array().unwrap().iter().map(|p| &p["outcome"]).collect();
+    assert_eq!((code, outcomes), (1, vec![&"killed".into(), &"survived".into()]), "{check:#}\n{stderr}");
+    assert_eq!(mutated["failing_unmutated"], serde_json::json!(["calc::tests::triples"]), "{check:#}");
+    let mutants = s.take().into_iter().rfind(|c| c.step == "cargo mutants").unwrap();
+    assert!(mutants.args.windows(2).any(|w| w == ["--timeout", "14400"]), "{mutants:?}");
+    // A sample's record names it too. Every test on every mutant: its run
+    // cannot stop early, so it holds no replacements.
+    git(&s.repo, &["commit", "-qam", "a change"]);
+    let (_, check, stderr) = s.slimfit(&["check", "--sample", "2", "--target", "origin/main"]);
+    let failing = &check["sampled"]["record"]["failing_unmutated"];
+    assert_eq!(*failing, serde_json::json!({"rust": ["calc::tests::triples"]}), "{check:#}\n{stderr}");
+    let mutants = s.take().into_iter().rfind(|c| c.step == "cargo mutants").unwrap();
+    assert_eq!(mutants.args.iter().filter(|a| *a == "-F").count(), 2, "{mutants:?}");
+}
+
 /// A MoonBit suite's `test_args` reach every `moon test`: the build's, the
 /// tests', and the dry run that names the traces the report reads.
 fn moonbit_test_args() {
@@ -990,13 +1030,20 @@ fn rust_runs_every_test_whatever_fails() {
     // first fails, and the rest are not run.
     let lib = s.repo.join("src/lib.rs");
     std::fs::write(&lib, std::fs::read_to_string(&lib).unwrap().replacen("a + b", "a + b // changed", 1)).unwrap();
+    s.fault("cargo-nextest nextest", None);
+    s.copy_fails(&[("tests::adds_again", "a - "), ("tests::adds", "a - ")]);
     s.ok(&["check", "--mutants", PICK_KILLED, "--why", "the sum"]);
     let calls = s.take();
-    let run = calls.iter().rfind(|c| c.step == "cargo-nextest nextest" && !c.args.contains(&"--no-run".into()));
+    let mut runs = calls.iter().filter(|c| {
+        c.step == "cargo-nextest nextest"
+            && !["--no-run", "--archive-file"].iter().any(|f| c.args.contains(&f.to_string()))
+    });
+    let run = runs.next();
     assert!(!run.unwrap().args.iter().any(|a| a == "--no-fail-fast"), "{run:?}");
     let log = s.read(".slimfit/out/rust/mutants.log");
     let runs: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("standin nextest: runs calc ")).collect();
-    assert_eq!(runs, ["tests::adds_again"], "{log}");
+    // Then again, alone, without the mutant: it passes there, so it caught it.
+    assert_eq!(runs, ["tests::adds_again", "tests::adds_again"], "{log}");
     assert!(log.contains("warning: 2/3 tests were not run due to test failure"), "{log}");
 
     let s = measured("--no-fail-fast");

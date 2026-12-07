@@ -1,0 +1,28 @@
+{
+  "tree": "34ad44a52400219c4cbc2484c1ebb3ddd106122f+d1fba762150c532c",
+  "picker": "codex:01a25249-b335-74c3-abb6-9668b612d00b:default",
+  "author": "claude-code:20d30e0c-d055-51d5-9a83-ce3aaec0f419:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/measure/sample.rs:299:12: delete ! in run",
+        "why": "The check tests assert failing_unmutated for picks, so a sample could silently drop those test names from its record.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure/mutants.rs:498:18: replace match guard ok with true in planned",
+        "why": "A listing command that writes valid JSON and then exits unsuccessfully would still restrict test selection, a failure path the fixtures may miss.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure/mutants.rs:279:9: replace && with || in stops",
+        "why": "Finding nextest would allow early-stop scheduling for an all-tests sample, where the new integration test exercises only named picks.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 303
+}

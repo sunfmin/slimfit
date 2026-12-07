@@ -24,6 +24,11 @@ verdicts took 69s.
   `test_args` or the test itself reads it. Not a setting holding a nextest
   filterset: only the Rust preset could read it, and `test_args`, expanded
   for each run, already hold one. A mutant left with no test is missed.
+- **A test kills a mutant only if it passes without it, in the same copy.**
+  The test run was green in the tree; the copy has no git, nor always the
+  gate's environment. Only tests that failed on a mutant run there
+  unmutated, each once per run. Not taken: the test run's archived
+  binaries, built in the tree, which may start the mutated program.
 - **Each test under its own timeout**, a floor plus a factor of its own
   duration: a hanging mutant costs one test's timeout, while the margin
   keeps a test slowed by load, or by a mutant that does not hang, alive.
@@ -45,3 +50,5 @@ verdicts took 69s.
 - The mutants share the test run's target directory, so they build one
   at a time, and the next test run recompiles the workspace crates.
 - An unviable mutant still costs a build.
+- A mutant caught by tests not yet seen to pass in the copy costs one
+  more build.
