@@ -20,6 +20,7 @@ docfit check > .slimfit/out/docfit.json || { cat .slimfit/out/docfit.json; exit 
 truefit contract > .slimfit/out/truefit.json || { cat .slimfit/out/truefit.json; exit 1; }
 # The release script, as far as it goes without publishing.
 sh -n packaging/release.sh
+packaging/release.sh check
 for good in v0.1.0 v1.22.333; do packaging/release.sh check-tag "$good"; done
 for bad in "" v1 v1.2 1.2.3 v1.2.3.4 v1..3 v1.2.x "v1.2.3;x"; do
     if packaging/release.sh check-tag "$bad" 2>/dev/null; then echo "gate: release.sh takes \"$bad\""; exit 1; fi

@@ -19,6 +19,12 @@
 #                             again until then, and a run still unfinished when
 #                             the cut fails is cancelled. Publishes nothing from
 #                             this host
+#   release.sh check          what the gate runs: the all-in-one build checked
+#                             (`cargo check -p slimfit --all-features --locked`,
+#                             no link) for each target the release builds, on
+#                             the pinned toolchain. Those are macOS's alone
+#                             (ADR 0022), which `dry` builds too: no other
+#                             platform's check stands between a change and a cut
 #   release.sh check-tag <vX.Y.Z>  exit 0 if cut would take the version, 2 if not
 #   release.sh dry            what the gate runs: build at the development form
 #                             X.Y.Z+<commits>.g<commit>[.dirty], check the
@@ -36,7 +42,7 @@ TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 DIST=${DIST:-dist}
 
 usage() {
-    echo "usage: release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | dry | check-tag <vX.Y.Z>" >&2
+    echo "usage: release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | check | dry | check-tag <vX.Y.Z>" >&2
     exit 2
 }
 
@@ -136,6 +142,15 @@ latest_run() {
 }
 
 case "${1:-}" in
+check)
+    [ $# -eq 1 ] || usage
+    rustup target add $TARGETS >/dev/null 2>&1 || true
+    for target in $TARGETS; do
+        cargo check -p slimfit --all-features --locked --quiet --target "$target"
+    done
+    echo "release: slimfit compiles for $TARGETS"
+    exit 0
+    ;;
 check-tag)
     [ $# -eq 2 ] || usage
     check_tag "$2"
