@@ -11,9 +11,10 @@ task asked for a second test of what was tested.
 An instrumented MoonBit program writes no coverage file. On exit it prints
 its counters into its own stdout, between `----- BEGIN MOONBIT COVERAGE
 -----` and `----- END MOONBIT COVERAGE -----`. `moon test` reads that block
-from the stdout of its own test processes (evidence: slimfit#267, comment
-"Evidence of slimfit#267"). To count a program a test starts, slimfit would
-have to:
+from the stdout of its own test processes (`core/coverage/coverage.mbt`'s
+`end`; a `moon build --target native --enable-coverage` program, run with
+moon 0.1.20261126, printed the block and left no file). To count a program a test
+starts, slimfit would have to:
 
 - get the program built instrumented, though the test runs a plain `moon
   build` itself, which slimfit cannot change without changing the repo's
