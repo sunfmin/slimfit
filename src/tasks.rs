@@ -7,6 +7,7 @@ use crate::keep::{KeepKind, Kept, KeptFile, KeptLevel, KeptSpan};
 use crate::landing::{SuiteTree, Tree};
 use crate::loc::Kind;
 use crate::model::{Measurement, MutantStatus, ReachTest, Source, SuiteMeasurement, TestSource};
+use crate::preset::Preset;
 use crate::ratchet::{Baseline, Measured};
 use crate::test_shape::Shape;
 use anyhow::Result;
@@ -192,7 +193,7 @@ fn all(repo: &Path, tree: &Tree, cfg: &Config, m: &Measurement, base: &Baseline)
     out.extend(held.as_ref().and_then(|h| justify_growth(h, cfg.check.growth_allowance)));
     let landed = landed(repo);
     for (sc, s) in cfg.suites.iter().zip(&m.suites) {
-        out.extend(of_measurement(s, base));
+        out.extend(of_measurement(s, sc.preset, base));
         out.extend(rising(repo, &cfg.check, s, &landed, &base.kept_levels));
         out.extend(deepen(repo, tree.suite(cfg, &sc.name)?, &base.kept_files));
     }
@@ -202,9 +203,10 @@ fn all(repo: &Path, tree: &Tree, cfg: &Config, m: &Measurement, base: &Baseline)
 
 /// The tasks a suite's measurement shows (everything but `deepen`, which
 /// reads git history), less the untested spans and redundant tests `base`
-/// keeps.
-pub fn of_measurement(s: &SuiteMeasurement, base: &Baseline) -> Vec<Task> {
-    [failing(s), uncovered(s, &base.kept_spans), redundant(s, &base.kept), slow(s, &base.kept), surviving(s)].concat()
+/// keeps. `preset` is the suite's, which says what its coverage counts.
+pub fn of_measurement(s: &SuiteMeasurement, preset: Preset, base: &Baseline) -> Vec<Task> {
+    [failing(s), uncovered(s, preset, &base.kept_spans), redundant(s, &base.kept), slow(s, &base.kept), surviving(s)]
+        .concat()
 }
 
 fn failing(s: &SuiteMeasurement) -> Vec<Task> {
@@ -309,8 +311,21 @@ fn justify_growth(h: &crate::landing::Held, allowance: u64) -> Option<Task> {
 }
 
 /// A task per untested span of two lines or more, less those `kept`,
-/// unchanged since.
-fn uncovered(s: &SuiteMeasurement, kept: &[KeptSpan]) -> Vec<Task> {
+/// unchanged since. Where `preset`'s coverage counts only the test run's own
+/// processes, the task says no more, and first looks for a test that starts
+/// the built program (ADR 0024).
+fn uncovered(s: &SuiteMeasurement, preset: Preset, kept: &[KeptSpan]) -> Vec<Task> {
+    let (claim, first) = if preset.coverage_misses_programs_tests_start() {
+        (
+            "runs in no test's own process",
+            "First look for a test that starts the built program and asserts what these lines decide (its \
+             coverage counts only what runs in the test run's own processes, so a program a test starts runs \
+             unseen). There is one: KEEP the span, naming it: `slimfit keep <file>:<start>-<end> --reason \
+             \"run through the built program by <that test>\"`, then commit `.slimfit/baseline.json`. None: ",
+        )
+    } else {
+        ("runs under no test", "")
+    };
     s.untested
         .iter()
         .filter(|sp| sp.lines >= 2 && !kept.iter().any(|k| k.holds(&s.suite, sp)))
@@ -318,7 +333,7 @@ fn uncovered(s: &SuiteMeasurement, kept: &[KeptSpan]) -> Vec<Task> {
             kind: TaskKind::Uncovered,
             suite: s.suite.clone(),
             summary: format!(
-                "{}:{}-{} ({} lines{}) runs under no test",
+                "{}:{}-{} ({} lines{}) {claim}",
                 sp.file,
                 sp.start,
                 sp.end,
@@ -327,7 +342,8 @@ fn uncovered(s: &SuiteMeasurement, kept: &[KeptSpan]) -> Vec<Task> {
             ),
             files: vec![sp.file.clone()],
             evidence: json!(sp),
-            steps: "Find who calls this code. No caller on any user path: delete it, and whatever only it used. \
+            steps: first.to_string()
+                + "Find who calls this code. No caller on any user path: delete it, and whatever only it used. \
                     A user path needs it: add a test through the module's interface that asserts what these lines decide: \
                     the result or effect that would differ were they wrong (never test past the interface). \
                     A test that only runs the lines, asserting nothing they decide, is no fix: coverage would count it, \
@@ -335,8 +351,7 @@ fn uncovered(s: &SuiteMeasurement, kept: &[KeptSpan]) -> Vec<Task> {
                     The new test must be fast (milliseconds, no sleeps, network or process spawns): if only a slow test can reach the line, delete the code or escalate, never add the slow test. \
                     It is a product feature nobody seems to use: do not delete it; removing features is a product decision, so escalate with this evidence. \
                     KEEP it when a fast test could only run it, not assert what it decides (`slimfit keep --help` says when): \
-                    `slimfit keep <file>:<start>-<end> --reason \"<why>\"` (this task's span), then commit `.slimfit/baseline.json`."
-                .into(),
+                    `slimfit keep <file>:<start>-<end> --reason \"<why>\"` (this task's span), then commit `.slimfit/baseline.json`.",
             accept: TaskKind::Uncovered.accept().into(),
         })
         .collect()
@@ -1234,7 +1249,7 @@ mod t {
         };
         let kinds = |cpu, total, k: Kept| {
             let base = Baseline { kept: vec![k], ..Baseline::default() };
-            of_measurement(&s(cpu, total), &base).iter().map(|t| t.kind).collect::<Vec<_>>()
+            of_measurement(&s(cpu, total), Preset::Rust, &base).iter().map(|t| t.kind).collect::<Vec<_>>()
         };
         let (redundant, slow) = (TaskKind::RedundantTest, TaskKind::SlowTest);
         let (by_share, by_seconds) = (kept(KeepKind::SlowTest, "h", Some(4.0)), kept(KeepKind::SlowTest, "h", None));
@@ -1251,7 +1266,7 @@ mod t {
         let unreached = |cpu, k: Kept| {
             let s = SuiteMeasurement { reach: None, ..s(cpu, 4.0) };
             let base = Baseline { kept: vec![k], ..Baseline::default() };
-            of_measurement(&s, &base).iter().map(|t| t.kind).collect::<Vec<_>>()
+            of_measurement(&s, Preset::Rust, &base).iter().map(|t| t.kind).collect::<Vec<_>>()
         };
         let unhashed = Kept { hash: None, ..by_share.clone() };
         assert_eq!((unreached(2.0, unhashed.clone()), unreached(3.01, unhashed)), (vec![], vec![slow]));

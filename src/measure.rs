@@ -1119,7 +1119,7 @@ pub(crate) mod t {
         assert_eq!(cpu, [0.012, 0.006, 0.006]);
         assert_eq!((s.startup_seconds, s.metrics.test_seconds), (1.176, 0.024));
         assert_eq!(serde_json::to_value(&s).unwrap()["startup_seconds"], 1.176);
-        assert!(crate::tasks::of_measurement(&s, &Default::default()).is_empty());
+        assert!(crate::tasks::of_measurement(&s, crate::preset::Preset::Swift, &Default::default()).is_empty());
         for command_seconds in [0.03, 0.0] {
             let s = measure(command_seconds);
             assert_eq!((s.startup_seconds, s.metrics.test_seconds), (0.0, 1.2));
