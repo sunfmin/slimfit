@@ -471,7 +471,8 @@ const NEXTEST_CONFIG: &str = ".config/nextest.toml";
 /// to. From `--archive-file`, it extracts the binary to `--extract-to` and
 /// runs each test through the runner `--config` sets, writing the real
 /// JUnit report, of those tests only, under the profile's store;
-/// otherwise it prints each test it runs. `nextest list -T oneline` of an
+/// otherwise it prints each test it runs, and fails with none to run
+/// unless `$NEXTEST_NO_TESTS` is `pass`. `nextest list -T oneline` of an
 /// archive prints the tests, as `<binary> <name>`, and takes no flag of a
 /// run's failures.
 fn nextest(args: &[String], dir: &Path, reports: &Path, first_fails: bool) -> Result<Work, Refusal> {
@@ -540,6 +541,11 @@ fn nextest(args: &[String], dir: &Path, reports: &Path, first_fails: bool) -> Re
             tests.iter().for_each(|(b, n)| println!("standin nextest: runs {b} {n}"));
         }
         said();
+        let none = tests.is_empty() && !args.iter().any(|a| a == "--no-run");
+        if none && std::env::var("NEXTEST_NO_TESTS").as_deref() != Ok("pass") {
+            eprintln!("error: no tests to run");
+            return Ok(Work { exit: 4, ..Work::default() });
+        }
         return Ok(Work { exit, ..Work::default() });
     };
     has(args, "--workspace-remap")?;

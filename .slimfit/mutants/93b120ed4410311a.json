@@ -1,0 +1,7 @@
+{
+  "tree": "16cbbfeed48dfd118ebcaccf9da41c0c5d546386+d1fba762150c532c",
+  "picker": "codex:01a25198-04ab-74e3-9b36-ab17e07812d5:default",
+  "author": "claude-code:c0137afc-f92f-587b-bb10-6709caf87a44:opus",
+  "none": "Every listed mutant bypasses command execution or the entire mutation run, which the new stand-in test exercises by checking measured tests and the mutant run log.",
+  "added_lines": 4
+}

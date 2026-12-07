@@ -25,7 +25,9 @@
 #   check                     → that test ran, in the JUnit report, the reach
 #                               and the coverage
 #   check --mutants <a pick>  → (E2E_MUTANTS=1) a mutant of that function,
-#                               killed by that test
+#                               killed by that test; then, with that test
+#                               kept out by `$SLIMFIT_MUTANT` in `test_args`,
+#                               the same pick survives, the test still measured
 # A language whose toolchain for this run is incomplete (cargo-mutants too
 # under E2E_MUTANTS=1) is skipped, and the skip names what is missing.
 # For moonbit, whose injection also adds `positive`, a binding under `&&`,
@@ -188,6 +190,11 @@ for lang in $langs; do
         "$bin" check --mutants "$fpick" --why "its result" >"$out/feature-change.json" 2>>"$out/feature.log" || :
         json "[p['outcome'] for p in d['mutated']['rust']['picks']]" <"$out/feature-change.json" \
           | grep -qx "\['killed'\]" || { echo "e2e rust: the feature's mutant was not killed" >&2; cat "$out/feature-change.json"; tail -20 "$out/feature.log"; exit 1; }
+        perl -pi -e 's/^test_args = .*/test_args = \x27--features extra \${SLIMFIT_MUTANT:+-E "not test(=quadruples)"}\x27/' slimfit.toml
+        "$bin" check --mutants "$fpick" --why "its result" >"$out/kept-out.json" 2>>"$out/feature.log" || :
+        json "[p['outcome'] for p in d['mutated']['rust']['picks']]" <"$out/kept-out.json" | grep -qx "\['survived'\]" \
+          && grep -q 'quadruples' .slimfit/out/rust/reach.txt \
+          || { echo "e2e rust: a test kept out of mutant runs ran on one, or was not measured" >&2; cat "$out/kept-out.json"; tail -20 "$out/feature.log"; exit 1; }
       fi
     fi
     echo "e2e $lang: ok ($(( $(date +%s) - start ))s)"

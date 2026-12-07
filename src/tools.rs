@@ -14,6 +14,10 @@ pub const BEFORE_REMOVE_ENV: &str = "SLIMFIT_BEFORE_REMOVE";
 
 /// The environment variable that gives a suite's commands its `test_args`.
 pub const TEST_ARGS_ENV: &str = "SLIMFIT_TEST_ARGS";
+/// The environment variable set (to 1) for a suite's mutants run, its builds
+/// and tests, and unset for every other command: how a suite keeps a test
+/// that touches a shared resource out of mutant runs (ADR 0007).
+pub const MUTANT_ENV: &str = "SLIMFIT_MUTANT";
 /// nextest's store: a directory per profile, holding its JUnit report.
 pub const NEXTEST_STORE: &str = "target/nextest";
 /// The JUnit file name slimfit configures nextest with.

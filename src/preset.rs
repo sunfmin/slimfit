@@ -294,13 +294,16 @@ const SWIFT_MUTANTS: &str = include_str!("presets/swift-mutants.swift");
 /// the copy, which cargo-mutants deletes. `test_args` go to each mutant's
 /// test run as cargo-mutants' `--cargo-test-arg`s, but cargo's build flags
 /// among them go as cargo-mutants' own, which it gives to each mutant's
-/// build and test run alike.
+/// build and test run alike. nextest fails a run of no tests unless told
+/// to pass it, which would count a mutant whose every test `test_args`
+/// leave out as caught: it is missed.
 const RUST_MUTANTS: &str = "{RUST_ARGS}eval \"set -- $test\" && n=$# && \
     for a in \"$@\"; do set -- \"$@\" \"--cargo-test-arg=$a\"; done && shift $n && \
     eval \"set -- $build \\\"\\$@\\\"\" || exit 64; \
     eval \"$(cargo llvm-cov show-env --sh 2>/dev/null | sed '/^export LLVM_PROFILE_FILE=/d')\"; \
     if [ -n \"${CARGO_LLVM_COV_TARGET_DIR:-}\" ]; then \
     export CARGO_TARGET_DIR=\"$CARGO_LLVM_COV_TARGET_DIR/llvm-cov-target\"; fi; \
+    export NEXTEST_NO_TESTS=pass; \
     cargo mutants --workspace --test-workspace=true --no-shuffle --test-tool nextest --baseline skip \
     --output \"$SLIMFIT_OUT\" \"$@\"";
 
