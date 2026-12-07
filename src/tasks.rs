@@ -372,7 +372,8 @@ pub const COMMON_LINES: f64 = 0.5;
 /// of the lines either runs with another (the slower of the two is
 /// proposed). Overlap is computed without the lines more than
 /// [`COMMON_LINES`] of the test's binary's tests run, which shared setup makes, not what a
-/// test checks; a subset is of all lines, but only of a test whose own lines (those past its binary's shared setup) the other test runs as its own too: a test of shared setup alone, such as reading a shipped file, is a subset of every test that reads it, and its lines say nothing of what it checks. Each is named once, with the other test it most overlaps.
+/// test checks; a subset is of all lines, but only of a test whose own lines (those past its binary's shared setup) the other test runs as its own too: a test of shared setup alone, such as reading a shipped file, is a subset of every test that reads it, and its lines say nothing of what it checks. Each is named once, with the other test it most overlaps,
+/// never one of its own function ([`TestSource::place`]).
 /// A task is one test file with every candidate in it, slowest first; the
 /// files most seconds to save first. Coverage only proposes:
 /// the steps decide by reading the assertions. A test kept, unchanged since,
@@ -412,6 +413,8 @@ fn redundant(s: &SuiteMeasurement, kept: &[Kept]) -> Vec<Task> {
         .collect();
     let lines: Vec<_> = lines.into_iter().map(|(l, _)| l).collect();
     let at = |id: &str| reach.tests.iter().find(|t| t.id() == id);
+    let places: HashMap<&String, _> =
+        ids.iter().zip(&reach.tests).filter_map(|(id, t)| Some((id, t.source.as_ref()?.place()))).collect();
     // Per test file: the seconds its candidates would save, the other tests' files, and the candidates.
     type File = (f64, BTreeSet<String>, Vec<(f64, Value)>);
     let mut by_file: BTreeMap<String, File> = BTreeMap::new();
@@ -422,11 +425,12 @@ fn redundant(s: &SuiteMeasurement, kept: &[Kept]) -> Vec<Task> {
         }) {
             continue;
         }
-        // The other test with the most overlap; its share and whether it runs all of mine.
+        let place = places.get(t);
+        // The other test, of another function, with the most overlap; its share and whether it runs all of mine.
         let best = lines
             .iter()
             .zip(&own)
-            .filter(|((o, _, _), _)| o != t)
+            .filter(|((o, _, _), _)| o != t && (place.is_none() || places.get(o) != place))
             .map(|((o, theirs, o_secs), theirs_own)| {
                 let slower = (secs, t) > (o_secs, o);
                 // A subset runs own lines of its own in common: one of only shared setup gives no evidence (slimfit#91).
@@ -482,7 +486,7 @@ fn redundant(s: &SuiteMeasurement, kept: &[Kept]) -> Vec<Task> {
                 steps: "Coverage only proposes; each candidate's `class` says how it is decided. Read the file once and decide every candidate in it. \
                         `asserts-contained`: DELETE `test`: every statement it makes, its assertions and their setup, is in its `other_test` as it is written, which runs every line it runs. \
                         `same-shape`: MERGE its group (`evidence.groups[group]`) into one table-driven test: the tests differ only in the literals each row names, \
-                        so the table's rows are those literals and its body the tests' body with each row's literal in their place; each row fails with its own name; rows of the same literals are one case, kept once. \
+                        so the table's rows are those literals and its body the tests' body with each row's literal in their place; each row fails with its own name; rows of the same literals are one case, kept once, still run on everything (each store, each backend) its tests ran it on. \
                         `read`: the assertions decide. For \
                         each: for every assertion of its `test`, find the assertion in its `other_test` (or another test you name) that \
                         checks the same outcome on the same setup. Then do one: \
@@ -516,8 +520,8 @@ fn redundant(s: &SuiteMeasurement, kept: &[Kept]) -> Vec<Task> {
 /// whose every statement (its assertions, and the setup they check) its
 /// `other_test` makes too, as written; else `same-shape`, its body that of
 /// another test of the file but for literals (another candidate, or one's
-/// `other_test`), with `group`, its group's index in the answer: each group
-/// the rows of one table-driven test, a test and the literals that differ
+/// `other_test`), with `group`, its group's index in the answer: each group,
+/// of two functions or more, the rows of one table-driven test, a test and the literals that differ
 /// between its rows; else `read`.
 fn classify<'a>(file: &str, candidates: &mut [Value], source: impl Fn(&str) -> Option<&'a TestSource>) -> Vec<Value> {
     let shape = |id: &Value| source(id.as_str().unwrap_or_default())?.shape.as_ref();
@@ -533,6 +537,7 @@ fn classify<'a>(file: &str, candidates: &mut [Value], source: impl Fn(&str) -> O
     // The file's tests by body, but those deleted: each candidate's, then its other test's.
     let deleted: Vec<&Value> = candidates.iter().filter(|c| c["class"] != "read").map(|c| &c["test"]).collect();
     let mut groups: Vec<(&str, Vec<(&Value, &Shape)>)> = Vec::new();
+    let place = |id: &Value| source(id.as_str().unwrap_or_default()).map(TestSource::place);
     for c in candidates.iter().filter(|c| c["class"] == "read") {
         for id in [&c["test"], &c["other_test"]] {
             let here = source(id.as_str().unwrap_or_default()).filter(|s| s.file == file);
@@ -544,7 +549,7 @@ fn classify<'a>(file: &str, candidates: &mut [Value], source: impl Fn(&str) -> O
             }
         }
     }
-    groups.retain(|(_, rows)| rows.len() > 1);
+    groups.retain(|(_, rows)| rows.iter().any(|(t, _)| place(t) != place(rows[0].0)));
     let tables: Vec<(Vec<Value>, Value)> = groups
         .into_iter()
         .map(|(_, rows)| {
@@ -997,11 +1002,11 @@ mod t {
     fn suite(tests: impl IntoIterator<Item = (&'static str, f64, Vec<u32>)>) -> SuiteMeasurement {
         let mut reach = crate::model::Reach { lines: Some(vec![]), ..Default::default() };
         let mut cases = Vec::new();
-        for (id, secs, lines) in tests {
-            // `binary::name`, or a name alone, in binary `t`.
+        for (line, (id, secs, lines)) in (1..).zip(tests) {
+            // `binary::name`, or a name alone, in binary `t`; each its own function.
             let (binary, name) = id.split_once("::").unwrap_or(("t", id));
             let source =
-                crate::model::TestSource { file: format!("tests/{name}.rs"), line: 1, hash: "h".into(), shape: None };
+                crate::model::TestSource { file: format!("tests/{name}.rs"), line, hash: "h".into(), shape: None };
             reach.tests.push(ReachTest { binary: binary.into(), name: name.into(), source: Some(source) });
             reach.lines.as_mut().unwrap().push([("a.rs".to_string(), lines.into_iter().collect())].into());
             cases.push(TestCase { id: format!("{binary}::{name}"), seconds: 0.0, passed: true, cpu: secs });
@@ -1483,6 +1488,50 @@ mod t {
                 json!(["\"gmail\"", "1"])
             };
             assert_eq!(tables, (3, (json!("t::gmail"), gmail), (json!("t::none"), none)), "{preset:?}");
+        }
+    }
+
+    /// One function run as several tests (a scenario on each store) is never
+    /// proposed against itself, whether its tests overlap or one's lines are
+    /// a subset of another's, nor made a group of its own when each pairs
+    /// with another function's test. Another function of the same body, in
+    /// the same file, is still paired, and of one shape.
+    #[test]
+    fn a_function_run_as_several_tests_is_not_redundant_to_itself() {
+        type Run = (&'static str, f64, std::ops::RangeInclusive<u32>, u32, &'static str);
+        let (put, put_two) = ("fn put() {\n    assert!(ok(1));\n}", "fn put_two() {\n    assert!(ok(2));\n}");
+        // Tests apart from the rest, so that no binary's shared setup is all its tests run.
+        let apart: [Run; 3] = [
+            ("memory::a", 0.1, 40..=49, 20, "fn a() {}"),
+            ("memory::b", 0.1, 60..=69, 30, "fn b() {}"),
+            ("sqlite::c", 0.1, 80..=89, 40, "fn c() {}"),
+        ];
+        let of = |runs: &[Run]| {
+            let runs = [runs, &apart].concat();
+            let mut s = suite(runs.iter().map(|(id, secs, ls, ..)| (*id, *secs, ls.clone().collect())));
+            for (t, (.., line, text)) in s.reach.as_mut().unwrap().tests.iter_mut().zip(&runs) {
+                let source = t.source.as_mut().unwrap();
+                (source.file, source.line) = ("scenarios.rs".into(), *line);
+                source.shape = crate::test_shape::shape(crate::preset::Preset::Rust, text);
+            }
+            s
+        };
+        let overlap = of(&[("memory::put", 0.1, 1..=10, 1, put), ("sqlite::put", 0.2, 2..=11, 1, put)]);
+        let subset = of(&[("memory::put", 0.1, 1..=5, 1, put), ("sqlite::put", 0.2, 1..=10, 1, put)]);
+        assert_eq!([pairs(&overlap, &[]), pairs(&subset, &[])], [vec![], vec![]]);
+
+        let unlike = "fn other() {\n    let x = 1;\n    assert!(ok(x));\n}";
+        for (other, class, groups) in [(put_two, "same-shape", 1), (unlike, "read", 0)] {
+            let s = of(&[
+                ("memory::put", 0.2, 1..=10, 1, put),
+                ("sqlite::put", 0.3, 1..=10, 1, put),
+                ("memory::other", 0.1, 1..=10, 5, other),
+            ]);
+            let want = ["sqlite::put", "memory::put"].map(|t| (t.to_string(), "memory::other".to_string()));
+            assert_eq!(pairs(&s, &[]), want);
+            let evidence = &redundant(&s, &[])[0].evidence;
+            let got = [0, 1].map(|i| evidence["candidates"][i]["class"].clone());
+            assert_eq!((got, evidence["groups"].as_array().unwrap().len()), ([json!(class), json!(class)], groups));
         }
     }
 

@@ -325,6 +325,14 @@ pub struct TestSource {
     pub shape: Option<crate::test_shape::Shape>,
 }
 
+impl TestSource {
+    /// Which function it is: tests of one place are one function run on
+    /// different things (a scenario on each store), not several tests.
+    pub fn place(&self) -> (&str, u32) {
+        (&self.file, self.line)
+    }
+}
+
 impl ReachTest {
     /// The id the tests report gives it.
     pub fn id(&self) -> String {
