@@ -1,0 +1,7 @@
+{
+  "tree": "f47657b8a3a42a651dd6b85750ab10d345b2edfb+d1fba762150c532c",
+  "picker": "codex:01a25217-77e2-7431-a2c4-aaab838dcf58:default",
+  "author": "claude-code:21c0da1a-9251-56dd-81b6-294df9751011:opus",
+  "none": "The regression test checks same-function overlap and subset exclusion, pairing across functions, and table grouping, so every buildable candidate changes a result the test asserts.",
+  "added_lines": 12
+}
