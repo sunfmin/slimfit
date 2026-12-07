@@ -8,6 +8,10 @@
 # real toolchains (`./e2e.sh`) run only when asked for.
 [gate]
 fast = "./gate.sh"
+# Measured 2026-12-08 (`agent-cli help gate`), load in % of the cores: cold,
+# from an empty target, 148s at load 130-146; the slowest of 37 green landing
+# gates over two days 198s, its load 94 at the start and 521 at the end.
+# Twice those is 300-400s; 600 leaves room for a busier host.
 fast_limit = 600
 # Records only their own tools write (docfit, `slimfit ratchet`): a landing
 # that conflicts only there takes proving's copy and lands as its gate left it.
