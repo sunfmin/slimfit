@@ -85,8 +85,8 @@ fn measure_with_coverage(
 }
 
 /// Each redundant-test candidate with its class (slimfit#88), task by task.
-fn classes(s: &SuiteMeasurement) -> Vec<(String, Value)> {
-    let tasks = of_measurement(s, &Default::default());
+fn classes(s: &SuiteMeasurement, p: Preset) -> Vec<(String, Value)> {
+    let tasks = of_measurement(s, p, &Default::default());
     let candidates = tasks
         .iter()
         .filter(|t| t.kind == TaskKind::RedundantTest)
@@ -95,16 +95,19 @@ fn classes(s: &SuiteMeasurement) -> Vec<(String, Value)> {
 }
 
 /// What every sample must show, whatever the language.
-fn assert_the_five_situations(s: &SuiteMeasurement, source: &str, adult_line: u32) {
+fn assert_the_five_situations(s: &SuiteMeasurement, p: Preset, source: &str, adult_line: u32) {
     assert_eq!(s.metrics.failures, 0, "{}: no failures", s.suite);
     assert!(s.metrics.tests >= 4, "{}: four tests, got {:?}", s.suite, s.tests);
-    let tasks = of_measurement(s, &Default::default());
+    let tasks = of_measurement(s, p, &Default::default());
     let kinds: Vec<TaskKind> = tasks.iter().map(|t| t.kind).collect();
 
     let unused = s.uncovered.iter().find(|sp| sp.file == source && sp.lines >= 3);
     assert!(unused.is_some(), "{}: `unused` is uncovered: {:?}", s.suite, s.uncovered);
+    // Only a MoonBit suite's task says its lines run in no test's own process (ADR 0024).
+    let uncovered = tasks.iter().find(|t| t.kind == TaskKind::Uncovered).expect("an uncovered task");
+    assert!(uncovered.summary.ends_with("runs under no test"), "{}", uncovered.summary);
     // Its fix asserts what the lines decide, or deletes them; running them is none (slimfit#67).
-    let steps = &tasks.iter().find(|t| t.kind == TaskKind::Uncovered).expect("an uncovered task").steps;
+    let steps = &uncovered.steps;
     assert!(steps.contains("asserts what these lines decide") && steps.contains("delete it"), "{steps}");
     assert!(steps.contains("A test that only runs the lines, asserting nothing they decide, is no fix"), "{steps}");
 
@@ -128,7 +131,7 @@ fn rust_sample() {
         (CoverageFormat::Lcov, &["lcov.info"]),
         (MutantsFormat::CargoMutants, &["outcomes.json"]),
     );
-    assert_the_five_situations(&s, "src/lib.rs", 12);
+    assert_the_five_situations(&s, Preset::Rust, "src/lib.rs", 12);
     // the inline test module is test code, not uncovered prod code
     assert!(s.uncovered.iter().all(|sp| sp.end < 24), "{:?}", s.uncovered);
     assert_eq!(s.uncovered[0].function.as_deref(), Some("unused"));
@@ -157,7 +160,7 @@ fn rust_sample() {
     assert_eq!((source.file.as_str(), source.line), ("src/lib.rs", 28));
     // The copy of `adds` asserts what `adds` does: delete it; `slow` asserts another sum: read.
     let want = [("calc::tests::slow", "read"), ("calc::tests::adds_again", "asserts-contained")];
-    assert_eq!(classes(&s), want.map(|(t, c)| (t.to_string(), json!(c))));
+    assert_eq!(classes(&s, Preset::Rust), want.map(|(t, c)| (t.to_string(), json!(c))));
 }
 
 /// Coverage that depends on timing reaches a line in one run and misses it
@@ -206,19 +209,19 @@ fn go_sample() {
         (CoverageFormat::GoCover, &["cover.out"]),
         (MutantsFormat::CargoMutants, &["go-mutants.json"]),
     );
-    assert_the_five_situations(&s, "calc.go", 14);
+    assert_the_five_situations(&s, Preset::Go, "calc.go", 14);
     // The preset's mutator runs a mutant by name; a suite may still name
     // gremlins' report, read from its real run of the same sample.
     let gremlins = formats::read_mutants(MutantsFormat::Gremlins, &read("go", &["gremlins.json"])).unwrap();
     assert!(gremlins.iter().any(|m| m.line == 14 && m.status == MutantStatus::Survived), "{gremlins:?}");
     // Each test's own run gives its lines, so the copy of the add test is
     // proposed, in the test file its func is in.
-    let tasks = of_measurement(&s, &Default::default());
+    let tasks = of_measurement(&s, Preset::Go, &Default::default());
     let redundant: Vec<_> = tasks.iter().filter(|t| t.kind == TaskKind::RedundantTest).collect();
     assert!(!redundant.is_empty(), "{tasks:#?}");
     assert!(redundant.iter().all(|t| t.files == ["calc_test.go"]), "{redundant:#?}");
     let classes_ = [("example.com/calc::TestSlow", "read"), ("example.com/calc::TestAddsAgain", "asserts-contained")];
-    assert_eq!(classes(&s), classes_.map(|(t, c)| (t.to_string(), json!(c))));
+    assert_eq!(classes(&s, Preset::Go), classes_.map(|(t, c)| (t.to_string(), json!(c))));
 }
 
 /// Python's test run records each test's lines (coverage.py's contexts),
@@ -233,8 +236,8 @@ fn python_sample() {
         (CoverageFormat::Lcov, &["lcov.info"]),
         (MutantsFormat::CargoMutants, &["mutmut.json"]),
     );
-    assert_the_five_situations(&s, "src/calc.py", 12);
-    let tasks = of_measurement(&s, &Default::default());
+    assert_the_five_situations(&s, Preset::Python, "src/calc.py", 12);
+    let tasks = of_measurement(&s, Preset::Python, &Default::default());
     let redundant: Vec<_> = tasks.iter().filter(|t| t.kind == TaskKind::RedundantTest).collect();
     assert!(!redundant.is_empty(), "{tasks:#?}");
     assert!(redundant.iter().all(|t| t.files == ["tests/test_calc.py"]), "{redundant:#?}");
@@ -249,7 +252,7 @@ fn typescript_sample() {
         (CoverageFormat::Lcov, &["lcov.info"]),
         (MutantsFormat::Stryker, &["mutation.json"]),
     );
-    assert_the_five_situations(&s, "src/calc.ts", 12);
+    assert_the_five_situations(&s, Preset::Typescript, "src/calc.ts", 12);
 }
 
 #[test]
@@ -262,7 +265,7 @@ fn kotlin_sample() {
         (MutantsFormat::Pitest, &["mutations.xml"]),
     );
     let source = "src/main/kotlin/com/example/Calc.kt";
-    assert_the_five_situations(&s, source, 11);
+    assert_the_five_situations(&s, Preset::Kotlin, source, 11);
 }
 
 /// Swift's mutator, like muter, has no `>=`→`>` swap, so the Swift sample
@@ -278,7 +281,7 @@ fn swift_sample() {
         (CoverageFormat::Lcov, &["lcov.info"]),
         (MutantsFormat::CargoMutants, &["swift-mutants.json"]),
     );
-    assert_the_five_situations(&s, "Sources/Calc/Calc.swift", 11);
+    assert_the_five_situations(&s, Preset::Swift, "Sources/Calc/Calc.swift", 11);
     let listed = formats::read_mutants_list(&read("swift", &["mutants.list.json"])[0]).unwrap();
     let adult = listed.iter().find(|c| c.line == 11).unwrap();
     assert_eq!(adult.name, "Sources/Calc/Calc.swift:11:47: replace >= with <= in isAdult");
@@ -329,8 +332,15 @@ fn moonbit_sample() {
     assert_eq!((s.metrics.prod_lines, s.metrics.test_lines), (13, 15), "{:?}", s.metrics);
     let unused = s.uncovered.iter().find(|sp| sp.file == "calc/calc.mbt" && (sp.start..=sp.end).contains(&8));
     assert!(unused.is_some(), "`unused` is uncovered: {:?}", s.uncovered);
-    let tasks = of_measurement(&s, &Default::default());
-    assert!(tasks.iter().any(|t| t.kind == TaskKind::Uncovered && t.files == ["calc/calc.mbt"]), "{tasks:#?}");
+    let tasks = of_measurement(&s, Preset::Moonbit, &Default::default());
+    // moon's coverage holds only what runs in `moon test`'s own processes: the
+    // task claims no more, and first looks for a test that starts the program
+    // (ADR 0024).
+    let task = tasks.iter().find(|t| t.kind == TaskKind::Uncovered && t.files == ["calc/calc.mbt"]);
+    let task = task.unwrap_or_else(|| panic!("{tasks:#?}"));
+    assert!(task.summary.ends_with("runs in no test's own process"), "{}", task.summary);
+    assert!(task.steps.starts_with("First look for a test that starts the built program"), "{}", task.steps);
+    assert!(task.steps.contains(r#"--reason "run through the built program by <that test>"#), "{}", task.steps);
     let outcomes: Vec<(u32, MutantStatus)> = s.mutants.iter().map(|m| (m.line, m.status)).collect();
     let survived = MutantStatus::Survived;
     let (killed, unused) =

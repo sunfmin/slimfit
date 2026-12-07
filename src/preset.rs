@@ -59,6 +59,14 @@ impl Preset {
         }
     }
 
+    /// Whether the preset's coverage counts only what runs in the test run's
+    /// own processes, so code a test reaches by starting the program it built
+    /// counts as unrun: moon's, whose instrumented program prints its counters
+    /// into its own stdout, which the test reads (ADR 0024).
+    pub fn coverage_misses_programs_tests_start(self) -> bool {
+        self == Preset::Moonbit
+    }
+
     /// The defaults for the language: the tools its community uses, each run
     /// once to produce a standard report.
     pub fn suite(self) -> Suite {
