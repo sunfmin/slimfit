@@ -259,10 +259,14 @@ fn first_difference(a: &str, b: &str) -> Option<u32> {
     }
 }
 
+/// A nextest filterset matching test `name` of `binary` alone.
+fn one(binary: &str, name: &str) -> String {
+    format!("binary_id(={}) & test(={})", escape(binary), escape(name))
+}
+
 /// A nextest filterset matching exactly `tests`.
 fn filter<'a>(tests: impl IntoIterator<Item = &'a Test>) -> String {
-    let each = |t: &Test| format!("(binary_id(={}) & test(={}))", escape(&t.binary), escape(&t.name));
-    tests.into_iter().map(each).collect::<Vec<_>>().join(" | ")
+    tests.into_iter().map(|t| format!("({})", one(&t.binary, &t.name))).collect::<Vec<_>>().join(" | ")
 }
 
 /// `args` with their own flags of when a failure stops the run (before
@@ -309,7 +313,7 @@ fn escape(s: &str) -> String {
 /// [`TIMEOUT_UNKNOWN`] (nextest takes the first override that matches).
 fn timeouts(plan: &Plan, chosen: Option<&BTreeSet<u32>>) -> String {
     let own = plan.tests.iter().enumerate().filter(|(i, _)| chosen.is_none_or(|c| c.contains(&(*i as u32))));
-    own.map(|(_, t)| (format!("binary_id(={}) & test(={})", escape(&t.binary), escape(&t.name)), t.timeout))
+    own.map(|(_, t)| (one(&t.binary, &t.name), t.timeout))
         .chain([("all()".to_string(), TIMEOUT_UNKNOWN)])
         .map(|(filter, timeout)| {
             format!(

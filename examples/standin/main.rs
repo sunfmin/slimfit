@@ -45,11 +45,11 @@ struct Kept {
     lines: Option<std::collections::BTreeMap<String, std::collections::BTreeSet<u64>>>,
     /// The real list: an outcome names no span, so its listed entry is kept or not.
     list: Vec<serde_json::Value>,
-    /// Where the test phase writes the names of the mutants it caught, when
-    /// their outcomes are its own.
-    caught: Option<PathBuf>,
-    /// Where the build phase writes the names of the mutants that did not build.
-    unviable: Option<PathBuf>,
+    /// Where the phases write each mutant's outcome that is theirs, not the
+    /// real report's, as `<summary> <name>`: one that did not build, and
+    /// every one under `own_outcomes`.
+    phases: Option<PathBuf>,
+    own_outcomes: bool,
 }
 
 impl Kept {
@@ -191,10 +191,7 @@ fn run(work: Work, reports: &Path, dir: &Path, fault: Fault, step: &str) {
 fn named(text: &str, kept: &Kept) -> String {
     let mut v: serde_json::Value = serde_json::from_str(text).unwrap();
     let listed = |name: &str| kept.list.iter().find(|m| m["name"] == name).is_some_and(|m| kept.keeps(m));
-    let written = |p: &Option<PathBuf>| -> Option<Vec<String>> {
-        Some(std::fs::read_to_string(p.as_ref()?).ok()?.lines().map(String::from).collect())
-    };
-    let (caught, unviable) = (written(&kept.caught), written(&kept.unviable).unwrap_or_default());
+    let phases = kept.phases.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     match v.as_array_mut() {
         Some(list) => list.retain(|m| kept.keeps(m)),
         None => {
@@ -203,12 +200,9 @@ fn named(text: &str, kept: &Kept) -> String {
                 o["scenario"]["Mutant"].is_null() || listed(o["scenario"]["Mutant"]["name"].as_str().unwrap_or(""))
             });
             for o in outcomes.iter_mut() {
-                let name = o["scenario"]["Mutant"]["name"].as_str().map(String::from);
-                if let (Some(caught), Some(name)) = (&caught, name) {
-                    o["summary"] = if caught.contains(&name) { "CaughtMutant" } else { "MissedMutant" }.into();
-                }
-                if unviable.iter().any(|u| o["scenario"]["Mutant"]["name"] == u.as_str()) {
-                    o["summary"] = "Unviable".into();
+                let own = phases.lines().filter_map(|l| l.split_once(' '));
+                if let Some((summary, _)) = own.into_iter().find(|(_, n)| o["scenario"]["Mutant"]["name"] == *n) {
+                    o["summary"] = summary.into();
                 }
             }
         }
@@ -313,9 +307,8 @@ fn cargo(sub: &str, args: &[String], dir: &Path, reports: &Path, own_outcomes: b
             };
             let list = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap_or("[]".into());
             let list = serde_json::from_str(&list).unwrap_or_default();
-            let unviable = Some(out.join("standin-unviable"));
-            let caught = own_outcomes.then(|| out.join("standin-caught"));
-            let kept = Kept { names: names(args)?, lines, list, caught, unviable };
+            let kept =
+                Kept { names: names(args)?, lines, list, phases: Some(out.join("standin-phases")), own_outcomes };
             // As cargo-mutants returns when `--in-diff` keeps no mutant: no report, exit 0.
             if kept.lines.is_some() && !kept.list.iter().any(|m| kept.keeps(m)) {
                 eprintln!(" INFO No mutants to filter");
@@ -372,7 +365,7 @@ fn cargo_build_flags(args: &[String]) -> Vec<String> {
 /// nextest run --no-run`, then, if that built, `cargo nextest run`, each
 /// with `build_flags`, and the run with `test_args` (its
 /// `--cargo-test-arg`s); the
-/// names of those that did not build are written to `kept.unviable`. Only
+/// outcomes that are theirs are written to `kept.phases`. Only
 /// when there is a `cargo-nextest` to run.
 fn test_mutants(
     reports: &Path,
@@ -418,7 +411,7 @@ fn test_mutants(
     if !skip {
         test();
     }
-    let (mut unviable, mut caught) = (String::new(), String::new());
+    let mut phases = String::new();
     for m in listed.as_array().unwrap().iter().filter(|m| kept.keeps(m)) {
         let file = m["file"].as_str().unwrap();
         let text = std::fs::read_to_string(dir.join(file)).unwrap();
@@ -426,18 +419,15 @@ fn test_mutants(
         let (at, out, put) = changed(m["diff"].as_str().unwrap());
         lines.splice(at - 1..at - 1 + out, put);
         std::fs::write(build.join(file), lines.join("\n") + "\n").unwrap();
-        let name = format!("{}\n", m["name"].as_str().unwrap());
-        match test() {
-            (false, _) => unviable.push_str(&name),
-            (_, true) => caught.push_str(&name),
-            _ => {}
-        }
+        let summary = match test() {
+            (false, _) => Some("Unviable"),
+            (_, caught) => kept.own_outcomes.then_some(if caught { "CaughtMutant" } else { "MissedMutant" }),
+        };
+        phases.extend(summary.map(|s| format!("{s} {}\n", m["name"].as_str().unwrap())));
         copy(file);
     }
-    for (p, names) in [(&kept.unviable, unviable), (&kept.caught, caught)] {
-        if let Some(p) = p {
-            std::fs::write(p, names).unwrap();
-        }
+    if let Some(p) = &kept.phases {
+        std::fs::write(p, phases).unwrap();
     }
 }
 
@@ -895,7 +885,7 @@ fn mutator(args: &[String], dir: &Path, reports: &Path, outcomes: &str) -> Resul
     let text = std::fs::read_to_string(&diff).map_err(|e| format!("--in-diff {diff}: {e}"))?;
     let list = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap();
     let list = serde_json::from_str(&list).unwrap();
-    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, caught: None, unviable: None };
+    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, phases: None, own_outcomes: false };
     if args.iter().any(|a| a == "--list") {
         has(args, "--json")?;
         return Ok(Work { stdout: Some("mutants.list.json".into()), named: Some(kept), ..Work::default() });
@@ -1112,7 +1102,7 @@ fn driver(args: &[String], dir: &Path, reports: &Path, outcomes: &str) -> Result
     let text = std::fs::read_to_string(&diff).map_err(|e| format!("--in-diff {diff}: {e}"))?;
     let list = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap();
     let list = serde_json::from_str(&list).unwrap();
-    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, caught: None, unviable: None };
+    let kept = Kept { names: names(args)?, lines: Some(in_diff(&text, dir)?), list, phases: None, own_outcomes: false };
     if args.iter().any(|a| a == "--list") {
         has(args, "--json")?;
         return Ok(Work { stdout: Some("mutants.list.json".into()), named: Some(kept), ..Work::default() });

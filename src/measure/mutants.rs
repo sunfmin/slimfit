@@ -442,12 +442,11 @@ fn selecting(
     // One directory per run: the plan, the shim, and what it writes.
     let shims = run.out.join(SHIMS);
     let _ = std::fs::remove_dir_all(&shims);
-    let every = |why: String| eprintln!("slimfit: {}: {why}: every mutant runs every test", suite.name);
     let real = match suite.preset {
         Preset::Rust => match crate::select::real_nextest(&shims) {
             Some(real) => Some(real),
             None => {
-                every(format!("no {} on PATH or in cargo's bin directory", crate::select::SHIM));
+                every::<()>(suite, &format!("no {} on PATH or in cargo's bin directory", crate::select::SHIM));
                 return Ok(Vec::new());
             }
         },
@@ -456,12 +455,9 @@ fn selecting(
         _ => None,
     };
     let (mut plan, listed) = match planned(run, tested, command)? {
-        Ok(p) => p,
-        Err(why) => {
-            every(why);
-            if real.is_none() {
-                return Ok(Vec::new());
-            }
+        Some(p) => p,
+        None if real.is_none() => return Ok(Vec::new()),
+        None => {
             let reach = tested.reach.clone().unwrap_or_default();
             (crate::select::plan(&run.root, "[]", |f| f.into(), &reach, &tested.tests)?, "[]".into())
         }
@@ -486,17 +482,13 @@ fn selecting(
 }
 
 /// The plan of which tests each of `command`'s mutants runs, and their
-/// listing it was made from; or why every one runs every test.
-fn planned(
-    run: &Run,
-    tested: &SuiteMeasurement,
-    command: &str,
-) -> Result<std::result::Result<(crate::select::Plan, String), String>> {
+/// listing it was made from; none when every one runs every test.
+fn planned(run: &Run, tested: &SuiteMeasurement, command: &str) -> Result<Option<(crate::select::Plan, String)>> {
     let suite = run.suite;
     if suite.mutants_tests == MutantTests::All {
-        return Ok(Err("its mutants_tests is \"all\"".into()));
+        return Ok(every(suite, "its mutants_tests is \"all\""));
     }
-    let Some(reach) = &tested.reach else { return Ok(Err("the test run recorded no test's functions".into())) };
+    let Some(reach) = &tested.reach else { return Ok(every(suite, "the test run recorded no test's functions")) };
     let list = run.out.join("mutants.list.json");
     let listing = format!("{command} --list --json > {}", quoted(&list.to_string_lossy()));
     let (log, ok) = run.shell(&listing, "mutants-list", &[])?;
@@ -504,7 +496,7 @@ fn planned(
     let prefix = run.prefix();
     let plan = match crate::select::plan(&run.root, &listed, |f| format!("{prefix}{f}"), reach, &tested.tests) {
         Ok(p) if ok => p,
-        _ => return Ok(Err(format!("its mutation tool listed no mutants (log {})", log.display()))),
+        _ => return Ok(every(suite, &format!("its mutation tool listed no mutants (log {})", log.display()))),
     };
     let unknown = plan.functions.iter().filter(|f| f.tests.is_none()).count();
     eprintln!(
@@ -513,7 +505,13 @@ fn planned(
         suite.name,
         plan.functions.len()
     );
-    Ok(Ok((plan, listed)))
+    Ok(Some((plan, listed)))
+}
+
+/// Says why every mutant of `suite` runs every test: no plan.
+fn every<T>(suite: &Suite, why: &str) -> Option<T> {
+    eprintln!("slimfit: {}: {why}: every mutant runs every test", suite.name);
+    None
 }
 
 /// Where cargo-mutants makes its copy of a Rust suite whose workspace has a
@@ -705,7 +703,7 @@ mod t {
             planned(&run, &tested, &format!("f() {{ cat '{}'; return {code}; }}; f", list.display())).unwrap()
         };
         assert_eq!(exits(0).unwrap().0.functions.len(), 5);
-        assert!(exits(1).unwrap_err().starts_with("its mutation tool listed no mutants (log "));
+        assert!(exits(1).is_none());
     }
 
     /// cargo-mutants copies a Rust suite beside its root only when its
