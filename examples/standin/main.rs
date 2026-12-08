@@ -141,8 +141,8 @@ fn main() {
         "xcrun" => xcrun(args, &dir),
         "gradlew" => gradlew(args),
         "npx" => npx(&sub, args),
-        "uv" => uv(args, &dir, &state.reports),
-        "moon" => moon(&step, args),
+        "uv" => uv(args, &dir, &state.reports, !state.copy_fails.is_empty()),
+        "moon" => moon(&step, args, &dir, &state.copy_fails),
         _ => Err(format!("no stand-in for {tool}")),
     };
     let work = work.unwrap_or_else(|why| die(&step, &why));
@@ -1019,7 +1019,11 @@ fn moon_step(args: &[String]) -> String {
 /// --absolute-file-paths -o <path> <trace>...`, the Cobertura at its path.
 /// Given no trace, the real report reads every target's, and refuses
 /// another target's built from an older tree: the stand-in refuses it.
-fn moon(step: &str, args: &[String]) -> Result<Work, Refusal> {
+/// `moon test --test-failure-json` is turtles': see [`moon_failures`].
+fn moon(step: &str, args: &[String], dir: &Path, copy_fails: &BTreeMap<String, String>) -> Result<Work, Refusal> {
+    if step == "moon test" && args.iter().any(|a| a == "--test-failure-json") {
+        return moon_failures(args, dir, copy_fails);
+    }
     let core = format!("_build/{}/debug/test/calc/calc", value(args, "--target").as_deref().unwrap_or("wasm-gc"));
     match step {
         "moon test --dry-run" => {
@@ -1063,6 +1067,61 @@ fn moon(step: &str, args: &[String]) -> Result<Work, Refusal> {
         }
         step => Err(format!("no stand-in for `{step}`")),
     }
+}
+
+/// The directory turtles runs its mutants in, beside its unmutated tests' `baseline`.
+const TURTLES_WORKER: &str = "worker-0";
+
+/// `moon test --test-failure-json [-p <package>]...` in a copy of turtles':
+/// every test runs, each that fails (in the mutants' copy, those of
+/// `copy_fails`, as `<file>::<name>`) is a line of JSON as moon
+/// 0.1.20261126 prints it, and any exits 2.
+fn moon_failures(args: &[String], dir: &Path, copy_fails: &BTreeMap<String, String>) -> Result<Work, Refusal> {
+    let package = "example/calc/calc";
+    if let Some(p) = values(args, "-p").iter().find(|p| *p != package) {
+        return Err(format!("-p {p}: no such package"));
+    }
+    let code = std::fs::read_to_string(dir.join("calc/calc.mbt")).map_err(|e| format!("calc/calc.mbt: {e}"))?;
+    let failed: Vec<_> =
+        copy_fails.iter().filter(|(_, text)| dir.ends_with(TURTLES_WORKER) && code.contains(text.as_str())).collect();
+    for (i, (test, _)) in failed.iter().enumerate() {
+        let (file, name) = test.split_once("::").ok_or(format!("{test} is not <file>::<name>"))?;
+        let index = i.to_string();
+        println!(
+            "{}",
+            serde_json::json!({"package": package, "filename": file, "index": index, "test_name": name, "message": "FAILED"})
+        );
+    }
+    println!("Total tests: 5, passed: {}, failed: {}.", 5 - failed.len(), failed.len());
+    Ok(Work { exit: if failed.is_empty() { 0 } else { 2 }, ..Work::default() })
+}
+
+/// turtles' runs of the mutants `kept` keeps, as its driver starts them:
+/// `moon test --test-failure-json` from PATH, twice with no mutant in one
+/// copy of the module under `out`, then on each mutant in another; each
+/// one's outcome is written to `kept.phases`.
+fn turtles(dir: &Path, out: &Path, kept: &Kept) {
+    let source = "calc/calc.mbt";
+    let own = std::fs::read_to_string(dir.join(source)).unwrap();
+    let fails = |copy: &str, text: &str| {
+        let copy = out.join(copy);
+        std::fs::create_dir_all(copy.join("calc")).unwrap();
+        std::fs::write(copy.join(source), text).unwrap();
+        let moon = std::process::Command::new("moon").args(["test", "--test-failure-json"]).current_dir(copy).status();
+        !moon.unwrap().success()
+    };
+    assert!(!fails("baseline", &own) && !fails("baseline", &own), "the unmutated tests fail");
+    let mut phases = String::new();
+    for m in kept.list.iter().filter(|m| kept.keeps(m)) {
+        let (name, put) = (m["name"].as_str().unwrap(), m["replacement"].as_str().unwrap());
+        let at = |k: &str| m["span"]["start"][k].as_u64().unwrap() as usize - 1;
+        let old = name.split_once(": replace ").and_then(|(_, n)| n.split_once(" with ")).unwrap().0;
+        let mut lines: Vec<String> = own.lines().map(String::from).collect();
+        lines[at("line")].replace_range(at("column")..at("column") + old.len(), put);
+        let caught = fails(TURTLES_WORKER, &(lines.join("\n") + "\n"));
+        phases += &format!("{} {name}\n", if caught { "CaughtMutant" } else { "MissedMutant" });
+    }
+    std::fs::write(kept.phases.as_ref().unwrap(), phases).unwrap();
 }
 
 /// What `uv run [--with <req>]... [--no-project] <program> <args>...` runs: the program,
@@ -1115,8 +1174,9 @@ fn driver(args: &[String], dir: &Path, reports: &Path, outcomes: &str) -> Result
 /// flags say (coverage.py's data file where `COVERAGE_FILE` says, test
 /// contexts on); `python -` reading that data file, which prints what each
 /// test ran; and the mutmut driver (the Python preset's) or the turtles
-/// driver (the MoonBit preset's, `--no-project`), each a [`driver`].
-fn uv(args: &[String], dir: &Path, reports: &Path) -> Result<Work, Refusal> {
+/// driver (the MoonBit preset's, `--no-project`), each a [`driver`]; with
+/// `own_outcomes`, the turtles driver's picks run ([`turtles`]).
+fn uv(args: &[String], dir: &Path, reports: &Path, own_outcomes: bool) -> Result<Work, Refusal> {
     let (program, with) = uv_program(args)?;
     let after = |p: &str| args.iter().position(|a| a == p).map_or(&[][..], |i| &args[i + 1..]);
     match program.as_str() {
@@ -1155,7 +1215,14 @@ fn uv(args: &[String], dir: &Path, reports: &Path) -> Result<Work, Refusal> {
             if !with.is_empty() || value(args, "--turtles").as_deref() != Some(TURTLES) {
                 return Err(format!("the turtles driver: --with {with:?}, not --turtles {TURTLES}"));
             }
-            driver(args, dir, reports, TURTLES_OUTCOMES)
+            let mut work = driver(args, dir, reports, TURTLES_OUTCOMES)?;
+            if let Some(kept) = work.named.as_mut().filter(|_| own_outcomes && work.stdout.is_none()) {
+                let out = PathBuf::from(need(args, "--output")?).with_file_name("standin-turtles");
+                kept.phases = Some(out.join("phases"));
+                let (dir, kept) = (dir.to_path_buf(), kept.clone());
+                work.prepare.push(Box::new(move || turtles(&dir, &out, &kept)));
+            }
+            Ok(work)
         }
         p => Err(format!("uv run: no stand-in for {p}")),
     }

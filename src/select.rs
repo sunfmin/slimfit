@@ -14,12 +14,14 @@
 //! line in no listed function, a function no profile names) runs every
 //! test: never fewer tests than a mutant may need. When they fail, it asks
 //! which of them pass there with no mutant ([`unmutated`]): only those
-//! catch it.
+//! catch it. A MoonBit mutant's tests are asked the same ([`moon`]).
 
+pub mod moon;
 mod unmutated;
 
 use crate::formats::JunitCase;
 use crate::model::{Reach, TestCase};
+use crate::preset::Preset;
 use crate::tools::{NEXTEST_JUNIT, NEXTEST_STORE};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -402,8 +404,7 @@ fn real(args: &[OsString]) -> Result<i32> {
 /// of the mutant's tests. No test to run: 0, and nextest is not run. Where
 /// no file differs there is no mutant to take out: nextest's own exit.
 fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsString]) -> i32) -> Result<i32> {
-    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let plan: Plan = serde_json::from_str(&text).with_context(|| format!("reading {}", path.display()))?;
+    let plan = read_plan(path)?;
     let mutant = applied(&plan, dir);
     let (chosen, why) = choose(&plan, mutant.as_ref());
     eprintln!("slimfit: {why}");
@@ -448,19 +449,32 @@ fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsStrin
         Ran { exit, passed: tests(passed), failed: tests(failed) }
     };
     let Some(mutant) = mutant else { return Ok(run(Tests::But(&BTreeSet::new())).exit) };
+    judged(path, dir, &mutant, |_, tests| Ok(run(tests)))
+}
+
+fn read_plan(path: &Path) -> Result<Plan> {
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    serde_json::from_str(&text).with_context(|| format!("reading {}", path.display()))
+}
+
+/// The exit of the test run of `mutant`, applied in build directory `dir`,
+/// as [`unmutated::judge`] answers it: `run` runs the tests asked on the
+/// code it names, which is in `dir` by then. What the run finds of its
+/// tests with no mutant is kept beside the plan at `path`.
+fn judged(path: &Path, dir: &Path, mutant: &Applied, mut run: impl FnMut(Code, Tests) -> Result<Ran>) -> Result<i32> {
     let found = path.with_file_name(UNMUTATED);
     let mut known = known(&found);
     let at = dir.join(mutant.file);
     let put = |text: &str| std::fs::write(&at, text).with_context(|| format!("writing {}", at.display()));
     let exit = unmutated::judge(&mut known, |code, tests| {
         if code == Code::Mutated {
-            return Ok(run(tests));
+            return run(code, tests);
         }
         eprintln!("slimfit: {} without the mutant: do the tests that failed on it pass here?", mutant.file);
         put(&mutant.own)?;
-        let ran = run(tests);
+        let ran = run(code, tests);
         put(&mutant.mutated)?;
-        Ok(ran)
+        ran
     })?;
     for t in known.named() {
         eprintln!("slimfit: fails here with no mutant, so it catches none: {t}");
@@ -485,10 +499,11 @@ pub fn failing_unmutated(shim_dir: &Path) -> Vec<String> {
     known(&shim_dir.join(UNMUTATED)).named()
 }
 
-/// The real `cargo-nextest`, where cargo would find it, outside `shim_dir`.
-pub fn real_nextest(shim_dir: &Path) -> Option<PathBuf> {
-    let path: Vec<PathBuf> = crate::doctor::tool_path().into_iter().filter(|d| d != shim_dir).collect();
-    crate::doctor::find(&path, SHIM)
+/// The real tool `shim` stands before in a suite of `preset`, where its
+/// commands would find it, outside `shim_dir`.
+pub fn real_tool(shim: &str, preset: Preset, shim_dir: &Path) -> Option<PathBuf> {
+    let path = crate::doctor::tool_path().into_iter().chain(preset.tool_dirs());
+    crate::doctor::find(&path.filter(|d| d != shim_dir).collect::<Vec<_>>(), shim)
 }
 
 #[cfg(test)]

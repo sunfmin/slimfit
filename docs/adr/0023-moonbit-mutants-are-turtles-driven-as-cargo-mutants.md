@@ -31,6 +31,9 @@ gpui-mbt/turtles.mbt#55.
   (5 picks on trot-cli: 140s against 104s, `/usr/bin/time` over the
   driver), for no source written by slimfit and turtles' double
   baseline. Parallel picks cost the most CPU, the host's bottleneck.
+- A test kills a mutant only if it passes without it in the same copy
+  (ADR 0007): turtles' unmutated run is in another. slimfit stands
+  before `moon` on PATH, as before `cargo-nextest`.
 - Not slimfit's own token swaps, as Go's and Swift's: turtles' mutants come
   from MoonBit's own grammar, so fewer are junk.
 - When upstream releases `--only`, the pin may move to a mooncakes version.
@@ -51,5 +54,5 @@ gpui-mbt/turtles.mbt#55.
   test's functions.
 - turtles' listing format and report are read as text and JSON; a change
   to them is a change to the driver, held by the pinned commit.
-- turtles' `killed_by` (the tests that killed a mutant) goes only to the
-  driver's log: cargo-mutants' outcomes have no place for it.
+- turtles' `killed_by` goes only to the driver's log: cargo-mutants'
+  outcomes hold none.

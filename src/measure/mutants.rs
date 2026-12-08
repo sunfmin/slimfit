@@ -262,7 +262,7 @@ pub(super) fn stops(suite: &Suite, tested: &SuiteMeasurement, out: &Path) -> boo
     suite.mutants_tests == MutantTests::Reached
         && suite.preset == Preset::Rust
         && tested.reach.is_some()
-        && crate::select::real_nextest(&out.join(SHIMS)).is_some()
+        && crate::select::real_tool(crate::select::SHIM, suite.preset, &out.join(SHIMS)).is_some()
 }
 
 /// Runs the suite's picked mutants of the change, and reads each pick's
@@ -428,13 +428,19 @@ fn selecting(
     // One directory per run: the plan, the shim, and what it writes.
     let shims = run.out.join(SHIMS);
     let _ = std::fs::remove_dir_all(&shims);
-    let real = match suite.preset {
-        Preset::Rust => match crate::select::real_nextest(&shims) {
-            Some(real) => Some(real),
+    let real = |shim| crate::select::real_tool(shim, suite.preset, &shims);
+    let shim = match suite.preset {
+        Preset::Rust => match real(crate::select::SHIM) {
+            Some(real) => Some((crate::select::SHIM, crate::select::NEXTEST_ENV, real)),
             None => {
                 every::<()>(suite, &format!("no {} on PATH or in cargo's bin directory", crate::select::SHIM));
                 return Ok(Vec::new());
             }
+        },
+        // With no moon, its driver says so.
+        Preset::Moonbit => match real(crate::select::moon::SHIM) {
+            Some(real) => Some((crate::select::moon::SHIM, crate::select::moon::MOON_ENV, real)),
+            None => return Ok(Vec::new()),
         },
         // Its driver chooses its tests, if any are left out.
         _ if suite.mutants_tests == MutantTests::All => return Ok(Vec::new()),
@@ -442,7 +448,7 @@ fn selecting(
     };
     let (mut plan, listed) = match planned(run, tested, command)? {
         Some(p) => p,
-        None if real.is_none() => return Ok(Vec::new()),
+        None if shim.is_none() => return Ok(Vec::new()),
         None => {
             let reach = tested.reach.clone().unwrap_or_default();
             (crate::select::plan(&run.root, "[]", |f| f.into(), &reach, &tested.tests)?, "[]".into())
@@ -458,11 +464,10 @@ fn selecting(
     let plan_path = shims.join("plan.json");
     std::fs::write(&plan_path, serde_json::to_string_pretty(&plan)?)?;
     let mut env = vec![(crate::select::PLAN_ENV.into(), plan_path.into())];
-    if let Some(real) = real {
-        std::os::unix::fs::symlink(std::env::current_exe()?, shims.join(crate::select::SHIM))?;
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        let path = std::env::join_paths(std::iter::once(shims).chain(std::env::split_paths(&path)))?;
-        env.extend([("PATH".into(), path), (crate::select::NEXTEST_ENV.into(), real.into())]);
+    if let Some((shim, real_env, real)) = shim {
+        std::os::unix::fs::symlink(std::env::current_exe()?, shims.join(shim))?;
+        let path = std::env::join_paths(std::iter::once(shims).chain(run.path()))?;
+        env.extend([("PATH".into(), path), (real_env.into(), real.into())]);
     }
     Ok(env)
 }

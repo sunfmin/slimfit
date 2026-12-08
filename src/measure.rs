@@ -298,6 +298,13 @@ impl<'a> Run<'a> {
         if root == "." { String::new() } else { format!("{}/", root.trim_end_matches('/')) }
     }
 
+    /// Where the suite's commands look for tools: PATH, then its preset's
+    /// `tool_dirs`.
+    fn path(&self) -> Vec<PathBuf> {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        std::env::split_paths(&path).chain(self.suite.preset.tool_dirs()).collect()
+    }
+
     /// Runs `command`, with `env` added, the suite's `test_args`, and its
     /// preset's `tool_dirs` after PATH. A failing exit status is not an
     /// error: failing tests still write reports. The log is kept; the flag
@@ -311,13 +318,11 @@ impl<'a> Run<'a> {
         }
         let log = self.out.join(format!("{label}.log"));
         let file = std::fs::File::create(&log)?;
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        let path = std::env::join_paths(std::env::split_paths(&path).chain(self.suite.preset.tool_dirs()))?;
         let status = Command::new("sh")
             .arg("-c")
             .arg(command)
             .current_dir(&self.root)
-            .env("PATH", path)
+            .env("PATH", std::env::join_paths(self.path())?)
             .env(crate::tools::OUT_ENV, &self.out)
             .env(crate::tools::TEST_ARGS_ENV, &self.suite.test_args)
             // Set when slimfit itself runs in a mutant's test; only `env` says it here.

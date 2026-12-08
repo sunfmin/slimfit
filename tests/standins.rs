@@ -325,7 +325,7 @@ impl Sample {
         e
     }
 
-    /// Sets the tests that fail in cargo-mutants' copy, each while its source holds the text.
+    /// Sets the tests that fail in the mutants' copy, each while its source holds the text.
     fn copy_fails(&self, tests: &[(&str, &str)]) {
         let copy_fails = tests.iter().map(|(t, text)| (t.to_string(), text.to_string())).collect();
         State { copy_fails, ..self.state() }.save(&self.state);
@@ -397,6 +397,7 @@ fn every_preset_through_its_standins() {
         faults_reach_the_agent(&s, lang);
     }
     a_suite_that_cannot_pick_is_left_out();
+    moonbit_kills_no_mutant_by_a_test_that_fails_unmutated();
     moonbit_test_args();
     moonbit_toolchain_off_path();
 }
@@ -1007,6 +1008,27 @@ fn rust_kills_no_mutant_by_a_test_that_fails_unmutated() {
     assert_eq!(mutants.args.iter().filter(|a| *a == "-F").count(), 2, "{mutants:?}");
 }
 
+/// As Rust's: a test that fails in turtles' copy for mutants whatever the
+/// code (`adult`), though it passed in the one turtles tests first, kills
+/// no mutant and is named; one that passes there unmutated (`adds`) does.
+fn moonbit_kills_no_mutant_by_a_test_that_fails_unmutated() {
+    let s = Sample::new(&MOONBIT);
+    s.ok(&["init"]);
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "slimfit"]);
+    let calc = s.repo.join("calc/calc.mbt");
+    let text = std::fs::read_to_string(&calc).unwrap();
+    std::fs::write(&calc, text.replacen("a + b", "a + b // c", 1).replacen("x > 10 {", "x > 10 { // c", 1)).unwrap();
+    s.copy_fails(&[("calc_test.mbt::adult", ""), ("calc_test.mbt::adds", "a - ")]);
+    let (code, check, stderr) =
+        s.slimfit(&["check", "--mutants", MOONBIT_SURVIVOR, MOONBIT_PICK, "--why", "the branch", "the sum"]);
+    let mutated = &check["mutated"]["moonbit"];
+    let outcomes: Vec<&Value> = mutated["picks"].as_array().unwrap().iter().map(|p| &p["outcome"]).collect();
+    assert_eq!((code, outcomes), (1, vec![&"survived".into(), &"killed".into()]), "{check:#}\n{stderr}");
+    let failing = serde_json::json!(["example/calc/calc::calc_test.mbt::adult"]);
+    assert_eq!(mutated["failing_unmutated"], failing, "{check:#}");
+}
+
 /// A MoonBit suite's `test_args` reach every `moon test`: the build's, the
 /// tests', and the dry run that names the traces the report reads.
 fn moonbit_test_args() {
@@ -1331,6 +1353,8 @@ const PYTHON_PICK: &str = "src/calc.py:2:14: replace + with - in add";
 
 /// A change's mutant of the MoonBit sample's real list, which its tests catch.
 const MOONBIT_PICK: &str = "calc/calc.mbt:3:5: replace + with - in add [m-fba9a7c9dd585e88]";
+/// One no test runs.
+const MOONBIT_SURVIVOR: &str = "calc/calc.mbt:8:6: replace x > 10 with true in unused [m-fec24222d0e94496]";
 
 /// MoonBit's sample: a change's mutants are listed by the preset's turtles
 /// driver, and a pick runs by its name, alone.
