@@ -387,6 +387,7 @@ fn every_preset_through_its_standins() {
     rust_test_args();
     rust_keeps_a_test_out_of_mutant_runs();
     rust_kills_no_mutant_by_a_test_that_fails_unmutated();
+    rust_names_a_setup_script_that_fails_unmutated();
     rust_runs_every_test_whatever_fails();
     rust_mutates_a_file_its_crate_climbs_to();
 
@@ -1013,6 +1014,37 @@ fn rust_kills_no_mutant_by_a_test_that_fails_unmutated() {
     assert_eq!(*failing, serde_json::json!({"rust": ["calc::tests::triples"]}), "{check:#}\n{stderr}");
     let mutants = s.take().into_iter().rfind(|c| c.step == "cargo mutants").unwrap();
     assert_eq!(mutants.args.iter().filter(|a| *a == "-F").count(), 2, "{mutants:?}");
+}
+
+/// A nextest setup script that fails where the mutants run whatever the
+/// code lets no test run: after one run of the tests on the first mutant
+/// and one without it, the check fails naming the script, and no mutant is
+/// said to survive. One that fails on the mutant alone kills it.
+fn rust_names_a_setup_script_that_fails_unmutated() {
+    let s = Sample::new(&RUST);
+    s.ok(&["init"]);
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "slimfit"]);
+    let lib = s.repo.join("src/lib.rs");
+    let text = std::fs::read_to_string(&lib).unwrap();
+    std::fs::write(&lib, text.replacen("a + b", "a + b // c", 1)).unwrap();
+    s.copy_fails(&[(state::SETUP_SCRIPT, "")]);
+    let pick = ["check", "--mutants", PICK_KILLED, "--why", "the sum"];
+    let e = s.error(&pick, &["setup script `workers` failed", "not the mutant", "mutants.out/log"]);
+    assert!(!e.contains("survived"), "{e}");
+    let in_copy = |c: &state::Call| {
+        let tests = c.step == "cargo-nextest nextest" && !c.args.iter().any(|a| a == "--no-run");
+        tests && c.dir.ends_with("standin-build")
+    };
+    let runs: Vec<_> = s.take().into_iter().filter(in_copy).collect();
+    assert_eq!(runs.len(), 2, "{runs:#?}");
+    // What the scripts and tests build there goes through no coverage wrapper.
+    let config = runs[0].args.iter().position(|a| a == "--config").map(|i| &runs[0].args[i + 1]);
+    let config = std::fs::read_to_string(config.unwrap()).unwrap();
+    assert!(config.contains("RUSTC_WRAPPER") && config.contains("force = true"), "{config}");
+    s.copy_fails(&[(state::SETUP_SCRIPT, "a - ")]);
+    let (code, check, stderr) = s.slimfit(&pick);
+    assert_eq!((code, &check["mutated"]["rust"]["picks"][0]["outcome"]), (0, &"killed".into()), "{check:#}\n{stderr}");
 }
 
 /// As Rust's: a test that fails in turtles' copy for mutants whatever the

@@ -153,7 +153,7 @@ fn tested(
         }
         Ok(match tests {
             Tests::Only(these) if ran.exit == 0 || !named.is_empty() => {
-                Ran { exit: ran.exit, passed: these - &named, failed: named }
+                Ran { exit: ran.exit, passed: these - &named, failed: named, barred: None }
             }
             Tests::But(left) if !named.is_empty() => {
                 let failed = &named - left;

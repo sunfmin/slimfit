@@ -24,9 +24,13 @@ pub struct Known {
     pub passing: BTreeSet<Test>,
     pub failing: BTreeSet<Test>,
     /// The tool's exit when it fails with no mutant and names no test (a
-    /// setup script, a crash).
+    /// crash).
     #[serde(default)]
     pub exit: Option<i32>,
+    /// What let no test run with no mutant ([`Ran::barred`]): nothing this
+    /// run says of a mutant then holds.
+    #[serde(default)]
+    pub barred: Option<String>,
 }
 
 impl Known {
@@ -55,39 +59,58 @@ pub enum Tests<'a> {
     Only(&'a BTreeSet<Test>),
 }
 
-/// How a test run ended, and the tests its report names.
+/// How a test run ended, and the tests its report names, setup scripts not
+/// among them.
 #[derive(Debug, Default)]
 pub struct Ran {
     pub exit: i32,
     pub passed: BTreeSet<Test>,
     pub failed: BTreeSet<Test>,
+    /// What failed before any test ran (a setup script), where the tool
+    /// tells that from a test's failure.
+    pub barred: Option<String>,
 }
 
 /// The exit a mutant's test run answers the mutation tool, 0 when no test
 /// catches it: `run`'s failure only when a test that failed passes with no
 /// mutant. While none does, the tests not yet run on the mutant run, none
-/// stopping the others: each round back to the mutant costs two builds.
+/// stopping the others: each round back to the mutant costs two builds. A
+/// round that names no failed test but those left out would be the same
+/// again: the rounds end there, with the whole run compared unmutated. Once
+/// no test can run unmutated, no later mutant is run.
 pub fn judge(known: &mut Known, mut run: impl FnMut(Code, Tests) -> Result<Ran>) -> Result<i32> {
+    if known.barred.is_some() {
+        return Ok(0);
+    }
     let mut done = known.failing.clone();
     let mut ran = run(Code::Mutated, Tests::But(&done))?;
     while ran.exit != 0 {
-        if ran.failed.is_empty() {
-            if run(Code::Unmutated, Tests::But(&done))?.exit != ran.exit {
+        let failed = &ran.failed - &done;
+        if failed.is_empty() {
+            let own = run(Code::Unmutated, Tests::But(&done))?;
+            if own.barred.is_some() {
+                known.barred = own.barred;
+            } else if own.exit == ran.exit {
+                known.exit = Some(ran.exit);
+            } else {
                 return Ok(ran.exit);
             }
-            known.exit = Some(ran.exit);
             return Ok(0);
         }
-        if ran.failed.is_disjoint(&known.passing) {
-            let alone = run(Code::Unmutated, Tests::Only(&ran.failed))?;
+        if failed.is_disjoint(&known.passing) {
+            let alone = run(Code::Unmutated, Tests::Only(&failed))?;
+            if alone.barred.is_some() {
+                known.barred = alone.barred;
+                return Ok(0);
+            }
             // One that passes is enough: `run` may then leave others unasked.
-            known.failing.extend(if alone.passed.is_empty() { ran.failed.clone() } else { alone.failed });
+            known.failing.extend(if alone.passed.is_empty() { failed.clone() } else { alone.failed });
             known.passing.extend(alone.passed);
         }
-        if !ran.failed.is_disjoint(&known.passing) {
+        if !failed.is_disjoint(&known.passing) {
             return Ok(ran.exit);
         }
-        done.extend(ran.failed.into_iter().chain(ran.passed));
+        done.extend(failed.into_iter().chain(ran.passed));
         ran = run(Code::Mutated, Tests::EveryBut(&done))?;
     }
     Ok(0)
@@ -162,5 +185,44 @@ mod tests {
         assert_eq!((judge(&mut known, fails(Some(Code::Mutated))).unwrap(), known.named().len()), (105, 0));
         assert_eq!(judge(&mut known, fails(None)).unwrap(), 0);
         assert_eq!(known.named(), ["the test run itself (exit 105, no failed test named)"]);
+    }
+
+    /// Tests that could not run unmutated, all of them or those that failed
+    /// on the mutant, neither passed nor failed there: what barred them is
+    /// kept, no test is blamed, and the next mutant is not run. A script
+    /// that fails on the mutant alone kills it.
+    #[test]
+    fn tests_barred_unmutated_judge_nothing() {
+        let barred = || Ran { exit: 105, barred: Some("script".into()), ..Ran::default() };
+        let failed = || Ran { exit: 100, failed: set(&["a"]), ..Ran::default() };
+        let judged = |known: &mut Known, mutated: fn() -> Ran, unmutated: fn() -> Ran| {
+            let mut runs = 0;
+            let exit = judge(known, |code, _| {
+                runs += 1;
+                Ok(if code == Code::Mutated { mutated() } else { unmutated() })
+            });
+            (exit.unwrap(), runs)
+        };
+        for mutated in [barred as fn() -> Ran, failed] {
+            let mut known = Known::default();
+            assert_eq!(judged(&mut known, mutated, barred), (0, 2));
+            assert_eq!((known.barred.as_deref(), known.named().len()), (Some("script"), 0));
+            assert_eq!(judged(&mut known, mutated, barred), (0, 0));
+        }
+        let mut known = Known::default();
+        assert_eq!((judged(&mut known, barred, Ran::default), known), ((105, 2), Known::default()));
+    }
+
+    /// A tool that names one failed test whatever it is asked, none of the
+    /// suite's, does not keep the judge asking.
+    #[test]
+    fn a_name_that_no_run_leaves_out_ends_the_rounds() {
+        let (mut known, mut runs) = (Known::default(), 0);
+        let exit = judge(&mut known, |_, _| {
+            runs += 1;
+            anyhow::ensure!(runs < 20, "still asking");
+            Ok(Ran { exit: 100, failed: set(&["ghost"]), ..Ran::default() })
+        });
+        assert_eq!((exit.unwrap(), runs), (0, 4));
     }
 }

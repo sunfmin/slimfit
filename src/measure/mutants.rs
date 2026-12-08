@@ -525,6 +525,9 @@ fn selecting(
     let mut env = vec![(crate::select::PLAN_ENV.into(), plan_path.into())];
     if let (Some((shim, real_env)), Some(real)) = (shim, real) {
         std::os::unix::fs::symlink(std::env::current_exe()?, shims.join(shim))?;
+        if suite.preset == Preset::Rust {
+            crate::select::own_wrapper(&shims, std::env::var_os("RUSTC_WRAPPER"))?;
+        }
         let path = std::env::join_paths(std::iter::once(shims).chain(run.path()))?;
         env.extend([("PATH".into(), path), (real_env.into(), real.into())]);
     }
@@ -679,6 +682,9 @@ fn mutate(run: &Run, resolver: &Resolver, command: &str, env: &[(String, std::ff
         Ok(u) => unloaded(&u.name, &at.join(&u.log)),
         Err(e) => unreadable("mutants_report", suite.mutants_report.format, e),
     })?;
+    if let Some(why) = crate::select::barred(&run.out.join(SHIMS)) {
+        return Err(barred(&why, &at.join("log")));
+    }
     for m in &mut mutants {
         m.file = resolver.resolve(&m.file).unwrap_or_else(|| m.file.clone());
     }
@@ -698,6 +704,19 @@ fn unloaded(name: &str, log: &Path) -> anyhow::Error {
             "make the suite's workspace load (`cargo metadata` in its root) as cargo-mutants' copy of it does; the \
              mutant's log is {}",
             log.display()
+        ),
+    )
+}
+
+/// The fault of a run where `why` let no test run even with no mutant,
+/// `logs` its mutants' logs: what the report counts missed was not tested.
+fn barred(why: &str, logs: &Path) -> anyhow::Error {
+    fault(
+        format!("{why} where the mutants run, with no mutant too, before any test ran: no mutant was tested"),
+        format!(
+            "fix that, not the mutant, then run the mutants again: the logs in {} show why it failed, and \
+             `slimfit help mutants-scope` how that run differs from the test run",
+            logs.display()
         ),
     )
 }
