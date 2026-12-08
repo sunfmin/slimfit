@@ -926,6 +926,15 @@ mod tests {
         assert!(super::parse(&help, ["slimfit", "check"].map(Into::into)).is_ok());
     }
 
+    /// The config topic lists each preset with its own marker files and globs.
+    #[test]
+    fn the_config_topic_lists_each_presets_markers_and_globs() {
+        let config = super::help().topic_help("config").unwrap();
+        assert_eq!(line(&config, "| `go`"), "| `go` | `go.mod` | `**/*.go` | `**/*_test.go`, `**/testdata/**` |");
+        assert!(line(&config, "| `moonbit`").starts_with("| `moonbit` | `moon.mod`, `moon.mod.json` | `**/*.mbt` |"));
+        assert!(line(&config, "Every preset's `excludes`").contains("`**/node_modules/**`"));
+    }
+
     /// What matters most stays on the index's first screen, ahead of the
     /// loop and the commands: an agent that reads only that far still keeps
     /// its tests fast.
