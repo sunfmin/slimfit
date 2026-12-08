@@ -292,12 +292,6 @@ impl<'a> Run<'a> {
         Self { suite, root: repo.join(&suite.root), out }
     }
 
-    /// The suite's root as a prefix of repository paths: empty at the root.
-    fn prefix(&self) -> String {
-        let root = &self.suite.root;
-        if root == "." { String::new() } else { format!("{}/", root.trim_end_matches('/')) }
-    }
-
     /// Where the suite's commands look for tools: PATH, then its preset's
     /// `tool_dirs`.
     fn path(&self) -> Vec<PathBuf> {

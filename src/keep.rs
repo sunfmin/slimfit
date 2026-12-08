@@ -3,6 +3,7 @@
 //! text (or size and churn) it was kept against, in place of an earlier
 //! verdict on it; and each verdict's type, which says when it holds.
 
+use crate::landing::SuiteTree;
 use crate::model::Span;
 use crate::session::Session;
 use crate::{fault, measure, model, tasks};
@@ -58,19 +59,44 @@ fn keep_mutant(s: &mut Session, name: String, reason: String) -> Result<()> {
             "name it as the surviving-mutant task's survivor `name` does",
         ));
     };
-    let Some((suite, _)) = tasks::source_suite(&s.tree, &s.cfg, file)? else {
-        return Err(fault::fault(
-            format!("no suite counts {file}, the file of `{name}`, as a source file"),
-            "name it as the surviving-mutant task's survivor `name` does, on the tree it was sampled from",
-        ));
+    let (suite, hash) = {
+        let st = mutant_suite(s, &name, file)?;
+        let text = st.resolver.read(&st.suite.mutated_file(file)).unwrap_or_default();
+        (st.suite.name.clone(), measure::function_hash(st.suite.preset, &text, line))
     };
-    let st = s.tree.suite(&s.cfg, &suite)?;
-    let text = st.resolver.read(file).unwrap_or_default();
-    let hash = measure::function_hash(st.suite.preset, &text, line);
     s.base.kept_mutants.retain(|k| !k.names(&suite, &name));
     let mutant = model::unplaced(&name);
     s.base.kept_mutants.push(KeptMutant { suite, mutant, hash, reason });
     Ok(())
+}
+
+/// The suite of mutant `name`, whose tool calls its file `file`: the one
+/// that counts it as a source file, or, of several, the one the last sample
+/// drew it in.
+fn mutant_suite<'a>(s: &'a Session, name: &str, file: &str) -> Result<&'a SuiteTree> {
+    let mut counting = Vec::new();
+    for sc in &s.cfg.suites {
+        let st = s.tree.suite(&s.cfg, &sc.name)?;
+        if st.suite.mutates() && st.source_lines(&st.suite.mutated_file(file)).is_some() {
+            counting.push(st);
+        }
+    }
+    let several = counting.iter().map(|st| st.suite.name.as_str()).collect::<Vec<_>>().join(", ");
+    if counting.len() > 1 {
+        counting.retain(|st| measure::sample::drew(&s.repo, &st.suite.name, name));
+    }
+    match counting[..] {
+        [st] => Ok(st),
+        _ if several.is_empty() => Err(fault::fault(
+            format!("no suite counts {file}, the file of `{name}`, as a source file"),
+            "name it as the surviving-mutant task's survivor `name` does, on the tree it was sampled from",
+        )),
+        _ => Err(fault::fault(
+            format!("suites {several} each count {file}, the file of `{name}`, from their own root"),
+            "run it in the worktree whose last `slimfit check --sample` drew the mutant in one of them: \
+             `.slimfit/out/` holds that sample, which says whose it is",
+        )),
+    }
 }
 
 /// The tree's measurement for `keep`, taken once for every test and span

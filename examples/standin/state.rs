@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 /// The environment variable that names the state file.
 pub const ENV: &str = "SLIMFIT_STANDIN_STATE";
 
+/// The setup script of the real report `setup-script.junit.xml`, as it names it.
+pub const SETUP_SCRIPT: &str = "@setup-script:workers";
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct State {
     /// The real reports a stand-in copies, as `testdata/<language>/reports`
@@ -20,7 +23,8 @@ pub struct State {
     /// Tests that fail where cargo-mutants, turtles or Go's mutator runs
     /// mutants, each while the source there (`src/lib.rs`, `calc/calc.mbt`,
     /// `calc.go`) holds its text (the empty text: always). With any, a mutant's outcome is its
-    /// test phase's, not the real report's.
+    /// test phase's, not the real report's. One named [`SETUP_SCRIPT`] is
+    /// no test but nextest's setup script, before every test.
     #[serde(default)]
     pub copy_fails: BTreeMap<String, String>,
     #[serde(default)]

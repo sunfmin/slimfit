@@ -1,0 +1,22 @@
+{
+  "tree": "21dcb60350f4babe35dc380512fe5442e6564757+d1fba762150c532c",
+  "picker": "codex:01a25469-65ac-7a02-9932-83512d6ce79d:default",
+  "author": "claude-code:e2cd3c30-7405-55bb-aa14-8b631403daa5:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/select/unmutated.rs:91:37: replace && with || in judge",
+        "why": "A setup failure on the mutant and a different startup failure without it could falsely kill the mutant, while the tests use matching exits when both runs are blocked.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/select/moon.rs:155:35: replace match guard ran.exit == 0 || !named.is_empty() with true in tested",
+        "why": "A MoonBit rerun that crashes before reporting any test could count every requested test as passing and falsely kill the mutant.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 62
+}

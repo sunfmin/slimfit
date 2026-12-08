@@ -49,6 +49,15 @@ pub const TIMEOUT_FACTOR: f64 = 5.0;
 /// The timeout, in seconds, of a test whose duration is not known.
 const TIMEOUT_UNKNOWN: u64 = 300;
 
+/// nextest's exit when tests ran and some failed.
+const TESTS_FAILED: i32 = 100;
+/// What nextest's JUnit report puts before a setup script's name, as the
+/// class of a case that is no test.
+const SETUP_SCRIPT: &str = "@setup-script:";
+
+/// The cargo configuration of a mutant's test run, beside the plan.
+const CARGO_CONFIG: &str = "cargo.toml";
+
 /// What the shim found of the tests with no mutant, beside the plan.
 const UNMUTATED: &str = "unmutated.json";
 
@@ -332,6 +341,19 @@ fn timeouts(plan: &Plan, chosen: Option<&BTreeSet<u32>>) -> String {
         .collect()
 }
 
+/// Writes, in `shim_dir`, the cargo configuration that gives what a
+/// mutant's test run starts (tests, nextest's setup scripts) `wrapper` as
+/// its `RUSTC_WRAPPER`, slimfit's own (none: empty), as the test run does.
+/// The mutants build through `cargo llvm-cov`'s, which would instrument
+/// what a script builds, for a target that may have no profiler runtime.
+/// `[env]` reaches what cargo and nextest start, never cargo's own choice
+/// of wrapper: the mutants' build stays the test run's, and warm.
+pub fn own_wrapper(shim_dir: &Path, wrapper: Option<OsString>) -> Result<()> {
+    let wrapper = toml::Value::String(wrapper.unwrap_or_default().to_string_lossy().into());
+    let config = format!("[env]\nRUSTC_WRAPPER = {{ value = {wrapper}, force = true }}\n");
+    Ok(std::fs::write(shim_dir.join(CARGO_CONFIG), config)?)
+}
+
 /// The shim, run by cargo as `cargo-nextest nextest <args>`: a test run
 /// (`nextest run`, not `--no-run`) runs only the mutant's tests, and fails
 /// only for one that passes with no mutant; anything else goes to the real
@@ -438,8 +460,9 @@ fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsStrin
         if !matches!(tests, Tests::But(_)) {
             whatever_fails(&mut args);
         }
-        let mut extra: Vec<OsString> =
-            vec!["--tool-config-file".into(), format!("slimfit:{}", config.display()).into()];
+        let tool = format!("slimfit:{}", config.display());
+        let cargo = path.with_file_name(CARGO_CONFIG);
+        let mut extra: Vec<OsString> = vec!["--tool-config-file".into(), tool.into(), "--config".into(), cargo.into()];
         if let Some(f) = filter {
             extra.extend(["-E".into(), within(&mut args, f).into()]);
         }
@@ -450,12 +473,23 @@ fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsStrin
         }
         let exit = nextest(&args);
         let cases = reports(dir).filter_map(|r| crate::formats::read_junit(&std::fs::read_to_string(r).ok()?).ok());
-        let (passed, failed): (Vec<JunitCase>, _) = cases.flatten().partition(|c| c.passed);
-        let tests = |cases: Vec<JunitCase>| cases.into_iter().map(|c| Test { binary: c.class, name: c.name }).collect();
-        Ran { exit, passed: tests(passed), failed: tests(failed) }
+        ran(exit, cases.flatten().collect())
     };
     let Some(mutant) = mutant else { return Ok(run(Tests::But(&BTreeSet::new())).exit) };
     Ok(judged_in_copy(path, dir, &mutant, |_, tests| Ok(run(tests)))?.0)
+}
+
+/// How a nextest run ended, from its exit and its report's `cases`.
+fn ran(exit: i32, cases: Vec<JunitCase>) -> Ran {
+    let (scripts, tests): (Vec<JunitCase>, Vec<_>) = cases.into_iter().partition(|c| c.class.starts_with(SETUP_SCRIPT));
+    let barred = (tests.is_empty() && ![0, TESTS_FAILED, memory::OVER].contains(&exit)).then(|| {
+        // nextest stops at the first that fails.
+        let script = scripts.iter().find(|s| !s.passed);
+        script.map_or(format!("nextest exited {exit}"), |s| format!("nextest's setup script `{}` failed", s.name))
+    });
+    let (passed, failed): (Vec<JunitCase>, _) = tests.into_iter().partition(|c| c.passed);
+    let tests = |cases: Vec<JunitCase>| cases.into_iter().map(|c| Test { binary: c.class, name: c.name }).collect();
+    Ran { exit, passed: tests(passed), failed: tests(failed), barred }
 }
 
 fn read_plan(path: &Path) -> Result<Plan> {
@@ -553,6 +587,12 @@ fn known(path: &Path) -> Known {
 /// mutant: they caught none.
 pub fn failing_unmutated(shim_dir: &Path) -> Vec<String> {
     known(&shim_dir.join(UNMUTATED)).named()
+}
+
+/// What let no test run with no mutant in the run whose shim is in
+/// `shim_dir`: its mutants' outcomes say nothing.
+pub fn barred(shim_dir: &Path) -> Option<String> {
+    known(&shim_dir.join(UNMUTATED)).barred
 }
 
 /// The real tool `shim` stands before in a suite of `preset`, where its
@@ -734,6 +774,28 @@ mod tests {
         assert_eq!(within(&mut args, "x".into()), "x");
         let all: toml::Table = timeouts(&plan, None).parse().unwrap();
         assert_eq!(all["profile"]["default"]["overrides"].as_array().unwrap().len(), 4);
+    }
+
+    /// The real report of a failed setup script names no test, and says
+    /// what barred them; one that passed is no test either. With no case
+    /// read, nextest's exit tells whether tests ran.
+    #[test]
+    fn a_setup_script_is_no_test() {
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports/setup-script.junit.xml");
+        let script = || crate::formats::read_junit(&std::fs::read_to_string(&sample).unwrap()).unwrap();
+        let of = |exit, cases| {
+            let r = ran(exit, cases);
+            (r.passed.len(), r.failed.len(), r.barred)
+        };
+        assert_eq!(of(105, script()), (0, 0, Some("nextest's setup script `workers` failed".into())));
+        let mut passed = script();
+        passed[0].passed = true;
+        passed.push(JunitCase { class: "calc".into(), name: "t".into(), seconds: 0.1, passed: false });
+        assert_eq!(of(TESTS_FAILED, passed), (0, 1, None));
+        assert_eq!(of(104, vec![]).2.as_deref(), Some("nextest exited 104"));
+        for exit in [TESTS_FAILED, 0, memory::OVER] {
+            assert_eq!(of(exit, vec![]), (0, 0, None), "{exit}");
+        }
     }
 
     /// The shim's test run of a const's mutant, which every test runs, in a

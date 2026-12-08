@@ -33,13 +33,17 @@
 # leaves a file in the directory it runs in:
 #   check --mutants <2 picks> → the const's survives, `add`'s is killed, and
 #                               `failing_unmutated` names the first test alone
+# then, with a nextest setup script that fails under a `RUSTC_WRAPPER`:
+#   check --mutants <a pick>  → killed: the coverage wrapper does not reach it
+# and once it fails wherever `$SLIMFIT_MUTANT` is set:
+#   check --mutants <a pick>  → fails, naming the script, after two test runs
 # A language whose toolchain for this run is incomplete (cargo-mutants too
 # under E2E_MUTANTS=1) is skipped, and the skip names what is missing.
 # For go, after an edit of `add`'s line, with a test of both functions that
 # fails only where `$SLIMFIT_MUTANT` is set, run before the others:
 #   check --mutants <2 picks> → `add`'s is killed, `untested`'s survives, and
 #                               `failing_unmutated` names that test alone
-# For go, and with E2E_MUTANTS=1 for rust, last, a function that allocates in a
+# For go, and with E2E_MUTANTS=1 for rust, then a function that allocates in a
 # loop, and `mutants_memory = 256`:
 #   check --mutants <a pick>  → the pick, whose loop never ends, is killed, its
 #                               tests ended past 256 MiB, none of them left
@@ -341,6 +345,26 @@ fn grows() {
 }
 RUST
         grows rust "replace += with -= in grow"
+        mkdir -p .config
+        cat > .config/nextest.toml <<'TOML'
+experimental = ["setup-scripts"]
+[scripts.setup.workers]
+command = "sh workers.sh"
+[[profile.default.scripts]]
+filter = "all()"
+setup = "workers"
+TOML
+        echo '[ -z "${RUSTC_WRAPPER:-}" ]' > workers.sh
+        "$bin" check --mutants "$add" --why "its sum" >"$out/script.json" 2>"$out/script.log" || :
+        json "[p['outcome'] for p in d['mutated']['rust']['picks']]" <"$out/script.json" | grep -qx "\['killed'\]" \
+          || { echo "e2e rust: the coverage wrapper reached a setup script" >&2; cat "$out/script.json"; tail -20 "$out/script.log"; exit 1; }
+        echo '[ -z "${SLIMFIT_MUTANT:-}" ]' > workers.sh
+        # Bounded: it once never ended.
+        perl -e 'setpgrp; $SIG{ALRM} = sub { kill KILL => -$$ }; alarm 300; system @ARGV; exit($? >> 8)' \
+          "$bin" check --mutants "$add" --why "its sum" >"$out/script.json" 2>"$out/script.log" || :
+        grep -q 'setup script `workers` failed' "$out/script.json" \
+          && [ "$(cat .slimfit/out/rust/mutants.out/log/*.log | grep -c 'Nextest run ID')" = 2 ] \
+          || { echo "e2e rust: a failed setup script is not named, or ran again" >&2; cat "$out/script.json"; tail -20 "$out/script.log"; exit 1; }
       fi
     fi
     echo "e2e $lang: ok ($(( $(date +%s) - start ))s)"

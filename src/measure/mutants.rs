@@ -201,7 +201,7 @@ pub(super) fn list_suite(
         for (f, ls) in &reached.lines {
             lines.entry(f.clone()).or_default().extend(ls.clone());
         }
-        let prefix = run.prefix();
+        let prefix = run.suite.prefix();
         let name = |f| climbing.name(str::strip_prefix(f, &prefix).unwrap_or(f));
         let at = lines.iter().map(|(f, ls)| (name(f), ls.keys().copied().collect()));
         adding(&run.root, at)?
@@ -227,9 +227,8 @@ pub(super) fn list_suite(
     let Some(mut candidates) = read else {
         return Err(failed(&log));
     };
-    let prefix = run.prefix();
     for c in &mut candidates {
-        c.file = format!("{prefix}{}", workspace::normal(&c.file));
+        c.file = suite.mutated_file(&c.file);
         c.removed_tests = reached.tests(&c.file, c.line..=c.end.max(c.line));
     }
     Ok(Listed { lines, candidates, climbing })
@@ -343,14 +342,14 @@ pub(super) fn mutate_picks(
     }
     let suite = run.suite;
     let diff = run.out.join("change.diff");
-    std::fs::write(&diff, run_diff(&run.root, &run.prefix(), listed, picks)?)?;
+    std::fs::write(&diff, run_diff(&run.root, &run.suite.prefix(), listed, picks)?)?;
     eprintln!("slimfit: {}: running the {} picked mutant(s) of the change", suite.name, picks.len());
     let mut command =
         format!("{} {} {}", suite.mutants_command, suite.mutants_diff_flag, quoted(&diff.to_string_lossy()));
     for p in picks {
         command.push_str(&format!(" {} {}", suite.mutants_pick_flag, quoted(&anchored(&p.name))));
     }
-    let prefix = run.prefix();
+    let prefix = run.suite.prefix();
     let files: BTreeSet<&str> = listed.candidates.iter().map(|c| c.file.as_str()).collect();
     let files = files.into_iter().map(|f| f.strip_prefix(&prefix).unwrap_or(f).to_string()).collect();
     let env = selecting(run, tested, &command, files, picks, stop)?;
@@ -529,6 +528,9 @@ fn selecting(
     ];
     if let (Some((shim, real_env)), Some(real)) = (shim, real) {
         std::os::unix::fs::symlink(std::env::current_exe()?, shims.join(shim))?;
+        if suite.preset == Preset::Rust {
+            crate::select::own_wrapper(&shims, std::env::var_os("RUSTC_WRAPPER"))?;
+        }
         let path = std::env::join_paths(std::iter::once(shims).chain(run.path()))?;
         env.extend([("PATH".into(), path), (real_env.into(), real.into())]);
     }
@@ -547,7 +549,7 @@ fn planned(run: &Run, tested: &SuiteMeasurement, command: &str) -> Result<Option
     let listing = format!("{command} --list --json > {}", quoted(&list.to_string_lossy()));
     let (log, ok) = run.shell(&listing, "mutants-list", &[])?;
     let listed = std::fs::read_to_string(&list).unwrap_or_default();
-    let prefix = run.prefix();
+    let prefix = run.suite.prefix();
     let plan = match crate::select::plan(&run.root, &listed, |f| format!("{prefix}{f}"), reach, &tested.tests) {
         Ok(p) if ok => p,
         _ => return Ok(every(suite, &format!("its mutation tool listed no mutants (log {})", log.display()))),
@@ -683,6 +685,9 @@ fn mutate(run: &Run, resolver: &Resolver, command: &str, env: &[(String, std::ff
         Ok(u) => unloaded(&u.name, &at.join(&u.log)),
         Err(e) => unreadable("mutants_report", suite.mutants_report.format, e),
     })?;
+    if let Some(why) = crate::select::barred(&run.out.join(SHIMS)) {
+        return Err(barred(&why, &at.join("log")));
+    }
     for m in &mut mutants {
         m.file = resolver.resolve(&m.file).unwrap_or_else(|| m.file.clone());
     }
@@ -702,6 +707,19 @@ fn unloaded(name: &str, log: &Path) -> anyhow::Error {
             "make the suite's workspace load (`cargo metadata` in its root) as cargo-mutants' copy of it does; the \
              mutant's log is {}",
             log.display()
+        ),
+    )
+}
+
+/// The fault of a run where `why` let no test run even with no mutant,
+/// `logs` its mutants' logs: what the report counts missed was not tested.
+fn barred(why: &str, logs: &Path) -> anyhow::Error {
+    fault(
+        format!("{why} where the mutants run, with no mutant too, before any test ran: no mutant was tested"),
+        format!(
+            "fix that, not the mutant, then run the mutants again: the logs in {} show why it failed, and \
+             `slimfit help mutants-scope` how that run differs from the test run",
+            logs.display()
         ),
     )
 }

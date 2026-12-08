@@ -55,7 +55,7 @@ A mutant can make a test loop forever (`+=` to `*=` in a loop). Such a mutant co
 
 ## A mutant that allocates without end
 
-A mutant that allocates as it loops could take the host's memory before its time is up. In a Rust, MoonBit or Go suite, a mutant's tests may together hold `mutants_memory` MiB (in the suite's table in `slimfit.toml`; {const:MUTANTS_MEMORY} unless set): the test tool's builds are not counted. Past it, they and all they started are ended, within a fraction of a second, and the mutant counts as caught, as one that hangs does. The suite's `mutants.log` (cargo-mutants' own logs in a Rust suite, `mutants.out/log/`) says `past the suite's mutants_memory`.
+A mutant that allocates as it loops could take the host's memory before its time is up. In a Rust, MoonBit or Go suite, a mutant's tests may together hold `mutants_memory` MiB (in the suite's table in `slimfit.toml`; {const:MUTANTS_MEMORY} unless set): the test tool's builds are not counted, what a test or a setup script builds itself is. Past it, they and all they started are ended, within a fraction of a second, and the mutant counts as caught, as one that hangs does. The suite's `mutants.log` (cargo-mutants' own logs in a Rust suite, `mutants.out/log/`) says `past the suite's mutants_memory`.
 
 - The same tests then run once more with no mutant. If they pass the bound there too, the memory is the tests' own: the mutant survives, and `failing_unmutated` names `the test run itself (exit {const:MEMORY_EXIT}, …)`. Raise `mutants_memory` then.
 - Python and Swift suites have no such bound, nor does a Rust suite with no `cargo-nextest` for slimfit to stand before: there only the time bounds a mutant.

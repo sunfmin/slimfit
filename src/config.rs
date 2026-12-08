@@ -218,6 +218,18 @@ impl Suite {
         !self.mutants_diff_flag.is_empty() && !self.mutants_pick_flag.is_empty()
     }
 
+    /// Its root as a prefix of repository paths: empty at the root.
+    pub fn prefix(&self) -> String {
+        if self.root == "." { String::new() } else { format!("{}/", self.root.trim_end_matches('/')) }
+    }
+
+    /// The path in the repository of the file its mutation tool calls
+    /// `named`, in a mutant's name or beside it: from the suite's root, and
+    /// through a `..` where a crate's `[lib] path` climbs out of it.
+    pub fn mutated_file(&self, named: &str) -> String {
+        format!("{}{}", self.prefix(), crate::workspace::normal(named))
+    }
+
     /// Whether its commands read `test_args` (`tools::TEST_ARGS_ENV`).
     pub fn reads_test_args(&self) -> bool {
         [&self.build_command, &self.test_command, &self.mutants_command].iter().any(|c| c.contains(TEST_ARGS_ENV))

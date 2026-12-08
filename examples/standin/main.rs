@@ -15,7 +15,7 @@ mod state;
 #[path = "../../src/tools.rs"]
 mod tools;
 
-use state::{Call, ENV, Fault, State};
+use state::{Call, ENV, Fault, SETUP_SCRIPT, State};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tools::*;
@@ -107,6 +107,10 @@ fn main() {
     // SAFETY: flock on a file this process holds open.
     assert_eq!(unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&lock), libc::LOCK_EX) }, 0);
     let mut state = State::load(&path);
+    // A caller that runs a failed setup script again and again is let go: its test counts the calls.
+    if state.calls.iter().filter(|c| c.step == "cargo-nextest nextest").count() > 20 {
+        state.copy_fails.remove(SETUP_SCRIPT);
+    }
     let dir = std::env::current_dir().unwrap();
     let sub = args.iter().find(|a| !a.starts_with('-')).cloned().unwrap_or_default();
     let step = match tool.as_str() {
@@ -477,7 +481,8 @@ const NEXTEST_CONFIG: &str = ".config/nextest.toml";
 /// JUnit report, of those tests only, under the profile's store;
 /// otherwise (cargo-mutants' copy) it prints each test it runs, those of
 /// `copy_fails` fail, the JUnit report a tool configuration asks for says
-/// which, and it fails with none to run unless `$NEXTEST_NO_TESTS` is `pass`. `nextest list -T oneline` of an
+/// which (the real one of a failed setup script, and no test, when
+/// `copy_fails` holds that), and it fails with none to run unless `$NEXTEST_NO_TESTS` is `pass`. `nextest list -T oneline` of an
 /// archive prints the tests, as `<binary> <name>`, and takes no flag of a
 /// run's failures.
 fn nextest(
@@ -556,6 +561,12 @@ fn nextest(
     let Some(archive) = archive else {
         if no_run {
             return Ok(Work::default());
+        }
+        if !tests.is_empty() && in_copy(SETUP_SCRIPT) {
+            let store = dir.join(NEXTEST_STORE).join(&profile);
+            std::fs::create_dir_all(&store).unwrap();
+            let to = store.join(junit.ok_or("no slimfit junit path")?);
+            return Ok(Work { copies: vec![("setup-script.junit.xml".into(), to)], exit: 105, ..Work::default() });
         }
         let mut cases = String::new();
         for ((b, n), fails) in tests.iter().zip(fails) {
