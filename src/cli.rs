@@ -409,7 +409,7 @@ enum Cmd {
     /// - A span: when a line of it changes, or the uncovered span grows past (or shrinks within) the kept lines, or it moves, or its function's name changes. `slimfit ratchet` drops a verdict no span of its suite's `uncovered` tasks matches any more.
     /// - A mutant: when its function's text changes (a line moved above it does not), and it is counted a survivor of a sample again. `slimfit ratchet` keeps every mutant verdict; keeping it again replaces it.
     /// - A trend's level: once the trend rises past it by its noise, read as a `rising-trend` task reads it. Keeping it again records the level then.
-    /// - A file: once its prod lines grow by {const:KEPT_GROWTH} of `prod_lines`, or {const:KEPT_CHURN} × `commits_90d` commits more change it (counted against `commits_total`), and it is still a deepen candidate. Keeping it again records its size and churn then.
+    /// - A file: once its prod lines grow by {const:KEPT_GROWTH} of `prod_lines`, or {const:KEPT_CHURN} × `commits_90d` commits more change it (counted against `commits_total`), and it is still a deepen candidate. Where several suites count the file, each proposes it, and one keep answers them all: the verdict is on the file, whichever suite its entry names. Keeping it again records its size and churn then, in place of every earlier verdict on the file.
     ///
     /// ## What it answers
     ///

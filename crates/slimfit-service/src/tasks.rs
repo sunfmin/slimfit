@@ -867,7 +867,7 @@ pub const SAMPLE_MOVED: &str = "`--sample` draws nothing here: the sample runs a
      (see `slimfit help sample`)";
 
 /// The suite that counts `path` (relative to the repo) as an existing
-/// source file, with its prod lines: where a deepen task's file belongs.
+/// source file, the first of several, with its prod lines.
 pub fn source_suite(tree: &Tree, cfg: &Config, path: &str) -> Result<Option<(String, u64)>> {
     for sc in &cfg.suites {
         if let Some(l) = tree.suite(cfg, &sc.name)?.source_lines(path) {
@@ -904,7 +904,7 @@ fn deepen(repo: &Path, st: &SuiteTree, kept: &[KeptFile]) -> Vec<Task> {
     for (f, n) in changes.into_iter().filter(|(_, n)| *n >= 5) {
         let Some(lines) = st.source_lines(f).map(|l| l.prod) else { continue };
         // Only a file with a verdict pays for counting its whole history.
-        let held = || kept.iter().filter(|k| k.file == f).any(|k| k.holds(suite, f, lines, churn(repo, f).1));
+        let held = || kept.iter().filter(|k| k.file == f).any(|k| k.holds(f, lines, churn(repo, f).1));
         if lines >= 100 && !held() {
             hot.push((f.to_string(), n, lines));
         }
@@ -979,15 +979,17 @@ mod t {
     /// A big file that keeps changing is proposed, but not when it is test
     /// code (a file some other file declares `#[cfg(test)] mod x;`); kept,
     /// it is not, until its prod lines grow by KEPT_GROWTH or as many commits
-    /// change it again as made it a candidate; a verdict on another suite
-    /// does not hold.
+    /// change it again as made it a candidate. One `keep` answers every suite
+    /// that counts the file, whichever suite its verdict names, and replaces
+    /// every earlier verdict on it.
     #[test]
     fn a_kept_file_returns_once_it_grows_or_churns_past_the_verdict() {
         use crate::measure::t::git;
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path();
         git(repo, &["init", "-q"]);
-        let cfg = Config::one("s", crate::preset::Preset::Rust);
+        let mut cfg = Config::one("s", crate::preset::Preset::Rust);
+        cfg.suites.extend(Config::one("twin", crate::preset::Preset::Rust).suites);
         std::fs::create_dir_all(repo.join("src")).unwrap();
         std::fs::write(repo.join("src/main.rs"), "#[cfg(test)]\nmod fixtures;\nfn main() {}\n").unwrap();
         let commit = |lines: usize, note: &str| {
@@ -1017,8 +1019,24 @@ mod t {
             commits_total,
             reason: "deep enough".into(),
         };
-        assert_eq!(proposed(&[verdict("s")]), 0);
-        assert_eq!(proposed(&[verdict("other suite")]), 1);
+        let twin =
+            |kept: &[KeptFile]| deepen(repo, crate::measure::t::tree(repo).suite(&cfg, "twin").unwrap(), kept).len();
+        assert_eq!((proposed(&[]), twin(&[])), (1, 1));
+        for suite in ["s", "twin"] {
+            assert_eq!((proposed(&[verdict(suite)]), twin(&[verdict(suite)])), (0, 0), "kept in {suite}");
+        }
+        let other = KeptFile { file: "src/main.rs".into(), ..verdict("s") };
+        assert_eq!(proposed(std::slice::from_ref(&other)), 1);
+        let kept_files = vec![verdict("s"), other.clone(), verdict("twin")];
+        let mut session = crate::session::Session {
+            repo: repo.into(),
+            cfg: cfg.clone(),
+            base: Baseline { kept_files, ..Default::default() },
+            tree: crate::measure::t::tree(repo),
+        };
+        let again = (vec!["src/big.rs".into()], vec!["again".into()]);
+        crate::keep::record(&mut session, again.0, None, Default::default(), again.1).unwrap();
+        assert_eq!(session.base.kept_files, [other, KeptFile { reason: "again".into(), ..verdict("s") }]);
         // Growth just short of the threshold, in one commit: still kept.
         let short = (prod_lines as f64 * (1.0 + crate::keep::KEPT_GROWTH)) as usize - 2;
         commit(short, "grown");

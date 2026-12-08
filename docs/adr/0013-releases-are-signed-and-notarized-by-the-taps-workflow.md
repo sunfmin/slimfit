@@ -12,7 +12,7 @@ Invariant: **the Developer ID identity and the notary key live in one repo, sunf
 
 - **slimfit builds.** `packaging/release.sh build <vX.Y.Z> <outdir>` leaves the universal `slimfit` and its formula, whose `url` and `sha256` the tap fills in: the release's and the archive's names live only in the tap. The gate's `dry` and `cut` run the same `build`.
 - **The tap signs and publishes.** Its workflow checks out slimfit at the tag, runs `build`, signs, notarizes, verifies, and publishes the release and the formula. A bare binary cannot be stapled: Gatekeeper checks its ticket online.
-- **The cut waits, then checks.** `cut` builds here first, pushes the tag, dispatches the tap's workflow and waits for that run, bounded. A failed run fails the cut. So does a published formula that is not the version, an archive not at its sha256, or a binary in it not universal and Developer ID signed. How is in `packaging/release.sh`'s header.
+- **The cut waits, then checks.** `cut` builds here first, pushes the tag, dispatches the tap's workflow and waits for that run, bounded. A run GitHub never gave a runner is dispatched again within that bound; any other failed run fails the cut. So does a published formula that is not the version, an archive not at its sha256, or a binary in it not universal and Developer ID signed. How is in `packaging/release.sh`'s header.
 - **factorium's tag.** factorium pushes its own tag of HEAD after the cut's steps, which fails on a tag origin already holds. So the cut takes away the tag it pushed when it ends, however it ends; a tag already on origin at HEAD is left alone, and one on another commit fails the cut.
 
 ## Consequences
