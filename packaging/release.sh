@@ -202,11 +202,12 @@ latest_run() {
 
 # run_jobs <run>: the run's jobs, a line each: its id, its runner's id (0: GitHub
 # gave it none) and how many steps it ran. Nothing when they cannot be read in
-# 5 tries.
+# 5 tries: a read that fails prints the error's body on stdout, --jq not
+# applied, so only one that succeeded is printed.
 run_jobs() {
     for _ in 1 2 3 4 5; do
-        gh api "repos/$TAP/actions/runs/$1/jobs" \
-            --jq '.jobs[] | "\(.id) \(.runner_id // 0) \(.steps | length)"' && return
+        jobs=$(gh api "repos/$TAP/actions/runs/$1/jobs" \
+            --jq '.jobs[] | "\(.id) \(.runner_id // 0) \(.steps | length)"') && echo "$jobs" && return
         sleep 5
     done
 }
