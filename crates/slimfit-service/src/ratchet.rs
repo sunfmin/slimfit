@@ -9,6 +9,7 @@ use crate::landing::Held;
 use crate::model::{Measurement, Metrics, Span, SuiteMeasurement};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+pub use slimfit_core::Bound;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -109,7 +110,7 @@ pub struct Measured {
     pub test_seconds: Option<f64>,
     /// Why `test_seconds` is absent, when the measurement held no time: a
     /// landing not timed, told from one whose time was dropped unsaid
-    /// (baselines before slimfit#74).
+    /// (as in older baselines).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untimed: Option<String>,
 }
@@ -137,35 +138,6 @@ pub struct Loosening {
     pub from: f64,
     pub to: f64,
     pub reason: String,
-}
-
-/// The metrics `check` holds against the baseline. Line counts are recorded
-/// but not bounded: code may grow, as long as no test fails and every
-/// picked mutant of it is killed. `test_seconds` and `uncovered_lines` are
-/// held as trends, not bounds (ADR 0001, 0009, 0010). Each variant's help
-/// is the rule `check` holds it to.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum, agent_help::Help)]
-#[serde(rename_all = "snake_case")]
-#[value(rename_all = "snake_case")]
-pub enum Bound {
-    /// Failing tests: none, whatever the baseline records (`init` records failing tests as they are); never loosened.
-    #[value(verbatim_doc_comment)]
-    Failures,
-    /// The CPU time (user + sys) the tests' own processes spent, in seconds, build excluded: each test's own process and those it starts where the test command records it (the Rust preset's runner), otherwise the test command's process tree after the suite's `build_command`, less its start-up: the CPU spent outside the tests' reported durations, at the command's mean rate, which the suite's `startup_seconds` in `.slimfit/out/measurement.json` holds apart so no test is charged a process starting. A trend, not a bound: `check` answers it against the baseline and never fails on it, since on a host with fast and slow cores it moves with load (see [host load](help:host-load)); `slimfit ratchet` keeps the lower of the two, `slimfit report` shows it over time and `slow-test` tasks rank by it; never loosened, as there is nothing to loosen. What bounds a gate's time is the gate's own limit (see [factorium](help:factorium)).
-    #[value(verbatim_doc_comment)]
-    TestSeconds,
-    /// Lines no test runs. A trend, not a bound: `check` answers it against the baseline and never fails on it, and when it rose names the uncovered spans the change adds (`new_spans`), for its author to judge: a bound would count a test that runs the lines and asserts nothing as a gain, which only a mutant can tell from a real one. `slimfit ratchet` keeps the lower of the two, a drop counting only past `coverage_slack` (by default {const:COVERAGE_SLACK}) so a line whose coverage flaps by timing is not locked in; `slimfit report` shows it over time and `uncovered` tasks list the spans; never loosened, as there is nothing to loosen.
-    #[value(verbatim_doc_comment)]
-    UncoveredLines,
-    /// Picked mutants of the change no test kills: none, checked only with `--mutants <name>...` (see [mutants scope](help:mutants-scope)). No baseline keeps a count.
-    #[value(verbatim_doc_comment)]
-    SurvivedMutants,
-    /// Source lines the change adds while it adds no record of its mutants (picks, or a reason none is worth one) that names a picker other than its author: none, checked by every `check`, plain ones too, though no mutant runs there (see [what the gate holds](help:mutants-scope)); never loosened.
-    #[value(verbatim_doc_comment)]
-    UnrecordedMutants,
-    /// Source lines the change adds net, in all suites, past `growth_allowance` under `[check]` (by default {const:GROWTH_ALLOWANCE}), while it adds no growth record that names a reviewer other than its author: checked by every `check`, of the change as a whole; never on the number alone, and never loosened (see [the reviewer](help:reviewer)). Its `limit` is the allowance and `suite` names the suites that grew.
-    #[value(verbatim_doc_comment)]
-    UnrecordedGrowth,
 }
 
 /// What a [`Loosening`] prints, as the command pages name it.
@@ -293,11 +265,22 @@ fn survivors(s: &SuiteMeasurement) -> Option<f64> {
     s.mutated.as_ref().map(|m| m.change.survived as f64)
 }
 
+/// What `Bound`, a type of the pure crate, does here: see its impl.
+trait Rule {
+    fn kept(self, b: Option<&Metrics>) -> Option<f64>;
+    fn current(self, s: &SuiteMeasurement, held: Option<&Held>) -> Option<f64>;
+    fn keep(self, m: &mut Metrics, v: f64);
+    fn limit(self) -> Option<(f64, Fix)>;
+    fn gain(self, cfg: &CheckConfig, kept: f64, current: f64) -> bool;
+    fn never_loosened(self) -> Option<String>;
+    fn name(self) -> String;
+}
+
 /// Each bound's rule, which `check` and `ratchet` both derive from: what the
 /// baseline keeps of it, what a measurement holds, its limit (none for a trend), when it is a
 /// gain (what `check` calls improved and `ratchet` locks in) and whether it
 /// may be loosened.
-impl Bound {
+impl Rule for Bound {
     /// What the baseline keeps of it: a suite's metrics, none for a suite
     /// new to the baseline; 0 for the mutants bounds, which no baseline keeps.
     fn kept(self, b: Option<&Metrics>) -> Option<f64> {
@@ -789,7 +772,7 @@ mod t {
         assert_eq!(v.uncovered_lines, [Trend::of("s", None, 1.0)]);
     }
 
-    /// `uncovered_lines` over the baseline fails nothing (slimfit#67): the
+    /// `uncovered_lines` over the baseline fails nothing: the
     /// check is green and answers it, naming the uncovered spans that hold
     /// a line the change adds; one it falls within `coverage_slack` is not
     /// named, and the ratchet keeps the lower count, a drop counting only
@@ -835,7 +818,7 @@ mod t {
 
     /// `test_seconds` far over the baseline fails nothing: the check is
     /// green and answers it; the ratchet keeps the lower time, and refuses
-    /// to loosen what bounds nothing (slimfit#59).
+    /// to loosen what bounds nothing.
     #[test]
     fn test_seconds_is_a_trend_not_a_bound() {
         let cfg = CheckConfig::default();

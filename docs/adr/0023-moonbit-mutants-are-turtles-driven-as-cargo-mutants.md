@@ -16,8 +16,8 @@ gpui-mbt/turtles.mbt#55.
 ## Decision
 
 - The MoonBit preset's mutants tool is our fork of turtles, at the commit
-  `TURTLES` in `src/tools.rs` pins (a `moon install` of its git source),
-  driven by `src/presets/moonbit-mutants.py` (run with `uv`) as slimfit
+  `TURTLES` in `crates/slimfit-service/src/tools.rs` pins (a `moon install` of its git source),
+  driven by its moonbit-mutants.py (run with `uv`) as slimfit
   drives cargo-mutants, as Python's driver drives mutmut (ADR 0017).
 - The driver lists through turtles and names each mutant as cargo-mutants
   does, its turtles id last; a mutant in a test is left out.

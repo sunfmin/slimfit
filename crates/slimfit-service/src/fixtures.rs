@@ -5,7 +5,7 @@
 //! test, and a slow test. In the samples whose test run records each test's
 //! lines (Rust, Go, Python), `negate` and `triple` have a test each, so that
 //! `add`'s three tests are half of them, not most: `add` is what they check,
-//! not shared setup (slimfit#91).
+//! not shared setup.
 
 use crate::config::{CheckConfig, Config};
 use crate::formats::{self, CoverageFormat, MutantsFormat, TestsFormat};
@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 fn sample(lang: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join(lang)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata").join(lang).canonicalize().unwrap()
 }
 
 fn files_under(dir: &Path, base: &Path, out: &mut Vec<String>) {
@@ -84,7 +84,7 @@ fn measure_with_coverage(
     reduce(st, t, c, reach, mutation, Timing { command_seconds: 0.0, tree_cpu, test_cpu: Default::default() })
 }
 
-/// Each redundant-test candidate with its class (slimfit#88), task by task.
+/// Each redundant-test candidate with its class, task by task.
 fn classes(s: &SuiteMeasurement, p: Preset) -> Vec<(String, Value)> {
     let tasks = of_measurement(s, p, &Default::default());
     let candidates = tasks
@@ -106,7 +106,7 @@ fn assert_the_five_situations(s: &SuiteMeasurement, p: Preset, source: &str, adu
     // Only a MoonBit suite's task says its lines run in no test's own process (ADR 0024).
     let uncovered = tasks.iter().find(|t| t.kind == TaskKind::Uncovered).expect("an uncovered task");
     assert!(uncovered.summary.ends_with("runs under no test"), "{}", uncovered.summary);
-    // Its fix asserts what the lines decide, or deletes them; running them is none (slimfit#67).
+    // Its fix asserts what the lines decide, or deletes them; running them is none.
     let steps = &uncovered.steps;
     assert!(steps.contains("asserts what these lines decide") && steps.contains("delete it"), "{steps}");
     assert!(steps.contains("A test that only runs the lines, asserting nothing they decide, is no fix"), "{steps}");

@@ -9,7 +9,7 @@
 #[path = "../examples/standin/state.rs"]
 mod state;
 #[allow(dead_code)]
-#[path = "../src/tools.rs"]
+#[path = "../crates/slimfit-service/src/tools.rs"]
 mod tools;
 
 use serde_json::{Value, json};

@@ -23,7 +23,7 @@ pub const DIR: &str = ".slimfit/samples";
 /// replace, in the draw's order, the ones that do not build, all in one run.
 pub const DRAWN: usize = 2;
 
-/// What a sample costs, measured on slimfit itself (evidence: slimfit#60).
+/// What a sample costs, measured on slimfit itself.
 pub const COST: &str = "a sample of 5, drawn from 574 mutants of 7 days of changes, took 38.5s wall and 115s CPU (user + sys), its test run included, on a host at load 6-11: one cargo-mutants run of the 10 drawn built 8 (one did not build, 2 more than the sample kept) and skipped 2";
 
 /// A sample: the tip it was drawn at (its seed), the changes it was drawn

@@ -624,7 +624,7 @@ mod tests {
     #[test]
     fn plans_each_listed_functions_tests() {
         let dir = tempfile::tempdir().unwrap();
-        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust");
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust");
         std::fs::create_dir(dir.path().join("src")).unwrap();
         let lib = std::fs::read_to_string(sample.join("src/lib.rs")).unwrap();
         std::fs::write(dir.path().join("src/lib.rs"), lib.replace("pub fn is_adult", "pub const fn is_adult")).unwrap();
@@ -651,7 +651,7 @@ mod tests {
     /// So does a report that names functions, but none of the file.
     #[test]
     fn plans_go_functions_from_the_lines_each_test_ran() {
-        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/go");
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/go");
         let listed = std::fs::read_to_string(sample.join("reports/mutants.list.json")).unwrap();
         let t = |n: &str| ReachTest { binary: "example.com/calc".into(), name: n.into(), source: None };
         let ran = |l: &[u32]| [("calc.go".to_string(), l.to_vec())].into();
@@ -682,7 +682,7 @@ mod tests {
     /// wants have built, here or in an earlier run.
     #[test]
     fn a_sample_builds_none_once_enough_drawn_before_it_built() {
-        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust");
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust");
         let list = std::fs::read_to_string(sample.join("reports/mutants.list.json")).unwrap();
         let names = ["src/lib.rs:12:9: replace >= with < in is_adult", "src/lib.rs:2:5: replace add -> i64 with 1"];
         let mutants = drawn(&list, |n| names.iter().position(|d| *d == n)).unwrap();
@@ -781,7 +781,7 @@ mod tests {
     /// read, nextest's exit tells whether tests ran.
     #[test]
     fn a_setup_script_is_no_test() {
-        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports/setup-script.junit.xml");
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust/reports/setup-script.junit.xml");
         let script = || crate::formats::read_junit(&std::fs::read_to_string(&sample).unwrap()).unwrap();
         let of = |exit, cases| {
             let r = ran(exit, cases);

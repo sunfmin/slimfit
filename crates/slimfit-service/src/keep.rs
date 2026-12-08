@@ -9,6 +9,7 @@ use crate::session::Session;
 use crate::{fault, measure, model, tasks};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+pub use slimfit_core::KeepKind;
 
 /// Records in `s`'s baseline a verdict on each of `test` (tests, files or
 /// spans, one of `reasons` each, in order), or on `mutant`; answers which
@@ -262,22 +263,6 @@ pub struct Kept {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suite_seconds: Option<f64>,
     pub reason: String,
-}
-
-/// The kinds of task a test's keep answers.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, clap::ValueEnum)]
-#[serde(rename_all = "kebab-case")]
-pub enum KeepKind {
-    #[default]
-    RedundantTest,
-    SlowTest,
-    RisingTrend,
-}
-
-impl KeepKind {
-    fn is_redundant(&self) -> bool {
-        *self == KeepKind::RedundantTest
-    }
 }
 
 /// How much a slow test kept may grow, as a share of its suite's CPU

@@ -8,6 +8,7 @@ use crate::git;
 use crate::landing::{Landing, Tree, by_another, json_files};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use slimfit_core::GrowthArgs;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -118,11 +119,11 @@ pub const JUSTIFY_GROWTH: &str = "first cut what you can yourself; then ask a se
      --serves ... --considered ... --cut \"<what it named>\" --answer \"<what you did, or why not>\" --reviewer <its \
      id> --author <yours>`; then commit .slimfit/growth/ with the change";
 
-impl crate::cli::GrowthArgs {
-    /// The growth record these flags give, of `tree`, which adds `lines`
-    /// net. Which flags need which, clap holds; refused here: a field not
-    /// one line, or the reviewer the author.
-    pub fn record(&self, tree: &str, lines: i64) -> Result<Record> {
+impl Record {
+    /// The growth record `args` give, of `tree`, which adds `lines` net.
+    /// Which flags need which, clap holds; refused here: a field not one
+    /// line, or the reviewer the author.
+    pub fn of(args: &GrowthArgs, tree: &str, lines: i64) -> Result<Record> {
         let line = |v: &str| {
             Some(v.trim()).filter(|v| !v.is_empty() && !v.contains('\n')).map(String::from).ok_or_else(|| {
                 crate::fault::fault(
@@ -135,13 +136,13 @@ impl crate::cli::GrowthArgs {
         let r = Record {
             tree: tree.into(),
             lines,
-            serves: line(&self.serves)?,
-            considered: line(&self.considered)?,
-            reviewer: line(&self.reviewer)?,
-            author: line(&self.author)?,
-            as_is: maybe(&self.as_is)?,
-            cut: maybe(&self.cut)?,
-            answer: maybe(&self.answer)?,
+            serves: line(&args.serves)?,
+            considered: line(&args.considered)?,
+            reviewer: line(&args.reviewer)?,
+            author: line(&args.author)?,
+            as_is: maybe(&args.as_is)?,
+            cut: maybe(&args.cut)?,
+            answer: maybe(&args.answer)?,
         };
         if !r.reviewed_by_another() {
             return Err(crate::fault::fault(
