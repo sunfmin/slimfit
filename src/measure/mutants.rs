@@ -885,6 +885,15 @@ mod t {
         ];
         assert_eq!(copied, want);
         assert_eq!(linked, [".git", ".gitignore", "domain", "modules/Cargo.toml", "modules/other"]);
+        // Its mutants run there in place, built in the test run's target directory.
+        let suite = Suite { root: "cli".into(), ..Preset::Rust.suite() };
+        let run = Run::new(&repo, &suite, repo.join("out"));
+        let resolver = Resolver::new(&repo, &Default::default());
+        let command = "f() { echo \"$PWD $CARGO_TARGET_DIR $*\"; }; f";
+        assert_eq!(mutate(&run, &resolver, command, &[]).unwrap(), []);
+        let target = std::env::var("CARGO_TARGET_DIR").unwrap_or(repo.join("cli/target").display().to_string());
+        let ran = std::fs::read_to_string(repo.join("out/mutants.log")).unwrap();
+        assert_eq!(ran, format!("{} {target} --in-place\n", tree.join("cli").display()));
         crate::workspace::t::write(&repo, &[("modules/m/Cargo.toml", &pkg("m", ""))]);
         assert_eq!(at("cli", Preset::Rust), None, "m no longer reaches back");
     }
