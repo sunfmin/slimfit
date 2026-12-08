@@ -244,7 +244,7 @@ pub fn diagnose(repo: &Path, host: &Host) -> Vec<Finding> {
                     Kind::BadConfig,
                     None,
                     format!("{e:#}"),
-                    format!("correct {} as the error says; `slimfit init --help` shows its fields", config::FILE),
+                    format!("correct {} as the error says; `slimfit help config` shows its fields", config::FILE),
                 ));
                 Vec::new()
             }
