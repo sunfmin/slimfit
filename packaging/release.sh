@@ -16,8 +16,10 @@
 #                             release.yml on it and wait for that run, bounded
 #                             (RELEASE_WAIT_LIMIT seconds from its start, default 2400);
 #                             a failing `gh run list` / `gh run view` is asked
-#                             again until then, and a run still unfinished when
-#                             the cut fails is cancelled. Then what the tap
+#                             again until then, a run GitHub never gave a
+#                             runner is dispatched again until then, and a run
+#                             still unfinished when the cut fails is cancelled.
+#                             Any other red run fails the cut. Then what the tap
 #                             published is checked: its formula says the
 #                             version, the archive it names is at its sha256,
 #                             and `signed` takes the binary in it. Refuses first
@@ -198,6 +200,55 @@ latest_run() {
         --jq "[.[] | select(.displayTitle == \"slimfit $1\") | .databaseId] | max // empty"
 }
 
+# run_jobs <run>: the run's jobs, a line each: its id, its runner's id (0: GitHub
+# gave it none) and how many steps it ran. Nothing when they cannot be read in
+# 5 tries.
+run_jobs() {
+    for _ in 1 2 3 4 5; do
+        gh api "repos/$TAP/actions/runs/$1/jobs" \
+            --jq '.jobs[] | "\(.id) \(.runner_id // 0) \(.steps | length)"' && return
+        sleep 5
+    done
+}
+
+# annotations <jobs>: what GitHub says of each job, a line each: the only
+# reason there is for a job that never ran, which has no log.
+annotations() {
+    echo "$1" | while read -r job _; do
+        [ -z "$job" ] || gh api "repos/$TAP/check-runs/$job/annotations" \
+            --jq '.[] | "release: " + .annotation_level + ": " + .message' </dev/null || true
+    done
+}
+
+# never_started <jobs>: exit 0 if there are jobs, and none of them had a
+# runner or ran a step.
+never_started() {
+    [ -n "$1" ] && ! echo "$1" | grep -qv ' 0 0$'
+}
+
+# in_time: the cut's limit is not up.
+in_time() {
+    [ $(($(date +%s) - started)) -lt "$limit" ]
+}
+
+# dispatch: runs the tap's release.yml on $tag; $run and $pending are its run,
+# the newest that is not $before.
+dispatch() {
+    gh workflow run release.yml -R "$TAP" -f repo=slimfit -f "tag=$tag"
+    while :; do
+        # A failing gh (seen: HTTP 500) is asked again, within the limit.
+        run=$(latest_run "$tag") || run=
+        [ -n "$run" ] && [ "$run" != "$before" ] && break
+        in_time || {
+            echo "release: no release.yml run of slimfit $tag in $TAP after ${limit}s$lost" >&2
+            exit 1
+        }
+        sleep 5
+    done
+    pending=$run
+    echo "release: waiting for https://github.com/$TAP/actions/runs/$run"
+}
+
 case "${1:-}" in
 check)
     [ $# -eq 1 ] || usage
@@ -247,7 +298,11 @@ esac
 check_tag "$2"
 tag=$2
 started=$(date +%s)
+# Room for the build (up to about 200s), two runs GitHub gives no runner (about
+# 900s each, when it gives up) and a green one (about 200s).
 limit=${RELEASE_WAIT_LIMIT:-2400}
+# What a cut that fails adds to its reason: the runs never given a runner.
+lost=
 
 tools
 # Built here first: a tag goes out only on a commit that builds at its version.
@@ -255,21 +310,7 @@ build "${tag#v}" "$DIST"
 before=$(latest_run "$tag")
 trap finish EXIT
 push_tag "$tag"
-gh workflow run release.yml -R "$TAP" -f repo=slimfit -f "tag=$tag"
-
-run=
-while :; do
-    # A failing gh (seen: HTTP 500) is asked again, within the limit.
-    run=$(latest_run "$tag") || run=
-    [ -n "$run" ] && [ "$run" != "$before" ] && break
-    [ $(($(date +%s) - started)) -lt "$limit" ] || {
-        echo "release: no release.yml run of slimfit $tag in $TAP after ${limit}s" >&2
-        exit 1
-    }
-    sleep 5
-done
-pending=$run
-echo "release: waiting for https://github.com/$TAP/actions/runs/$run"
+dispatch
 while :; do
     state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') ||
         state="unknown (gh run view failed)"
@@ -280,13 +321,27 @@ while :; do
         ;;
     completed*)
         pending=
-        echo "release: run $run of slimfit $tag ended '$state'" >&2
+        jobs=$(run_jobs "$run")
+        annotations "$jobs" >&2
+        # A run GitHub never started ends in failure; one cancelled in the
+        # queue was stopped by someone, and is not run again.
+        if [ "$state" = "completed failure" ] && never_started "$jobs"; then
+            lost="${lost:-; GitHub gave no runner to run} $run"
+            if in_time; then
+                echo "release: run $run of slimfit $tag was never given a runner: running it again" >&2
+                sleep 15
+                before=$run
+                dispatch
+                continue
+            fi
+        fi
+        echo "release: run $run of slimfit $tag ended '$state'$lost" >&2
         gh run view "$run" -R "$TAP" --log-failed >&2 || true
         exit 1
         ;;
     esac
-    [ $(($(date +%s) - started)) -lt "$limit" ] || {
-        echo "release: run $run of slimfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP" >&2
+    in_time || {
+        echo "release: run $run of slimfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
         exit 1
     }
     sleep 15
