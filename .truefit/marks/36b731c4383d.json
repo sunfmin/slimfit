@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A change's mutants take minutes (389s and 511s on two real changes). The owner decided (control session, 2026-11-18 and 2026-11-19): slimfit loses the ability to run all mutants, keeps only what finishes fast, and finds redundant tests another way, with no mutants.",
+  "source": "docs/adr/0006-mutants-only-on-a-change.md:7",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

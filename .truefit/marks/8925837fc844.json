@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**Keep the bound:** it is what an agent games, and what it rewards is only told apart by a mutant.",
+  "source": "docs/adr/0001-coverage-slack.md:15",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

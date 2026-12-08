@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Invariant: **the Developer ID identity and the notary key live in one repo, sunfmin/homebrew-tap, and only its `release` workflow signs.**",
+  "source": "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md:11"
+}

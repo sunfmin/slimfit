@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "It runs the picks in a copy of the package kept under `$SLIMFIT_OUT`, refreshed by `rsync` before each run, so the copy's build stays warm and the package is never written: an unmutated test run first (failing, no mutant is tested), then per pick a build (failing: unviable) and a test run under 5× the unmutated one's time (at least 30s).",
+  "source": "docs/adr/0020-swift-mutants-are-slimfits-own-token-swaps-in-a-copy.md:23"
+}

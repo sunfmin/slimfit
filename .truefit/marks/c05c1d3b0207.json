@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "**Never fewer tests than a mutant may need.**",
+  "source": "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:18"
+}

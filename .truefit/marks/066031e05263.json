@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A run over every mutant cannot finish on a codebase of any size: on factorium a full `slimfit check --mutants` had 1960 mutants, each running all 213 tests, and was killed after hours.",
+  "source": "docs/adr/0006-mutants-only-on-a-change.md:5",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

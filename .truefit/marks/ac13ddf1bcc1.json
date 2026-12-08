@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A hard bound on it also rewards a test that runs lines without asserting anything, which only a mutant a second agent picks (ADR 0008) tells apart from a real one; what a hard bound holds is what is cheap and objective (ADR 0009). An AI author drills into such a bound or games it.",
+  "source": "docs/adr/0001-coverage-slack.md:5",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

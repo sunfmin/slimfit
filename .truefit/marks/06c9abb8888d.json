@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Not gremlins under a driver: it would only list, at the cost of a test run, and the driver would still need gremlins' swaps to apply a pick.",
+  "source": "docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md:28",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

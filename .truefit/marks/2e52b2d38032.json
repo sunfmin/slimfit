@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`check --mutants` runs every name given.",
+  "source": "docs/adr/0016-the-picker-sizes-its-picks-to-the-diff.md:15"
+}

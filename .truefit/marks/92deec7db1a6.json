@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Every preset's test command builds first, so it would count the build, and how much depends on the cache: a false red from a cold cache instead of from load.",
+  "source": "docs/adr/0003-test-seconds-normalised-by-load.md:26",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

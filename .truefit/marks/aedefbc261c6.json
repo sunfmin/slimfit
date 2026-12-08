@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A deleted or merged test may have been the only one to notice a fault on lines others run too, so the lines it ran are the change's, and their mutants run against the tests left.",
+  "source": "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:24"
+}

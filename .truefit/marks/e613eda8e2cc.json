@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A process whose parent has exited is no longer seen under the tool, so it is not counted; it is ended only if a process still there leads its group.",
+  "source": "docs/adr/0025-a-mutants-tests-are-bounded-in-memory-by-the-shim.md:49",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

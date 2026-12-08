@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Idle work commits nothing, so each record needed an issue of its own to reach git: 83 such issues in two weeks took about 37 hours, and 80 of them landed only `.slimfit/` (2026-12-03, `git diff --numstat` of each landing).",
+  "source": "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md:18",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

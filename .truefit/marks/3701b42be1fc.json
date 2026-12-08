@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "turtles runs the picks, by id (`--only`), one at a time (`--jobs 1`), each against every test (no `--affected`), under 5× the unmutated run's time: it owns the copy of the module, the unmutated run (twice, to find unstable tests), `moon check` (failing: unviable) and `moon test`. The driver keeps only the listing and the map of turtles' outcomes to cargo-mutants'.",
+  "source": "docs/adr/0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md:24",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

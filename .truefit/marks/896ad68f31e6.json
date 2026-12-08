@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A test kills a mutant only if it passes without the overlay (ADR 0007): slimfit stands before `go` on PATH, as before `cargo-nextest`.",
+  "source": "docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md:26"
+}

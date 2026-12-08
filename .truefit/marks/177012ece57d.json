@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`docs/adr/` holds only what is decided now.",
+  "source": "docs/adr/0014-an-adr-holds-the-decision-the-evidence-lives-in-the-issue.md:7",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Coverage alone is too coarse (many tests reaching only what another reaches still check a branch of their own), and a model judging from test text alone over-flags.",
+  "source": "docs/adr/0006-mutants-only-on-a-change.md:22",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

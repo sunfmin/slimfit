@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Where there is none, the steps are the same as every other suite's.",
+  "source": "docs/adr/0024-moonbit-coverage-is-of-the-test-runs-own-processes.md:35",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

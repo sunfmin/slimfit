@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Mutants run only on a change, each picked by name (ADR 0006, 0008). A Python mutation tool has to be cut to a change's lines and run one mutant by name.",
+  "source": "docs/adr/0017-python-mutants-are-mutmuts-driven-as-cargo-mutants.md:5",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A mutant costs its build plus the tests that ran its function, at most the whole suite; a function nearly every test runs gains nothing.",
+  "source": "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:46",
+  "why": "restates the promise a-mutant-runs-its-functions-tests"
+}

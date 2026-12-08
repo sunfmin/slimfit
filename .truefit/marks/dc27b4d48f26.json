@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "It runs each pick through `go test -overlay`, so the tree is never written: a pick that does not build is unviable, then it runs the tests of the pick's function from slimfit's plan (ADR 0007). Go's coverage names no function, so a function's tests are those that ran one of its lines.",
+  "source": "docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md:21"
+}

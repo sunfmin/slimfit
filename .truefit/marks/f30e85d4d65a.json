@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Anyone who can change the tap's workflow on `main` can use the identity: the tap's push access, who can already publish every formula.",
+  "source": "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md:21",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

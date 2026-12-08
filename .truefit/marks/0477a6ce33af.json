@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A suite that needs more without a mutant is told so (`failing_unmutated`), and mutants that only it would catch survive until the setting is raised.",
+  "source": "docs/adr/0025-a-mutants-tests-are-bounded-in-memory-by-the-shim.md:46",
+  "why": "restates the promise a-test-kills-only-if-it-passes-unmutated"
+}

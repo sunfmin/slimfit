@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Mutants run only on a change, each picked by name (ADR 0006, 0008). The Swift preset ran muter, which can do neither: version 16 takes a list of files, not lines, has no listing that runs no test, and runs every mutant of those files.",
+  "source": "docs/adr/0020-swift-mutants-are-slimfits-own-token-swaps-in-a-copy.md:5",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

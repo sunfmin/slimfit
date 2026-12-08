@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Each pick runs every test (`mutants_tests = \"all\"`): moon records no test's functions.",
+  "source": "docs/adr/0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md:52",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

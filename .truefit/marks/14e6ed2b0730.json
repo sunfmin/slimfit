@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Only tests that failed on a mutant run there unmutated, each once per run.",
+  "source": "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:29"
+}

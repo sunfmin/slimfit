@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A test kills a mutant only if it passes without it in the same copy (ADR 0007): turtles' unmutated run is in another.",
+  "source": "docs/adr/0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md:34"
+}

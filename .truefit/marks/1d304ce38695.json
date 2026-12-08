@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Mutants run only on a change, each picked by name (ADR 0006, 0008). The Go preset ran gremlins, which can do neither: it takes a git ref rather than a diff, it cannot run one mutant, and its listing (`--dry-run`) first runs every test with coverage.",
+  "source": "docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md:5",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

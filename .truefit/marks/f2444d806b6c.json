@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "No gate runs mutation testing on slimfit itself (ADR 0006, 0008). Every change to source has a second agent pick mutants on its decisions, sized to the diff, from `slimfit check --mutants`, runs them with `factorium worker exclusive --background -- slimfit check --mutants <name>...",
+  "source": "CLAUDE.md:17",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

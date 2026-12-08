@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Each writes only text files in the repository, meant for the next commit: `slimfit.toml`, `.gitignore`, `.slimfit/baseline.json`, and records in files of their own.",
+  "source": "docs/adr/0026-a-write-answers-no-undo-git-holds-what-it-replaced.md:8"
+}

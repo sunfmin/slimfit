@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Load moves CPU time nearly that far on an unchanged tree (ADR 0010: 51%), so the threshold cannot come down, and a slow climb never crosses it inside five landings.",
+  "source": "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:8",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

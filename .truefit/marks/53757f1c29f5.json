@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`uncovered_lines` is not always a function of the code: when a suite's tests spawn a binary under llvm-cov, which run reaches a line can depend on timing, so an unchanged tree measures a line apart from run to run.",
+  "source": "docs/adr/0001-coverage-slack.md:5",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

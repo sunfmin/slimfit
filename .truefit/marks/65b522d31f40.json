@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The lines that run only there were reported as running under no test, and an uncovered task asked for a second test of what was tested.",
+  "source": "docs/adr/0024-moonbit-coverage-is-of-the-test-runs-own-processes.md:7",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A change that only deletes code, or only adds or edits tests, needs no record.",
+  "source": "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:50"
+}

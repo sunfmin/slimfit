@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A cut needs no tap token or deploy key on the host: only `gh` logged in as a user who may push slimfit and dispatch the tap's workflow.",
+  "source": "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md:23",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

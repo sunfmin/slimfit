@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A run at background priority runs on the slow cores, so a test run inside `--mutants` is `untimed`: its time is never recorded.",
+  "source": "docs/adr/0010-test-seconds-is-cpu-time.md:27"
+}

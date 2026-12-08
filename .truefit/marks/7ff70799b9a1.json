@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "**The gate reads only the record's two ids**, both given and different.",
+  "source": "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:32"
+}
