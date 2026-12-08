@@ -6,11 +6,11 @@
 //! the real one's.
 
 use super::unmutated::{Code, Ran, Test, Tests};
-use super::{PLAN_ENV, TIMEOUT_FACTOR, TIMEOUT_UNKNOWN, UNMUTATED, applied, judged, known, read_plan};
+use super::{PLAN_ENV, TIMEOUT_FACTOR, TIMEOUT_UNKNOWN, applied, judged, read_plan};
 use anyhow::{Context, Result};
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -102,22 +102,22 @@ fn ended(moon: &mut Command, plan: &Path, limit: Option<f64>) -> Result<Ended> {
     let mut child = moon.spawn().context("running moon")?;
     let exit = loop {
         if limit.is_none() {
-            break child.wait()?;
+            break child.wait()?.code();
         }
         if let Some(status) = child.try_wait()? {
-            break status;
+            break status.code();
         }
         if limit.is_some_and(|l| start.elapsed().as_secs_f64() > l) {
             // SAFETY: signals the group `process_group(0)` made of the child, not yet waited for.
             unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
             child.wait()?;
-            break std::process::ExitStatus::from_raw(TIMED_OUT << 8);
+            break Some(TIMED_OUT);
         }
         std::thread::sleep(Duration::from_millis(5));
     };
     let output = String::from_utf8_lossy(&std::fs::read(&log)?).into_owned();
     let _ = std::fs::remove_file(&log);
-    Ok(Ended { exit: exit.code().unwrap_or(101), seconds: start.elapsed().as_secs_f64(), output })
+    Ok(Ended { exit: exit.unwrap_or(101), seconds: start.elapsed().as_secs_f64(), output })
 }
 
 /// A `moon test` of turtles' (`args`) in its copy `dir`, by `moon` under a
@@ -144,7 +144,7 @@ fn tested(
     let limit = longest.map_or(TIMEOUT_UNKNOWN as f64, |s| (TIMEOUT_FACTOR * s).max(LIMIT_FLOOR));
     let ends = path.with_file_name(ENDS);
     let mut said = String::new();
-    let exit = judged(path, dir, &mutant, |code, tests| {
+    let (exit, known) = judged(path, dir, &mutant, |code, tests| {
         let mut args = args.to_vec();
         match tests {
             // moon stops at no failure: the run that named one ran them all.
@@ -192,8 +192,7 @@ fn tested(
             _ => Ran { exit: ran.exit, ..Ran::default() },
         })
     })?;
-    let failing = known(&path.with_file_name(UNMUTATED)).failing;
-    let caught = said.lines().filter(|l| failure(l).is_none_or(|t| !failing.contains(&t)));
+    let caught = said.lines().filter(|l| failure(l).is_none_or(|t| !known.failing.contains(&t)));
     Ok((exit, caught.map(|l| format!("{l}\n")).collect()))
 }
 

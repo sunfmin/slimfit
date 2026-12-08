@@ -449,7 +449,7 @@ fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsStrin
         Ran { exit, passed: tests(passed), failed: tests(failed) }
     };
     let Some(mutant) = mutant else { return Ok(run(Tests::But(&BTreeSet::new())).exit) };
-    judged(path, dir, &mutant, |_, tests| Ok(run(tests)))
+    Ok(judged(path, dir, &mutant, |_, tests| Ok(run(tests)))?.0)
 }
 
 fn read_plan(path: &Path) -> Result<Plan> {
@@ -460,8 +460,13 @@ fn read_plan(path: &Path) -> Result<Plan> {
 /// The exit of the test run of `mutant`, applied in build directory `dir`,
 /// as [`unmutated::judge`] answers it: `run` runs the tests asked on the
 /// code it names, which is in `dir` by then. What the run finds of its
-/// tests with no mutant is kept beside the plan at `path`.
-fn judged(path: &Path, dir: &Path, mutant: &Applied, mut run: impl FnMut(Code, Tests) -> Result<Ran>) -> Result<i32> {
+/// tests with no mutant is answered, and kept beside the plan at `path`.
+fn judged(
+    path: &Path,
+    dir: &Path,
+    mutant: &Applied,
+    mut run: impl FnMut(Code, Tests) -> Result<Ran>,
+) -> Result<(i32, Known)> {
     let found = path.with_file_name(UNMUTATED);
     let mut known = known(&found);
     let at = dir.join(mutant.file);
@@ -480,7 +485,7 @@ fn judged(path: &Path, dir: &Path, mutant: &Applied, mut run: impl FnMut(Code, T
         eprintln!("slimfit: fails here with no mutant, so it catches none: {t}");
     }
     std::fs::write(&found, serde_json::to_string_pretty(&known)?)?;
-    Ok(exit)
+    Ok((exit, known))
 }
 
 /// nextest's JUnit reports in build directory `dir`, one per profile that ran.
