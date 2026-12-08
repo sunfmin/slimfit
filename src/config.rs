@@ -272,9 +272,7 @@ impl SuiteConfig {
         if let Some(v) = o.mutants_tests {
             s.mutants_tests = v
         }
-        if let Some(v) = o.mutants_memory {
-            s.mutants_memory = v
-        }
+        s.mutants_memory = o.mutants_memory.unwrap_or(s.mutants_memory);
         s
     }
 }
