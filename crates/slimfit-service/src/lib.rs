@@ -1813,4 +1813,15 @@ mod manual_tests {
         assert!(line(&config, "| `moonbit`").starts_with("| `moonbit` | `moon.mod`, `moon.mod.json` | `**/*.mbt` |"));
         assert!(line(&config, "Every preset's `excludes`").contains("`**/node_modules/**`"));
     }
+
+    /// The manual names the command every task ends with, and the languages
+    /// whose tool lists the mutants of a diff.
+    #[test]
+    fn the_manual_names_the_accept_command_and_the_diff_limited_languages() {
+        let help = slimfit::help();
+        let index = help.index().unwrap();
+        assert!(index.contains("Run the task's accept command (`slimfit check`)"), "{index}");
+        let scope = help.topic_help("mutants-scope").unwrap();
+        assert!(scope.contains("(Rust, Go, Swift, Python and MoonBit: the suite's `mutants_diff_flag`"), "{scope}");
+    }
 }
