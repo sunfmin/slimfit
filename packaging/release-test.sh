@@ -58,7 +58,9 @@ formula 1.2.3 "$sum"
 # not have its run yet. `api` applies --jq with jq.
 # `run view` fails with HTTP 500 as many times as $s.fail-view says, and
 # `run list` after a dispatch as many as $s.fail-list says, and the read of a
-# run's jobs as many as $s.fail-jobs says; `run cancel` records whether origin still has the tag.
+# run's jobs as many as $s.fail-jobs says, printing the error's body on stdout,
+# --jq not applied, as gh api does, with a newline after it or none by turns;
+# `run cancel` records whether origin still has the tag.
 cat >"$t/bin/gh" <<'EOF'
 #!/bin/sh
 s=$FAKE_GH
@@ -66,6 +68,10 @@ flaky() {
     n=$(cat "$s.fail-$1" 2>/dev/null || echo 0)
     [ "$n" -gt 0 ] || return 0
     echo $((n - 1)) >"$s.fail-$1"
+    if [ "$1" = jobs ]; then
+        printf '{"message":"Server Error","status":"500"}'
+        [ $((n % 2)) = 1 ] || echo
+    fi
     echo "HTTP 500: Internal Server Error" >&2
     exit 1
 }
@@ -164,12 +170,12 @@ again() {
 fresh() { echo 0 >"$t/gh.n"; : >"$t/gh.calls"; }
 
 # Runs GitHub gave no runner are run again, and why is said; a failing read of
-# a run's jobs is asked again.
+# a run's jobs is asked again, and what it printed is no job.
 fresh
-echo 1 >"$t/gh.fail-jobs"
+echo 2 >"$t/gh.fail-jobs"
 (LOST=2; run_cut "completed success") || fail "two runs never given a runner fail the cut"
 again 3 "two lost runs, then a green one"
-grep -q "failure: The job was not acquired by Runner" "$t/out" || fail "the cut does not say why it runs a run again"
+[ "$(grep -c "failure: The job was not acquired by Runner" "$t/out")" = 2 ] || fail "the cut does not say why it runs each run again"
 grep -q "^cancel" "$t/gh.calls" && fail "the cut cancelled a run GitHub never started"
 
 # Every run lost: the cut gives up at its limit, naming them.
