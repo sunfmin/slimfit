@@ -59,10 +59,11 @@ pub const MOON_PLACES: &str = "on PATH, in $MOON_HOME/bin or in ~/.moon/bin";
 /// The turtles the MoonBit preset drives, as `moon install` takes it: our
 /// fork's pinned commit, which runs mutants by id (`--only`), and where its
 /// driver writes the outcomes, under `$SLIMFIT_OUT` (ADR 0023). Its
-/// `--version` is mooncakes' 0.5.1 too: what tells the fork is
-/// `TURTLES_FLAG` in its `--help`.
-pub const TURTLES: &str = "https://github.com/sunfmin/turtles.mbt.git cmd/turtles --rev 899db8a";
-pub const TURTLES_FLAG: &str = "--only";
+/// `--version` is mooncakes' 0.5.1 too: what tells the pinned build from
+/// mooncakes' and from the fork's earlier ones is `TURTLES_BUILD` in its
+/// `--help`, which moves with the pin.
+pub const TURTLES: &str = "https://github.com/sunfmin/turtles.mbt.git cmd/turtles --rev 02dfe22";
+pub const TURTLES_BUILD: &str = "sunfmin/turtles.mbt, build 2.";
 pub const TURTLES_OUTCOMES: &str = "turtles.json";
 /// The Rust, Go and Python presets' report of what each test ran, under
 /// `$SLIMFIT_OUT`.

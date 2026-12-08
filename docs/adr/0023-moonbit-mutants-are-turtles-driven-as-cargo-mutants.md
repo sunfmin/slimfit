@@ -44,9 +44,8 @@ gpui-mbt/turtles.mbt#55.
   change's mutants, `check --sample` draws from it, and its promotions
   ratchet as any suite's.
 - `slimfit doctor` names `turtles` (and `uv`) for a MoonBit suite, and a
-  turtles whose `--help` has no `--only` (the fork's `--version` is
-  mooncakes' 0.5.1 too); the driver refuses one, naming the `moon install`
-  that fixes it.
+  turtles whose `--help` lacks `TURTLES_BUILD` (every build's `--version`
+  is 0.5.1); the driver refuses one, naming the `moon install` that fixes it.
 - slimfit finds `moon` and `turtles` where their installers put them, after
   PATH (`Preset::tool_dirs`), not each repo's gate or a daemon's PATH: a
   promotion's listing is run with no line of the repo's to set one.

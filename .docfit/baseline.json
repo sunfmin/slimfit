@@ -26,9 +26,6 @@
   "examples/treecount/main.rs": {
     "local_refs": 1
   },
-  "factorium.toml": {
-    "local_refs": 1
-  },
   "rust-toolchain.toml": {
     "local_refs": 1
   },

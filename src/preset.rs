@@ -229,7 +229,8 @@ impl Preset {
                         "f=\"$SLIMFIT_OUT/moonbit-mutants.py\"; cat > \"$f\" <<'DRIVER'\n{MOONBIT_MUTANTS}DRIVER\n\
                          uv run --no-project python \"$f\" --turtles '{TURTLES}' --output \"$SLIMFIT_OUT/{TURTLES_OUTCOMES}\""
                     )
-                    .replace("{MOON_PLACES}", MOON_PLACES),
+                    .replace("{MOON_PLACES}", MOON_PLACES)
+                    .replace("{TURTLES_BUILD}", TURTLES_BUILD),
                     mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{TURTLES_OUTCOMES}")),
                     mutants_diff_flag: "--in-diff".into(),
                     mutants_pick_flag: "-F".into(),

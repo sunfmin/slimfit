@@ -8,6 +8,9 @@
 #[allow(dead_code)]
 #[path = "../examples/standin/state.rs"]
 mod state;
+#[allow(dead_code)]
+#[path = "../src/tools.rs"]
+mod tools;
 
 use serde_json::{Value, json};
 use state::{Fault, State};
@@ -1097,12 +1100,13 @@ fn moonbit_toolchain_off_path() {
     let (real, ran) = (beside("real"), beside("ran"));
     std::fs::create_dir(&real).unwrap();
     s.relink(&real.join("moon"));
+    let turtles = format!("echo '{}'", tools::TURTLES_BUILD);
     // The last place first: each place before it wins once it has them.
     for dir in [beside("home").join(".moon/bin"), beside("moon-home").join("bin"), s.bin.clone()] {
         std::fs::create_dir_all(&dir).unwrap();
         let moon =
             format!("echo '{}' > '{}'\nexec '{}' \"$@\"", dir.display(), ran.display(), real.join("moon").display());
-        for (tool, script) in [("moon", moon.as_str()), ("turtles", "echo --only")] {
+        for (tool, script) in [("moon", moon.as_str()), ("turtles", turtles.as_str())] {
             std::fs::write(dir.join(tool), format!("#!/bin/sh\n{script}\n")).unwrap();
             std::fs::set_permissions(dir.join(tool), std::fs::Permissions::from_mode(0o755)).unwrap();
         }

@@ -1,0 +1,27 @@
+{
+  "tree": "e41c5ba4cb858a707110757b705c34b1528d8474+d1fba762150c532c",
+  "picker": "codex:01a25440-1183-7c11-9caa-014ed25457aa:default",
+  "author": "claude-code:92f21c12-76e4-5b15-a12e-3d693e90fb14:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/doctor.rs:113:92: replace & with | in find",
+        "why": "The test fixtures make each turtles stub executable, so they may miss doctor accepting a regular file with no execute bits.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/preset.rs:237:21: delete field excludes from struct Suite expression in Preset::suite",
+        "why": "The MoonBit stand-in test checks which tool directory wins, so it may still pass if the preset stops excluding paths.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "src/doctor.rs:696: a_turtles_without_the_forks_flag_is_named"
+    ]
+  },
+  "added_lines": 8
+}
