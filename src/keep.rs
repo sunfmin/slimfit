@@ -159,7 +159,7 @@ fn keep(
             return test_only();
         }
         let (commits_90d, commits_total) = tasks::churn(&s.repo, &at);
-        s.base.kept_files.retain(|k| !(k.suite == suite && k.file == at));
+        s.base.kept_files.retain(|k| k.file != at);
         s.base.kept_files.push(KeptFile { suite, file: at, prod_lines, commits_90d, commits_total, reason });
         return Ok(());
     }
@@ -313,6 +313,8 @@ impl Kept {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct KeptFile {
+    /// The first suite that counted it when it was kept, where `report`
+    /// counts the verdict; it holds in every suite.
     pub suite: String,
     pub file: String,
     /// Its prod lines when it was kept.
@@ -332,12 +334,12 @@ pub const KEPT_GROWTH: f64 = 0.5;
 pub const KEPT_CHURN: f64 = 1.0;
 
 impl KeptFile {
-    /// Whether this verdict still holds for `file` of `suite`, now
-    /// `prod_lines` long and changed by `commits_total` commits in all.
-    pub fn holds(&self, suite: &str, file: &str, prod_lines: u64, commits_total: u64) -> bool {
+    /// Whether this verdict still holds for `file`, now `prod_lines` long and
+    /// changed by `commits_total` commits in all, whichever suite counts it:
+    /// size and churn are the file's.
+    pub fn holds(&self, file: &str, prod_lines: u64, commits_total: u64) -> bool {
         let since = commits_total.saturating_sub(self.commits_total) as f64;
-        self.suite == suite
-            && self.file == file
+        self.file == file
             && (prod_lines as f64) < self.prod_lines as f64 * (1.0 + KEPT_GROWTH)
             && since < self.commits_90d as f64 * KEPT_CHURN
     }
@@ -423,7 +425,7 @@ pub const KEPT_MUTANT_HELP: &str = "each with `suite`, `mutant` (its name withou
 pub const KEPT_SPAN_HELP: &str = "each with `suite`, `file`, `start`, `end`, `function` (when known), `hash` (of its lines' text when kept) and `reason`";
 
 /// What a [`KeptFile`] prints, as the command pages name it.
-pub const KEPT_FILE_HELP: &str = "each with `suite`, `file`, its `prod_lines`, `commits_90d` and `commits_total` (every commit that changed it) when kept, and `reason`";
+pub const KEPT_FILE_HELP: &str = "each with `suite` (the first in `slimfit.toml` that counted it when kept; the verdict holds in every suite), `file`, its `prod_lines`, `commits_90d` and `commits_total` (every commit that changed it) when kept, and `reason`";
 
 /// What a [`Kept`] prints, as the command pages name it.
 pub const KEPT_HELP: &str = "each with `suite`, `test`, `kind` (`slow-test`; absent for `redundant-test`), `hash` (of the test's text when kept; absent on a slow-test verdict in a suite whose run records no coverage per test), `seconds` and `suite_seconds` (its and its suite's CPU seconds when kept, for `slow-test`) and `reason`";
@@ -446,7 +448,7 @@ mod t {
             commits_total: 10,
             reason: "r".into(),
         };
-        let holds = |lines, total| k.holds("s", "f.rs", lines, total);
+        let holds = |lines, total| k.holds("f.rs", lines, total);
         assert_eq!((holds(149, 13), holds(150, 13), holds(149, 14)), (true, false, false));
     }
 
