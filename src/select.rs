@@ -539,6 +539,7 @@ mod tests {
     /// mutants gives each function's span, and its tests are those that
     /// ran one of its lines; none ran `Unused`. A test that ran no line
     /// (its profile may have been unreadable) makes every function unknown.
+    /// So does a report that names functions, but none of the file.
     #[test]
     fn plans_go_functions_from_the_lines_each_test_ran() {
         let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/go");
@@ -555,6 +556,9 @@ mod tests {
         let want =
             [(3, Some(vec![0, 2])), (7, Some(vec![])), (13, Some(vec![1])), (17, Some(vec![])), (21, Some(vec![]))];
         assert_eq!(got, want);
+        let named = Reach { functions: [("other.go".to_string(), Default::default())].into(), ..reach.clone() };
+        let p = plan(&sample, &listed, |f| f.into(), &named, &[]).unwrap();
+        assert!(p.functions.iter().all(|f| f.tests.is_none()), "{p:?}");
         reach.lines.as_mut().unwrap()[2].clear();
         let p = plan(&sample, &listed, |f| f.into(), &reach, &[]).unwrap();
         assert!(p.functions.iter().all(|f| f.tests.is_none()), "{p:?}");
