@@ -1,15 +1,16 @@
 //! What a mutant's failed tests prove, whichever tool runs them.
 //! cargo-mutants and turtles run them in a copy of the tree no test has run
-//! in (ADR 0007, 0023), where a test may fail with no mutant at all: one
-//! that needs git, a variable only the gate sets, or a quieter host. So a failed test kills a mutant only once it has
-//! passed there unmutated, and only the tests that failed are asked, each
-//! once per run of the tool.
+//! in (ADR 0007, 0023), Go's mutator in the tree (ADR 0018), but none as the
+//! test run did: a test may fail with no mutant at all, one that needs git,
+//! a variable only the gate sets, or a quieter host. So a failed test kills
+//! a mutant only once it has passed there unmutated, and only the tests that
+//! failed are asked, each once per run of the tool.
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-/// A test as its tool names it: nextest's binary, or moon's package, and
+/// A test as its tool names it: nextest's binary, or moon's or Go's package, and
 /// its name there.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Test {

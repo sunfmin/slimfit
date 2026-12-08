@@ -23,6 +23,8 @@ mutant of a file and cannot run one by name either.
   of the pick's function from slimfit's plan (ADR 0007). Go's coverage
   names no function, so a function's tests are those that ran one of its
   lines.
+- A test kills a mutant only if it passes without the overlay (ADR 0007):
+  slimfit stands before `go` on PATH, as before `cargo-nextest`.
 - Not gremlins under a driver: it would only list, at the cost of a test
   run, and the driver would still need gremlins' swaps to apply a pick.
 

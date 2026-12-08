@@ -14,8 +14,10 @@
 //! line in no listed function, a function no profile names) runs every
 //! test: never fewer tests than a mutant may need. When they fail, it asks
 //! which of them pass there with no mutant ([`unmutated`]): only those
-//! catch it. A MoonBit mutant's tests are asked the same ([`moon`]).
+//! catch it. A MoonBit or a Go mutant's tests are asked the same ([`moon`],
+//! [`go`]).
 
+pub mod go;
 pub mod moon;
 mod unmutated;
 
@@ -26,8 +28,9 @@ use crate::tools::{NEXTEST_JUNIT, NEXTEST_STORE};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use unmutated::{Code, Known, Ran, Test, Tests};
 
 /// The environment variable naming the plan the shim reads.
@@ -397,7 +400,7 @@ fn real(args: &[OsString]) -> Result<i32> {
     let real =
         std::env::var_os(NEXTEST_ENV).context(format!("{NEXTEST_ENV} is not set: the real {SHIM} is unknown"))?;
     // A run left with no test catches nothing: nextest would fail it.
-    let status = std::process::Command::new(&real).args(args).env("NEXTEST_NO_TESTS", "pass").status();
+    let status = Command::new(&real).args(args).env("NEXTEST_NO_TESTS", "pass").status();
     Ok(status.with_context(|| format!("running {}", Path::new(&real).display()))?.code().unwrap_or(101))
 }
 
@@ -451,7 +454,7 @@ fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsStrin
         Ran { exit, passed: tests(passed), failed: tests(failed) }
     };
     let Some(mutant) = mutant else { return Ok(run(Tests::But(&BTreeSet::new())).exit) };
-    Ok(judged(path, dir, &mutant, |_, tests| Ok(run(tests)))?.0)
+    Ok(judged_in_copy(path, dir, &mutant, |_, tests| Ok(run(tests)))?.0)
 }
 
 fn read_plan(path: &Path) -> Result<Plan> {
@@ -459,21 +462,31 @@ fn read_plan(path: &Path) -> Result<Plan> {
     serde_json::from_str(&text).with_context(|| format!("reading {}", path.display()))
 }
 
-/// The exit of the test run of `mutant`, applied in build directory `dir`,
-/// as [`unmutated::judge`] answers it: `run` runs the tests asked on the
-/// code it names, which is in `dir` by then. What the run finds of its
-/// tests with no mutant is answered, and kept beside the plan at `path`.
-fn judged(
+/// The exit of a mutant's test run, as [`unmutated::judge`] answers it:
+/// `run` runs the tests asked on the code it names. What the run finds of
+/// its tests with no mutant is answered, and kept beside the plan at `path`.
+fn judged(path: &Path, run: impl FnMut(Code, Tests) -> Result<Ran>) -> Result<(i32, Known)> {
+    let found = path.with_file_name(UNMUTATED);
+    let mut known = known(&found);
+    let exit = unmutated::judge(&mut known, run)?;
+    for t in known.named() {
+        eprintln!("slimfit: fails here with no mutant, so it catches none: {t}");
+    }
+    std::fs::write(&found, serde_json::to_string_pretty(&known)?)?;
+    Ok((exit, known))
+}
+
+/// [`judged`], of `mutant`, applied in build directory `dir`: the code `run`
+/// is asked to test is in `dir` by then.
+fn judged_in_copy(
     path: &Path,
     dir: &Path,
     mutant: &Applied,
     mut run: impl FnMut(Code, Tests) -> Result<Ran>,
 ) -> Result<(i32, Known)> {
-    let found = path.with_file_name(UNMUTATED);
-    let mut known = known(&found);
     let at = dir.join(mutant.file);
     let put = |text: &str| std::fs::write(&at, text).with_context(|| format!("writing {}", at.display()));
-    let exit = unmutated::judge(&mut known, |code, tests| {
+    judged(path, |code, tests| {
         if code == Code::Mutated {
             return run(code, tests);
         }
@@ -482,12 +495,47 @@ fn judged(
         let ran = run(code, tests);
         put(&mutant.mutated)?;
         ran
-    })?;
-    for t in known.named() {
-        eprintln!("slimfit: fails here with no mutant, so it catches none: {t}");
+    })
+}
+
+/// A shim, run as `<tool> <args>`, the real tool named by `real_env`:
+/// `tested`, given the plan and `args`, answers the exit of a run of a
+/// mutant's tests (`tests`); when it cannot, and for any other run, the
+/// real tool does.
+fn stand_in(
+    real_env: &str,
+    args: &[OsString],
+    tests: bool,
+    tested: impl FnOnce(&Path, &[OsString]) -> Result<i32>,
+) -> ! {
+    // Not exec: this process must exit to write its own coverage profile.
+    if tests {
+        let plan = std::env::var_os(PLAN_ENV).context(format!("{PLAN_ENV} is not set"));
+        match plan.and_then(|plan| tested(Path::new(&plan), args)) {
+            Ok(exit) => std::process::exit(exit),
+            Err(e) => eprintln!("slimfit: {e:#}: the tool's own verdict stands"),
+        }
     }
-    std::fs::write(&found, serde_json::to_string_pretty(&known)?)?;
-    Ok((exit, known))
+    let real = real_without_shims(real_env).and_then(|mut c| Ok(c.args(args).status()?.code().unwrap_or(101)));
+    std::process::exit(real.unwrap_or_else(|e| {
+        eprintln!("slimfit: {e:#}");
+        101
+    }))
+}
+
+/// The real tool `real_env` names, its shim off its PATH: a test may run
+/// the tool itself.
+fn real_without_shims(real_env: &str) -> Result<Command> {
+    let real = std::env::var_os(real_env).context(format!("{real_env} is not set: the real tool is unknown"))?;
+    let plan = std::env::var_os(PLAN_ENV).unwrap_or_default();
+    let mut tool = Command::new(real);
+    tool.env("PATH", without_shims(&std::env::var_os("PATH").unwrap_or_default(), Path::new(&plan))?);
+    Ok(tool)
+}
+
+/// `path` without the shims' directory, where the `plan` is.
+fn without_shims(path: &OsStr, plan: &Path) -> Result<OsString> {
+    Ok(std::env::join_paths(std::env::split_paths(path).filter(|d| Some(d.as_path()) != plan.parent()))?)
 }
 
 /// nextest's JUnit reports in build directory `dir`, one per profile that ran.

@@ -1,0 +1,16 @@
+{
+  "tree": "791c48108489733df222e02f1abf80131baf3d1b+d1fba762150c532c",
+  "picker": "codex:01a2543f-e48e-7fa1-abbd-37ec12f2dc77:default",
+  "author": "claude-code:c33a7f8e-4ed3-5741-a7d6-73533c7799a6:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/select/go.rs:38:47: replace && with || in runs_tests",
+        "why": "The verdict tests can still pass if ordinary Go tests or overlay builds enter mutant judging and silently fall back to the real tool.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 155
+}

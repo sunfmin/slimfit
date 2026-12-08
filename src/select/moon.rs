@@ -6,12 +6,12 @@
 //! the real one's.
 
 use super::unmutated::{Code, Ran, Test, Tests};
-use super::{PLAN_ENV, TIMEOUT_FACTOR, TIMEOUT_UNKNOWN, applied, judged, read_plan};
+use super::{TIMEOUT_FACTOR, TIMEOUT_UNKNOWN, applied, judged_in_copy, read_plan, real_without_shims, stand_in};
 use anyhow::{Context, Result};
 use std::collections::BTreeSet;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -45,48 +45,18 @@ struct Ended {
 
 /// The shim, run by turtles as `moon <args>`.
 pub fn shim(args: Vec<OsString>) -> ! {
-    let args: Vec<OsString> = args.into_iter().skip(1).collect();
-    let judged: Option<Result<i32>> = runs_tests(&args).then(|| {
-        let plan = PathBuf::from(std::env::var_os(PLAN_ENV).context(format!("{PLAN_ENV} is not set"))?);
-        let moon = |args: &[OsString], limit| ended(real()?.args(args), &plan, limit);
-        let (exit, output) = tested(&plan, &std::env::current_dir()?, &args, moon)?;
+    stand_in(MOON_ENV, &args[1..], runs_tests(&args[1..]), |plan, args| {
+        let moon = |args: &[OsString], limit| ended(real_without_shims(MOON_ENV)?.args(args), plan, limit);
+        let (exit, output) = tested(plan, &std::env::current_dir()?, args, moon)?;
         print!("{output}");
         Ok(exit)
-    });
-    // Not exec: this process must exit to write its own coverage profile.
-    let plain = || Ok(real()?.args(&args).status()?.code().unwrap_or(101));
-    let exit = match judged {
-        Some(Ok(exit)) => Ok(exit),
-        Some(Err(e)) => {
-            eprintln!("slimfit: {e:#}: moon's own verdict stands");
-            plain()
-        }
-        None => plain(),
-    };
-    std::process::exit(exit.unwrap_or_else(|e: anyhow::Error| {
-        eprintln!("slimfit: {e:#}");
-        101
-    }))
+    })
 }
 
 /// Whether `args` are turtles' run of the tests, not its `moon check` or
 /// its `moon test --dry-run`.
 fn runs_tests(args: &[OsString]) -> bool {
     args.first().is_some_and(|a| a == "test") && args.iter().any(|a| a == "--test-failure-json")
-}
-
-/// The real moon, the shim off its PATH: a test may run moon itself.
-fn real() -> Result<Command> {
-    let real = std::env::var_os(MOON_ENV).context(format!("{MOON_ENV} is not set: the real {SHIM} is unknown"))?;
-    let plan = std::env::var_os(PLAN_ENV).unwrap_or_default();
-    let mut moon = Command::new(real);
-    moon.env("PATH", without_shims(&std::env::var_os("PATH").unwrap_or_default(), Path::new(&plan))?);
-    Ok(moon)
-}
-
-/// `path` without the shims' directory, where the `plan` is.
-fn without_shims(path: &OsStr, plan: &Path) -> Result<OsString> {
-    Ok(std::env::join_paths(std::env::split_paths(path).filter(|d| Some(d.as_path()) != plan.parent()))?)
 }
 
 /// Runs `moon` to its end, or to `limit` seconds, when it and all it
@@ -144,7 +114,7 @@ fn tested(
     let limit = longest.map_or(TIMEOUT_UNKNOWN as f64, |s| (TIMEOUT_FACTOR * s).max(LIMIT_FLOOR));
     let ends = path.with_file_name(ENDS);
     let mut said = String::new();
-    let (exit, known) = judged(path, dir, &mutant, |code, tests| {
+    let (exit, known) = judged_in_copy(path, dir, &mutant, |code, tests| {
         let mut args = args.to_vec();
         match tests {
             // moon stops at no failure: the run that named one ran them all.
@@ -212,8 +182,9 @@ fn failure(line: &str) -> Option<Test> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Plan, failing_unmutated};
+    use super::super::{Plan, failing_unmutated, without_shims};
     use super::*;
+    use std::path::PathBuf;
 
     const OWN: &str = "a + b\n";
 
