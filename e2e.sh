@@ -39,6 +39,10 @@
 # fails only where `$SLIMFIT_MUTANT` is set, run before the others:
 #   check --mutants <2 picks> → `add`'s is killed, `untested`'s survives, and
 #                               `failing_unmutated` names that test alone
+# For go, and with E2E_MUTANTS=1 for rust, last, a function that allocates in a
+# loop, and `mutants_memory = 256`:
+#   check --mutants <a pick>  → the pick, whose loop never ends, is killed, its
+#                               tests ended past 256 MiB, none of them left
 # For python, after an edit of `add`'s line, with such a test of `add`:
 #   check --mutants <a pick>  → fails, naming the unmutated tests, not a pass
 #                               with the pick unviable
@@ -117,6 +121,21 @@ source_of() {
     python) echo src/calc.py ;; moonbit) echo calc/calc.mbt ;;
   esac
 }
+# Runs `grow`'s pick in suite $1, the one whose name ends in $2, its tests
+# under 256 MiB. The test writes its pid to $E2E_PID; `grow` itself panics at
+# 2 GiB, should nothing end it.
+grows() {
+  perl -0pi -e 's/^(preset = "'"$1"'"\n)/$1mutants_memory = 256\n/m' slimfit.toml
+  "$bin" check --mutants >"$out/grow-list.json" 2>"$out/grow.log" || { tail -20 "$out/grow.log"; exit 1; }
+  grow=$(json "[c['name'] for c in d['candidates']['$1'] if c['name'].endswith('$2')][0]" <"$out/grow-list.json")
+  "$bin" check --mutants "$grow" --why "its end" >"$out/grow.json" 2>>"$out/grow.log" || :
+  json "[p['outcome'] for p in d['mutated']['$1']['picks']], d['mutated']['$1'].get('failing_unmutated')" <"$out/grow.json" \
+    | grep -qxF "['killed'] None" && grep -rqh "past the suite's mutants_memory (256): ended" .slimfit/out/"$1" \
+    || { echo "e2e $1: a mutant that allocates without end was not ended at its memory" >&2; cat "$out/grow.json"; tail -20 "$out/grow.log"; exit 1; }
+  for pid in $(cat "$E2E_PID"); do
+    ! kill -0 "$pid" 2>/dev/null || { echo "e2e $1: a test ended at its memory is left: $pid" >&2; exit 1; }
+  done
+}
 json() { uv run --no-project python -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 
 langs=${*:-rust go typescript kotlin swift python moonbit}
@@ -186,6 +205,39 @@ for lang in $langs; do
       json "[p['outcome'] for p in d['mutated']['go']['picks']], d['mutated']['go'].get('failing_unmutated')" <"$out/fails.json" \
         | grep -qxF "['killed', 'survived'] ['example.com/calc::TestNotOnAMutant']" \
         || { echo "e2e go: a test that fails with no mutant killed one, or is not named" >&2; cat "$out/fails.json"; tail -20 "$out/fails.log"; exit 1; }
+      cat > grow.go <<'GO'
+package calc
+
+func Grow(n int) int {
+	held := []byte{}
+	for i := 0; i < n; i++ {
+		held = append(held, make([]byte, 1<<20)...)
+		if len(held) > 2<<30 {
+			panic("not ended")
+		}
+	}
+	return len(held)
+}
+GO
+      cat > grow_test.go <<'GO'
+package calc
+
+import (
+	"fmt"
+	"os"
+	"testing"
+)
+
+func TestGrows(t *testing.T) {
+	pids, _ := os.OpenFile(os.Getenv("E2E_PID"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	fmt.Fprintln(pids, os.Getpid())
+	if Grow(3) != 3<<20 {
+		t.Fatal("not 3 MiB")
+	}
+}
+GO
+      E2E_PID="$out/pids"; export E2E_PID
+      grows go "replace ++ with -- in Grow"
     fi
     if [ "$lang" = python ]; then
       perl -pi -e 's/^    return a \+ b$/    return a + b  # a change/' src/calc.py
@@ -268,6 +320,29 @@ RUST
         json "[p['outcome'] for p in d['mutated']['rust']['picks']], d['mutated']['rust'].get('failing_unmutated')" <"$out/copy.json" \
           | grep -qxF "['survived', 'killed'] ['calc::needs_git']" \
           || { echo "e2e rust: a test that fails with no mutant killed one, or is not named" >&2; cat "$out/copy.json"; tail -20 "$out/copy.log"; exit 1; }
+        cat >> src/lib.rs <<'RUST'
+
+pub fn grow(n: i64) -> usize {
+    let (mut held, mut i) = (Vec::new(), 0);
+    while i < n {
+        held.extend(vec![1u8; 1 << 20]);
+        assert!(held.len() < 2 << 30, "not ended");
+        i += 1;
+    }
+    held.len()
+}
+
+#[test]
+fn grows() {
+    use std::io::Write;
+    let pids = std::env::var("E2E_PID").unwrap();
+    let mut pids = std::fs::OpenOptions::new().append(true).create(true).open(pids).unwrap();
+    writeln!(pids, "{}", std::process::id()).unwrap();
+    assert_eq!(grow(3), 3 << 20);
+}
+RUST
+        E2E_PID="$out/pids"; export E2E_PID
+        grows rust "replace += with -= in grow"
       fi
     fi
     echo "e2e $lang: ok ($(( $(date +%s) - start ))s)"

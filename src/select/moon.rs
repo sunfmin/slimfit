@@ -6,14 +6,16 @@
 //! the real one's.
 
 use super::unmutated::{Code, Ran, Test, Tests};
-use super::{TIMEOUT_FACTOR, TIMEOUT_UNKNOWN, applied, judged_in_copy, read_plan, real_without_shims, stand_in};
+use super::{
+    TIMEOUT_FACTOR, TIMEOUT_UNKNOWN, applied, judged_in_copy, memory, read_plan, real_without_shims, stand_in,
+};
 use anyhow::{Context, Result};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// The name the shim answers to.
 pub const SHIM: &str = "moon";
@@ -26,8 +28,6 @@ pub const MOON_ENV: &str = "SLIMFIT_MOON";
 const TESTS_FAILED: i32 = 2;
 /// What moon prints of a run that found no test.
 const NO_TEST: &str = "Total tests: 0,";
-/// The exit of a run ended at its limit, as `timeout` gives it.
-const TIMED_OUT: i32 = 124;
 /// A run's shortest limit, in seconds: turtles' own.
 const LIMIT_FLOOR: f64 = 10.0;
 /// The seconds the longest run with no mutant took, beside the plan.
@@ -59,8 +59,9 @@ fn runs_tests(args: &[OsString]) -> bool {
     args.first().is_some_and(|a| a == "test") && args.iter().any(|a| a == "--test-failure-json")
 }
 
-/// Runs `moon` to its end, or to `limit` seconds, when it and all it
-/// started are killed; its output goes through a file beside `plan`.
+/// Runs `moon` to its end, or, given `limit`, to that many seconds or the
+/// suite's memory ([`memory::wait`]); its output goes through a file beside
+/// `plan`.
 fn ended(moon: &mut Command, plan: &Path, limit: Option<f64>) -> Result<Ended> {
     let log = plan.with_file_name(format!("moon-{}.log", std::process::id()));
     let file = std::fs::File::create(&log).with_context(|| format!("writing {}", log.display()))?;
@@ -70,24 +71,13 @@ fn ended(moon: &mut Command, plan: &Path, limit: Option<f64>) -> Result<Ended> {
     }
     let start = Instant::now();
     let mut child = moon.spawn().context("running moon")?;
-    let exit = loop {
-        if limit.is_none() {
-            break child.wait()?.code();
-        }
-        if let Some(status) = child.try_wait()? {
-            break status.code();
-        }
-        if limit.is_some_and(|l| start.elapsed().as_secs_f64() > l) {
-            // SAFETY: signals the group `process_group(0)` made of the child, not yet waited for.
-            unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
-            child.wait()?;
-            break Some(TIMED_OUT);
-        }
-        std::thread::sleep(Duration::from_millis(5));
+    let exit = match limit {
+        None => child.wait()?.code().unwrap_or(101),
+        limit => memory::wait(&mut child, limit)?,
     };
     let output = String::from_utf8_lossy(&std::fs::read(&log)?).into_owned();
     let _ = std::fs::remove_file(&log);
-    Ok(Ended { exit: exit.unwrap_or(101), seconds: start.elapsed().as_secs_f64(), output })
+    Ok(Ended { exit, seconds: start.elapsed().as_secs_f64(), output })
 }
 
 /// A `moon test` of turtles' (`args`) in its copy `dir`, by `moon` under a
@@ -182,9 +172,11 @@ fn failure(line: &str) -> Option<Test> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::memory::{OVER, TIMED_OUT};
     use super::super::{Plan, failing_unmutated, without_shims};
     use super::*;
     use std::path::PathBuf;
+    use std::time::Duration;
 
     const OWN: &str = "a + b\n";
 
@@ -304,7 +296,7 @@ mod tests {
     /// package crashes with no mutant has not passed.
     #[test]
     fn a_moon_run_that_names_no_test_is_compared_unmutated() {
-        for exit in [255, TIMED_OUT] {
+        for exit in [255, TIMED_OUT, OVER] {
             let t = Turtles::new();
             for _ in 0..2 {
                 assert_eq!(t.test("a * b\n", |_| (exit, vec![])).0, 0);

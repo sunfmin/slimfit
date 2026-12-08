@@ -15,9 +15,10 @@
 //! test: never fewer tests than a mutant may need. When they fail, it asks
 //! which of them pass there with no mutant ([`unmutated`]): only those
 //! catch it. A MoonBit or a Go mutant's tests are asked the same ([`moon`],
-//! [`go`]).
+//! [`go`]). Each shim bounds the memory of the tests it runs ([`memory`]).
 
 pub mod go;
+pub mod memory;
 pub mod moon;
 mod unmutated;
 
@@ -395,13 +396,13 @@ fn real_or_fail(args: &[OsString]) -> i32 {
     })
 }
 
-/// Runs the real nextest with `args`: its exit code.
+/// Runs the real nextest with `args`: its exit code, as [`memory::wait`] answers it.
 fn real(args: &[OsString]) -> Result<i32> {
     let real =
         std::env::var_os(NEXTEST_ENV).context(format!("{NEXTEST_ENV} is not set: the real {SHIM} is unknown"))?;
     // A run left with no test catches nothing: nextest would fail it.
-    let status = Command::new(&real).args(args).env("NEXTEST_NO_TESTS", "pass").status();
-    Ok(status.with_context(|| format!("running {}", Path::new(&real).display()))?.code().unwrap_or(101))
+    let nextest = Command::new(&real).args(args).env("NEXTEST_NO_TESTS", "pass").spawn();
+    memory::wait(&mut nextest.with_context(|| format!("running {}", Path::new(&real).display()))?, None)
 }
 
 /// A mutant's test run (`args`) in build directory `dir`, by `nextest`,
