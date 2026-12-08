@@ -26,4 +26,5 @@ ignore = ["src/help/**"]
 "docs/adr/0022-slimfit-is-released-for-macos-alone.md" = "adr"
 "docs/adr/0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md" = "adr"
 "docs/adr/0024-moonbit-coverage-is-of-the-test-runs-own-processes.md" = "adr"
+"docs/adr/0025-a-mutants-tests-are-bounded-in-memory-by-the-shim.md" = "adr"
 "skills/slimfit/SKILL.md" = "skill"

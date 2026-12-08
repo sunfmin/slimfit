@@ -142,6 +142,8 @@ pub struct Overrides {
     pub mutants_pick_flag: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mutants_tests: Option<MutantTests>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mutants_memory: Option<u64>,
 }
 
 /// Which tests a mutant runs.
@@ -203,6 +205,9 @@ pub struct Suite {
     /// runs only the picks (ADR 0008).
     pub mutants_pick_flag: String,
     pub mutants_tests: MutantTests,
+    /// The MiB a mutant's tests may hold together before they are ended
+    /// (ADR 0025), where a shim runs them.
+    pub mutants_memory: u64,
 }
 
 impl Suite {
@@ -279,6 +284,7 @@ impl SuiteConfig {
         if let Some(v) = o.mutants_tests {
             s.mutants_tests = v
         }
+        s.mutants_memory = o.mutants_memory.unwrap_or(s.mutants_memory);
         s
     }
 }

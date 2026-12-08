@@ -1,0 +1,10 @@
+{
+  "tree": "5a9fcf2c8dd863ffc9bec17dac0dfcc29d808248+d1fba762150c532c",
+  "lines": 113,
+  "serves": "slimfit#287",
+  "considered": "moon's own wait at a time limit, now the shared one; RLIMIT_AS, which counts address space of each process alone; ps in place of the system's calls, a process started ten times a second",
+  "reviewer": "codex:01a25470-9c69-76b0-8da6-70189a3e0c69:default",
+  "author": "claude-code:a690c2f6-0faa-5bf1-9f2a-7a26e6802cbd:opus",
+  "cut": "In src/config.rs, resolve mutants_memory with unwrap_or(s.mutants_memory) instead of a separate override branch. In e2e.sh, set and export E2E_PID once in grows, and append the Go allocator and its test to the existing Go fixtures at the same point in the run so they reuse the package and import declarations.",
+  "answer": "Done, but Go's test of the allocator keeps a file of its own: it needs imports the other test files lack"
+}

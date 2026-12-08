@@ -15,9 +15,10 @@
 //! test: never fewer tests than a mutant may need. When they fail, it asks
 //! which of them pass there with no mutant ([`unmutated`]): only those
 //! catch it. A MoonBit or a Go mutant's tests are asked the same ([`moon`],
-//! [`go`]).
+//! [`go`]). Each shim bounds the memory of the tests it runs ([`memory`]).
 
 pub mod go;
+pub mod memory;
 pub mod moon;
 mod unmutated;
 
@@ -417,13 +418,13 @@ fn real_or_fail(args: &[OsString]) -> i32 {
     })
 }
 
-/// Runs the real nextest with `args`: its exit code.
+/// Runs the real nextest with `args`: its exit code, as [`memory::wait`] answers it.
 fn real(args: &[OsString]) -> Result<i32> {
     let real =
         std::env::var_os(NEXTEST_ENV).context(format!("{NEXTEST_ENV} is not set: the real {SHIM} is unknown"))?;
     // A run left with no test catches nothing: nextest would fail it.
-    let status = Command::new(&real).args(args).env("NEXTEST_NO_TESTS", "pass").status();
-    Ok(status.with_context(|| format!("running {}", Path::new(&real).display()))?.code().unwrap_or(101))
+    let nextest = Command::new(&real).args(args).env("NEXTEST_NO_TESTS", "pass").spawn();
+    memory::wait(&mut nextest.with_context(|| format!("running {}", Path::new(&real).display()))?, None)
 }
 
 /// A mutant's test run (`args`) in build directory `dir`, by `nextest`,
@@ -481,7 +482,7 @@ fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsStrin
 /// How a nextest run ended, from its exit and its report's `cases`.
 fn ran(exit: i32, cases: Vec<JunitCase>) -> Ran {
     let (scripts, tests): (Vec<JunitCase>, Vec<_>) = cases.into_iter().partition(|c| c.class.starts_with(SETUP_SCRIPT));
-    let barred = (tests.is_empty() && ![0, TESTS_FAILED].contains(&exit)).then(|| {
+    let barred = (tests.is_empty() && ![0, TESTS_FAILED, memory::OVER].contains(&exit)).then(|| {
         // nextest stops at the first that fails.
         let script = scripts.iter().find(|s| !s.passed);
         script.map_or(format!("nextest exited {exit}"), |s| format!("nextest's setup script `{}` failed", s.name))
@@ -792,7 +793,9 @@ mod tests {
         passed.push(JunitCase { class: "calc".into(), name: "t".into(), seconds: 0.1, passed: false });
         assert_eq!(of(TESTS_FAILED, passed), (0, 1, None));
         assert_eq!(of(104, vec![]).2.as_deref(), Some("nextest exited 104"));
-        assert_eq!([of(TESTS_FAILED, vec![]), of(0, vec![])], [(0, 0, None), (0, 0, None)]);
+        for exit in [TESTS_FAILED, 0, memory::OVER] {
+            assert_eq!(of(exit, vec![]), (0, 0, None), "{exit}");
+        }
     }
 
     /// The shim's test run of a const's mutant, which every test runs, in a

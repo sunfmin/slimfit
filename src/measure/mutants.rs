@@ -521,7 +521,11 @@ fn selecting(
     std::fs::create_dir_all(&shims)?;
     let plan_path = shims.join("plan.json");
     std::fs::write(&plan_path, serde_json::to_string_pretty(&plan)?)?;
-    let mut env = vec![(crate::select::PLAN_ENV.into(), plan_path.into())];
+    let memory = suite.mutants_memory.to_string();
+    let mut env = vec![
+        (crate::select::PLAN_ENV.into(), plan_path.into()),
+        (crate::select::memory::MEMORY_ENV.into(), memory.into()),
+    ];
     if let (Some((shim, real_env)), Some(real)) = (shim, real) {
         std::os::unix::fs::symlink(std::env::current_exe()?, shims.join(shim))?;
         if suite.preset == Preset::Rust {

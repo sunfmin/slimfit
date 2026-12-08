@@ -5,10 +5,11 @@
 //! passes without the overlay. Every other `go` is the real one's.
 
 use super::unmutated::{Code, Ran, Test, Tests};
-use super::{judged, real_without_shims, stand_in};
-use anyhow::{Result, ensure};
+use super::{judged, memory, real_without_shims, stand_in};
+use anyhow::{Context, Result, ensure};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
+use std::io::Read;
 use std::path::Path;
 use std::process::Stdio;
 
@@ -26,8 +27,14 @@ const NONE_NAMED: i32 = 2;
 pub fn shim(args: Vec<OsString>) -> ! {
     stand_in(GO_ENV, &args[1..], runs_tests(&args[1..]), |plan, args| {
         tested(plan, args, |args| {
-            let ran = real_without_shims(GO_ENV)?.args(args).stderr(Stdio::inherit()).output()?;
-            Ok((ran.status.code().unwrap_or(101), String::from_utf8_lossy(&ran.stdout).into_owned()))
+            let mut go = real_without_shims(GO_ENV)?.args(args).stdout(Stdio::piped()).spawn()?;
+            let mut stdout = go.stdout.take().context("go's stdout")?;
+            let mut read = Vec::new();
+            let exit = std::thread::scope(|s| {
+                s.spawn(|| stdout.read_to_end(&mut read));
+                memory::wait(&mut go, None)
+            })?;
+            Ok((exit, String::from_utf8_lossy(&read).into_owned()))
         })
     })
 }
@@ -98,7 +105,7 @@ fn only(flag: &str, tests: &[&Test]) -> Vec<OsString> {
 /// How a `go test -json` ended, from its exit and `events`, whose output is
 /// printed. A test that ends the test program (`os.Exit`, the timeout) gets
 /// no `fail` of its own: it is the one left running, when one alone is and
-/// no other failed.
+/// no other failed. A run past its memory names none ([`memory::OVER`]).
 fn ran(exit: i32, events: &str) -> Ran {
     let (mut ran, mut running) = (Ran { exit, ..Ran::default() }, BTreeSet::new());
     for line in events.lines() {
@@ -121,6 +128,9 @@ fn ran(exit: i32, events: &str) -> Ran {
             _ => continue,
         }
         running.remove(&test);
+    }
+    if exit == memory::OVER {
+        return Ran { exit, ..Ran::default() };
     }
     if exit != 0 && ran.failed.is_empty() {
         match running.len() {
@@ -222,5 +232,7 @@ mod tests {
             let names: Vec<&str> = ran.failed.iter().map(|t| t.name.as_str()).collect();
             assert_eq!((ran.exit, names.join(" ").as_str()), (exit, failed), "{given}");
         }
+        let over = ran(memory::OVER, &events("a", "run:A"));
+        assert_eq!((over.exit, over.failed.len()), (memory::OVER, 0));
     }
 }
