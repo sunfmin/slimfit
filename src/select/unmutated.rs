@@ -50,7 +50,7 @@ pub enum Tests<'a> {
     But(&'a BTreeSet<Test>),
     /// All but these, whatever fails.
     EveryBut(&'a BTreeSet<Test>),
-    /// These, whatever fails.
+    /// These, whatever fails, or as many as it takes for one to pass.
     Only(&'a BTreeSet<Test>),
 }
 
@@ -79,10 +79,9 @@ pub fn judge(known: &mut Known, mut run: impl FnMut(Code, Tests) -> Result<Ran>)
         }
         if ran.failed.is_disjoint(&known.passing) {
             let alone = run(Code::Unmutated, Tests::Only(&ran.failed))?;
-            for t in &ran.failed {
-                let passes = alone.passed.contains(t);
-                (if passes { &mut known.passing } else { &mut known.failing }).insert(t.clone());
-            }
+            // One that passes is enough: `run` may then leave others unasked.
+            known.failing.extend(if alone.passed.is_empty() { ran.failed.clone() } else { alone.failed });
+            known.passing.extend(alone.passed);
         }
         if !ran.failed.is_disjoint(&known.passing) {
             return Ok(ran.exit);
