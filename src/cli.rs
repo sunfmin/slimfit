@@ -98,7 +98,7 @@ pub(crate) enum Cmd {
     /// ## What it answers
     ///
     /// - `config`: `"written"` or `"kept"`.
-    /// - `suites`: each suite's settings, the preset filled in: `name`, `preset`, `root` (its directory in the repo), `sources`, `tests` and `excludes` (globs of source, test and ignored files), `inline_tests` (whether tests sit inside source files), `build_command` (run first, so the tests' CPU time leaves the build out; empty when the test command builds for itself), `test_command`, `test_args` (arguments the Rust preset appends to nextest's test run and to each mutant's, such as a profile and a filterset, and cargo's build flags, such as a feature, which it gives to every build of the tests instead; empty when there are none: see below), `tests_report` and `coverage_report` (each a `format` and a `path`), `reach_report` (where the test run records which functions and lines each test ran; an empty `path` when it does not), `mutants_command`, `mutants_report`, `mutants_diff_flag` (the flag that limits the mutation tool to the lines of a diff; empty when it has none), `mutants_pick_flag` (the flag that runs one mutant by name; empty when it has none) and `mutants_tests` ("reached": a mutant runs only the tests that ran its function, see [mutants scope](help:mutants-scope); "all": every test; that page also says how to keep a test that touches a shared resource out of mutant runs only).
+    /// - `suites`: each suite's settings, the preset filled in: `name`, `preset`, `root` (its directory in the repo), `sources`, `tests` and `excludes` (globs of source, test and ignored files), `inline_tests` (whether tests sit inside source files), `build_command` (run first, so the tests' CPU time leaves the build out; empty when the test command builds for itself), `test_command`, `test_args` (arguments the Rust preset appends to nextest's test run and to each mutant's, such as a profile and a filterset, and cargo's build flags, such as a feature, which it gives to every build of the tests instead; empty when there are none: see below), `tests_report` and `coverage_report` (each a `format` and a `path`), `reach_report` (where the test run records which functions and lines each test ran; an empty `path` when it does not), `mutants_command`, `mutants_report`, `mutants_diff_flag` (the flag that limits the mutation tool to the lines of a diff; empty when it has none), `mutants_pick_flag` (the flag that runs one mutant by name; empty when it has none), `mutants_tests` ("reached": a mutant runs only the tests that ran its function, see [mutants scope](help:mutants-scope); "all": every test; that page also says how to keep a test that touches a shared resource out of mutant runs only) and `mutants_memory` (the MiB a mutant's tests may hold together, {const:MUTANTS_MEMORY} unless set: see [costs](help:costs)).
     /// - `baseline`: per suite, {const:METRICS}.
     /// - `next`: commit `slimfit.toml`, `.slimfit/baseline.json` and `.gitignore`, then `slimfit next`.
     /// - `would_write`: with `--dry-run` only, each file it would change, with its whole new text.
@@ -632,6 +632,8 @@ fn help() -> Help {
         )
         .constant("TIMEOUT_FLOOR", select::TIMEOUT_FLOOR)
         .constant("TIMEOUT_FACTOR", select::TIMEOUT_FACTOR)
+        .constant("MUTANTS_MEMORY", select::memory::DEFAULT_MIB)
+        .constant("MEMORY_EXIT", select::memory::OVER)
         .table::<doctor::Kind>("finding")
         .constant("BUSY_LOAD", doctor::BUSY)
         .constant("MOON_PLACES", crate::tools::MOON_PLACES)

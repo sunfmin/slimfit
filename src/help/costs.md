@@ -53,6 +53,14 @@ A mutant can make a test loop forever (`+=` to `*=` in a loop). Such a mutant co
 - Without a timeout per test, the mutation tool's own timeout for the whole test run: cargo-mutants sets it from its unmutated baseline run (5× that run; 71s on factorium, so 3 hanging mutants were 213s of a 274s run), or 300s when that run is skipped.
 - {const:REACHED}: each test has its own timeout, {const:TIMEOUT_FLOOR}s plus {const:TIMEOUT_FACTOR}× its duration in the test run (`seconds` in the tests report), and the hanging test is ended then: on factorium 20-24s (tests of about 3.4s) instead of 71s, for the same verdicts. Only the tests that ran the mutant's function run at all, so a hang in one costs that test's timeout, not the suite's. Go's mutator gives its one `go test` of them the sum of their timeouts.
 
+## A mutant that allocates without end
+
+A mutant that allocates as it loops could take the host's memory before its time is up. In a Rust, MoonBit or Go suite, a mutant's tests may together hold `mutants_memory` MiB (in the suite's table in `slimfit.toml`; {const:MUTANTS_MEMORY} unless set): the test tool's builds are not counted. Past it, they and all they started are ended, within a fraction of a second, and the mutant counts as caught, as one that hangs does. The suite's `mutants.log` (cargo-mutants' own logs in a Rust suite, `mutants.out/log/`) says `past the suite's mutants_memory`.
+
+- The same tests then run once more with no mutant. If they pass the bound there too, the memory is the tests' own: the mutant survives, and `failing_unmutated` names `the test run itself (exit {const:MEMORY_EXIT}, …)`. Raise `mutants_memory` then.
+- Python and Swift suites have no such bound, nor does a Rust suite with no `cargo-nextest` for slimfit to stand before: there only the time bounds a mutant.
+- Reading their memory takes about 0.005 CPU seconds per second the tests run (20 processes, on an Apple M5 Max).
+
 ## Before adopting slimfit on a repo
 
 Time `slimfit init` (one instrumented test run; it runs no mutant). Then place slimfit from that number: `slimfit check` in the gate in place of the project's own test run; `slimfit check --mutants <name>...` run by the agent on its picks of its own change, at background priority, before it ratchets; never in a gate, not as idle work (see [mutants scope](help:mutants-scope)). A change's picks cost the first build plus their count (the picker's, sized to the diff: see [the picker](help:picker)) × one build and one test run (a test run is at most `test_seconds`, and only the tests that ran the mutant's function). [Setting up in factorium](help:factorium) shows one such placement.
