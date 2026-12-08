@@ -230,6 +230,30 @@
       "test": "slimfit::bin/slimfit::measure::t::spans_join_zero_runs_and_name_functions",
       "hash": "ab57aa6c83b36cb2",
       "reason": "It asserts how zero runs join over lines not counted, the function's name and the hash of the text; the other sets its own hash, names no function, and asserts the cut between suites."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::cli::tests::the_manual_is_whole",
+      "hash": "f0c8eb438d7538c7",
+      "reason": "It runs agent-help's own check of every page, link and flag; the other compares the output keys help names. All they share is building the manual."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::cli::tests::index_leads_with_fast_tests_no_gated_mutants_and_fast_new_tests",
+      "hash": "bc12e13d18cafe21",
+      "reason": "It asserts the index's order and that its third rule is on the first screen; the other never reads the index. All they share is building the manual."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::cli::tests::the_manual_names_nothing_the_reader_cannot_open",
+      "hash": "8b7cb732d225afbb",
+      "reason": "It asserts the whole manual names no file or record of slimfit's repository; the other asserts which keys it names. All they share is building the manual."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::cli::tests::help_names_every_output_key_in_order",
+      "hash": "cf8923907b23da47",
+      "reason": "It asserts each key help names is one the code writes; the other asserts which page each command line answers. All they share is building the manual."
     }
   ],
   "kept_files": [
