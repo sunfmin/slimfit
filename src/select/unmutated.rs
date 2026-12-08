@@ -88,19 +88,16 @@ pub fn judge(known: &mut Known, mut run: impl FnMut(Code, Tests) -> Result<Ran>)
         let failed = &ran.failed - &done;
         if failed.is_empty() {
             let own = run(Code::Unmutated, Tests::But(&done))?;
-            if own.barred.is_some() {
-                known.barred = own.barred;
-            } else if own.exit == ran.exit {
-                known.exit = Some(ran.exit);
-            } else {
+            if own.barred.is_none() && own.exit != ran.exit {
                 return Ok(ran.exit);
             }
+            (known.exit, known.barred) = (own.barred.is_none().then_some(ran.exit), own.barred);
             return Ok(0);
         }
         if failed.is_disjoint(&known.passing) {
             let alone = run(Code::Unmutated, Tests::Only(&failed))?;
-            if alone.barred.is_some() {
-                known.barred = alone.barred;
+            known.barred = alone.barred;
+            if known.barred.is_some() {
                 return Ok(0);
             }
             // One that passes is enough: `run` may then leave others unasked.

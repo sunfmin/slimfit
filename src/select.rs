@@ -459,12 +459,9 @@ fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsStrin
         if !matches!(tests, Tests::But(_)) {
             whatever_fails(&mut args);
         }
-        let mut extra: Vec<OsString> =
-            vec!["--tool-config-file".into(), format!("slimfit:{}", config.display()).into()];
+        let tool = format!("slimfit:{}", config.display());
         let cargo = path.with_file_name(CARGO_CONFIG);
-        if cargo.is_file() {
-            extra.extend(["--config".into(), cargo.into()]);
-        }
+        let mut extra: Vec<OsString> = vec!["--tool-config-file".into(), tool.into(), "--config".into(), cargo.into()];
         if let Some(f) = filter {
             extra.extend(["-E".into(), within(&mut args, f).into()]);
         }
@@ -485,12 +482,9 @@ fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsStrin
 fn ran(exit: i32, cases: Vec<JunitCase>) -> Ran {
     let (scripts, tests): (Vec<JunitCase>, Vec<_>) = cases.into_iter().partition(|c| c.class.starts_with(SETUP_SCRIPT));
     let barred = (tests.is_empty() && ![0, TESTS_FAILED].contains(&exit)).then(|| {
-        let failed: Vec<String> = scripts.iter().filter(|s| !s.passed).map(|s| format!("`{}`", s.name)).collect();
-        if failed.is_empty() {
-            format!("nextest exited {exit}")
-        } else {
-            format!("nextest's setup script {} failed", failed.join(", "))
-        }
+        // nextest stops at the first that fails.
+        let script = scripts.iter().find(|s| !s.passed);
+        script.map_or(format!("nextest exited {exit}"), |s| format!("nextest's setup script `{}` failed", s.name))
     });
     let (passed, failed): (Vec<JunitCase>, _) = tests.into_iter().partition(|c| c.passed);
     let tests = |cases: Vec<JunitCase>| cases.into_iter().map(|c| Test { binary: c.class, name: c.name }).collect();
@@ -511,9 +505,6 @@ fn judged(path: &Path, run: impl FnMut(Code, Tests) -> Result<Ran>) -> Result<(i
     let exit = unmutated::judge(&mut known, run)?;
     for t in known.named() {
         eprintln!("slimfit: fails here with no mutant, so it catches none: {t}");
-    }
-    if let Some(why) = &known.barred {
-        eprintln!("slimfit: no test runs here with no mutant, so no mutant is tested: {why}");
     }
     std::fs::write(&found, serde_json::to_string_pretty(&known)?)?;
     Ok((exit, known))
