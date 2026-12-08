@@ -24,13 +24,18 @@ const NONE_NAMED: i32 = 2;
 
 /// The shim, run by the mutator as `go <args>`.
 pub fn shim(args: Vec<OsString>) -> ! {
-    let mutants = args.get(1).is_some_and(|a| a == "test") && args.iter().any(|a| a == OVERLAY);
-    stand_in(GO_ENV, &args[1..], mutants, |plan, args| {
+    stand_in(GO_ENV, &args[1..], runs_tests(&args[1..]), |plan, args| {
         tested(plan, args, |args| {
             let ran = real_without_shims(GO_ENV)?.args(args).stderr(Stdio::inherit()).output()?;
             Ok((ran.status.code().unwrap_or(101), String::from_utf8_lossy(&ran.stdout).into_owned()))
         })
     })
+}
+
+/// Whether `args` are the mutator's run of a mutant's tests, not its build
+/// of the mutant, nor a `go test` of a test's own.
+fn runs_tests(args: &[OsString]) -> bool {
+    args.first().is_some_and(|a| a == "test") && args.iter().any(|a| a == OVERLAY)
 }
 
 /// A mutant's `go test` (`args`, its package last), by `go`, which answers
@@ -156,6 +161,12 @@ mod tests {
         });
         assert_eq!(left.next(), None, "a run not made");
         exit.unwrap()
+    }
+
+    #[test]
+    fn every_other_go_is_the_real_one() {
+        let judged = |args: &str| runs_tests(&args.split(' ').map(OsString::from).collect::<Vec<_>>());
+        assert_eq!(["test -overlay o ./a", "build -overlay o ./a", "test ./a"].map(judged), [true, false, false]);
     }
 
     const FIRST: &str = "-overlay o -failfast -run ^(A|B|C)$";
