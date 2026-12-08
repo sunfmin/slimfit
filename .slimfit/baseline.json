@@ -212,6 +212,24 @@
       "test": "slimfit::bin/slimfit::gitignore_tests::gitignore_adds_the_output_dir_once",
       "hash": "882e76619156f542",
       "reason": "It asserts an entry already there, with spaces or slashes, and a last line with no newline; the stand-ins' init starts from one .gitignore."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::measure::t::only_the_picked_mutants_of_the_landing_run",
+      "hash": "1fc5dfb3fb3b7aa2",
+      "reason": "It asserts what is listed, refused and run of the picks, and when the tests run again; the other asserts only that a fresh untimed run drops a stale failing one, which would change each count here."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::measure::t::test_cpu_records_read_times_children_line",
+      "hash": "46b80a08bd593598",
+      "reason": "It asserts the children's line is read, a retried test summed, and a cut or malformed record left out; the other only passes through the reader on its way to faults of the suite."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::measure::t::spans_join_zero_runs_and_name_functions",
+      "hash": "ab57aa6c83b36cb2",
+      "reason": "It asserts how zero runs join over lines not counted, the function's name and the hash of the text; the other sets its own hash, names no function, and asserts the cut between suites."
     }
   ],
   "kept_files": [
