@@ -1,12 +1,4 @@
 {
-  "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md": {
-    "bytes": 3347,
-    "local_refs": 1,
-    "pointers": [
-      ".github/workflows/README.md",
-      ".github/workflows/release.yml"
-    ]
-  },
   "examples/treecount/hook.c": {
     "local_refs": 1
   },
