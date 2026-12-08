@@ -254,6 +254,24 @@
       "test": "slimfit::bin/slimfit::cli::tests::help_names_every_output_key_in_order",
       "hash": "cf8923907b23da47",
       "reason": "It asserts each key help names is one the code writes; the other asserts which page each command line answers. All they share is building the manual."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::doctor::tests::a_missing_tool_is_named_with_its_install",
+      "hash": "3e5873c9ace9b4a5",
+      "reason": "It takes each preset's tool away in turn and asserts the one finding and its install; the stand-ins' hosts lack few of them, and none a JDK alone."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::doctor::tests::a_retired_setting_is_accepted_and_named_by_its_line",
+      "hash": "5a0a182bd563aad3",
+      "reason": "It asserts a retired setting loads, and is named by its line with its fix; the other asserts the load at which a host is busy."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::doctor::tests::mutants_in_a_gate_or_idle_work_go_to_the_change",
+      "hash": "78a32f59a2e472f2",
+      "reason": "It asserts mutants in a gate, in a script it runs and in idle work, each by its place and fix; the other asserts tests a gate runs twice, and a gate that held both would hide which rule failed."
     }
   ],
   "kept_files": [
