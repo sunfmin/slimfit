@@ -336,7 +336,9 @@ mod tests {
     fn a_moon_run_that_names_no_test_is_compared_unmutated() {
         for exit in [255, TIMED_OUT] {
             let t = Turtles::new();
-            assert_eq!(t.test("a * b\n", |_| (exit, vec![])).0, 0);
+            for _ in 0..2 {
+                assert_eq!(t.test("a * b\n", |_| (exit, vec![])).0, 0);
+            }
             assert_eq!(t.failing().len(), 1);
             let t = Turtles::new();
             let only_mutated = |code: &str| if code == "a + b" { (2, vec!["calc bound"]) } else { (exit, vec![]) };
