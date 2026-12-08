@@ -272,6 +272,30 @@
       "test": "slimfit::bin/slimfit::doctor::tests::mutants_in_a_gate_or_idle_work_go_to_the_change",
       "hash": "78a32f59a2e472f2",
       "reason": "It asserts mutants in a gate, in a script it runs and in idle work, each by its place and fix; the other asserts tests a gate runs twice, and a gate that held both would hide which rule failed."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::a_trend_is_a_task_only_past_its_noise_over_enough_landings",
+      "hash": "790efcc3dd413305",
+      "reason": "It asserts the last landings alone: the noise of each metric, too few landings, and the tests named; the other asserts medians against a reference, which would raise the task here by itself."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::a_function_run_as_several_tests_is_not_redundant_to_itself",
+      "hash": "29ecf281f4cda5e7",
+      "reason": "It asserts one function run as several tests is no candidate, and is classed against another once; every test of the other is a function of its own."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::a_redundant_test_task_is_a_file_of_candidates",
+      "hash": "01432e0cf3f13428",
+      "reason": "It asserts the files in order of their seconds, each candidate by kind and share, and what a kept test takes away; the stand-ins have one file of two candidates."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::a_mutant_kept_as_equivalent_returns_once_its_function_changes",
+      "hash": "52fadca0ab6ad6c8",
+      "reason": "It asserts the counts and the survivors as the function moves and then changes; the stand-ins keep a mutant and never change its function."
     }
   ],
   "kept_files": [
