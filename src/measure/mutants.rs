@@ -889,6 +889,29 @@ mod t {
         assert_eq!(at("cli", Preset::Rust), None, "m no longer reaches back");
     }
 
+    /// A run whose tool could not load the workspace fails with what cargo
+    /// said: the `error` lines of the mutant's log, found beside the report,
+    /// or with none of those, how that log ends.
+    #[test]
+    fn a_workspace_that_does_not_load_fails_the_run_as_cargo_said_it() {
+        let d = tempfile::tempdir().unwrap();
+        let suite = Preset::Rust.suite();
+        let run = Run::new(d.path(), &suite, d.path().to_path_buf());
+        let report = r#"{"outcomes":[{"scenario":{"Mutant":{"name":"m"}},"summary":"Unviable","log_path":"log/m.log",
+            "phase_results":[{"phase":"Build","process_status":{"Failure":102}}]}]}"#;
+        let said = |log: &str| {
+            crate::workspace::t::write(d.path(), &[("report", report), ("mutants.out/log/m.log", log)]);
+            let command = format!("cp report {}", crate::tools::CARGO_MUTANTS_OUTCOMES);
+            let resolver = Resolver::new(d.path(), &Default::default());
+            crate::fault::of(mutate(&run, &resolver, &command, &[]).unwrap_err()).remove(0)
+        };
+        let f = said("*** cargo nextest\nerror: no `../x`\n  Caused by: y\nerror: command failed\n");
+        let fault = "cargo could not load the workspace to build `m`, so no mutant was tested: ";
+        assert_eq!(f.fault, format!("{fault}error: no `../x`\nerror: command failed"));
+        assert!(f.fix.ends_with(&d.path().join("mutants.out/log/m.log").display().to_string()), "{}", f.fix);
+        assert_eq!(said("*** cargo nextest\nkilled\n").fault, format!("{fault}*** cargo nextest\nkilled"));
+    }
+
     /// The real list of a crate whose struct literals cargo-mutants lists
     /// field deletions of (`testdata/rust-fields`), the whole file a change.
     fn fields() -> (std::path::PathBuf, Listed) {
