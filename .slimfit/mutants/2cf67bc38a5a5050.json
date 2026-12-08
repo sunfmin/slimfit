@@ -1,0 +1,28 @@
+{
+  "tree": "a9d72e3b898f80e2b43a28fff81b517e04f4c5b9+d1fba762150c532c",
+  "picker": "codex:01a2547c-2feb-70c0-a9a9-5b75cde53bed:default",
+  "author": "claude-code:b5be4da5-95a2-5d39-b274-c0a3d8d3c97b:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/keep.rs:90:14: replace match guard several.is_empty() with false in mutant_suite",
+        "why": "The added test checks the error for two matching suites without a sample, so a mutant whose file belongs to no suite could get the wrong diagnostic undetected.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/keep.rs:80:31: replace && with || in mutant_suite",
+        "why": "Both suites in the new ambiguity fixture count the file and support mutation, leaving a non-mutating suite that counts the file untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure/sample.rs:264:82: replace == with != in drew",
+        "why": "If the sample drew another mutant in `cli`, the inverted comparison could still credit `cli` and pass the suite assertion.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 46
+}
