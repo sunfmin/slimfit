@@ -508,21 +508,16 @@ fn stand_in(
     tests: bool,
     tested: impl FnOnce(&Path, &[OsString]) -> Result<i32>,
 ) -> ! {
-    let judged = tests.then(|| {
-        let plan = std::env::var_os(PLAN_ENV).context(format!("{PLAN_ENV} is not set"))?;
-        tested(Path::new(&plan), args)
-    });
-    let exit = match judged {
-        Some(Ok(exit)) => Ok(exit),
-        refused => {
-            if let Some(Err(e)) = refused {
-                eprintln!("slimfit: {e:#}: the tool's own verdict stands");
-            }
-            real_without_shims(real_env).and_then(|mut c| Ok(c.args(args).status()?.code().unwrap_or(101)))
-        }
-    };
     // Not exec: this process must exit to write its own coverage profile.
-    std::process::exit(exit.unwrap_or_else(|e| {
+    if tests {
+        let plan = std::env::var_os(PLAN_ENV).context(format!("{PLAN_ENV} is not set"));
+        match plan.and_then(|plan| tested(Path::new(&plan), args)) {
+            Ok(exit) => std::process::exit(exit),
+            Err(e) => eprintln!("slimfit: {e:#}: the tool's own verdict stands"),
+        }
+    }
+    let real = real_without_shims(real_env).and_then(|mut c| Ok(c.args(args).status()?.code().unwrap_or(101)));
+    std::process::exit(real.unwrap_or_else(|e| {
         eprintln!("slimfit: {e:#}");
         101
     }))

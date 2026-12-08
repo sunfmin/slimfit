@@ -131,54 +131,34 @@ mod tests {
     use super::super::failing_unmutated;
     use super::*;
 
-    /// What a test of the fake `go` does on a run: passes, fails, or ends the program unnamed.
-    #[derive(Clone, Copy, PartialEq)]
-    enum Does {
-        Pass,
-        Fail,
-        Exit,
+    /// `go test -json`'s events of package `m/<package>`, each given as `<action>:<test>`.
+    fn events(package: &str, given: &str) -> String {
+        let line = |e: &str| {
+            let (action, test) = e.split_once(':').unwrap();
+            serde_json::json!({"Action": action, "Package": format!("m/{package}"), "Test": test}).to_string() + "\n"
+        };
+        given.split(' ').map(line).collect()
     }
-    use Does::*;
 
-    /// The shim's exit on a mutant of package `m/<dir>` whose tests do as
-    /// given on it and without it, in order, and each `go test` it made,
-    /// as its arguments but the constant ones.
-    fn test(dir: &Path, package: &str, tests: &[(&str, Does, Does)]) -> (i32, Vec<String>) {
+    /// The shim's exit on a mutant of `package`, given each `go test` it is
+    /// to make: its arguments but the constant ones, its exit and events.
+    fn test(dir: &Path, package: &str, runs: &[(&str, i32, &str)]) -> i32 {
         let args = ["test", OVERLAY, "o", "-failfast", "-run", "^(A|B|C)$", package].map(OsString::from);
-        let mut runs = Vec::new();
+        let mut left = runs.iter();
         let exit = tested(&dir.join("plan.json"), &args, |args| {
             let args: Vec<&str> = args.iter().map(|a| a.to_str().unwrap()).collect();
-            if args[0] == "list" {
-                return Ok((0, format!("m/{}\n", args[2])));
+            if args == ["list", "-find", package] {
+                return Ok((0, format!("m/{package}\n")));
             }
-            assert_eq!((&args[..2], args.last()), (&["test", "-json"][..], Some(&package)));
-            runs.push(args[2..args.len() - 1].join(" "));
-            let names = |flag: &str| {
-                let at = args.iter().position(|a| *a == flag)?;
-                Some(args[at + 1].trim_matches(&['^', '$', '(', ')'][..]).split('|').collect::<Vec<_>>())
-            };
-            let (asked, skipped) = (names("-run").unwrap(), names("-skip").unwrap_or_default());
-            let (mut exit, mut events) = (0, String::new());
-            for (name, on, off) in tests.iter().filter(|t| asked.contains(&t.0) && !skipped.contains(&t.0)) {
-                let mut event = |action: &str| {
-                    events += &format!("{{\"Action\":\"{action}\",\"Package\":\"m/{package}\",\"Test\":\"{name}\"}}\n")
-                };
-                event("run");
-                let does = if args.contains(&OVERLAY) { *on } else { *off };
-                match does {
-                    Pass => event("pass"),
-                    Fail => event("fail"),
-                    Exit => {}
-                }
-                exit = exit.max((does != Pass) as i32);
-                if does == Exit || does == Fail && args.contains(&"-failfast") {
-                    break;
-                }
-            }
-            Ok((exit, events))
+            let (want, exit, given) = left.next().unwrap_or_else(|| panic!("one more run: {args:?}"));
+            assert_eq!(args.join(" "), format!("test -json {want} {package}"));
+            Ok((*exit, events(package, given)))
         });
-        (exit.unwrap(), runs)
+        assert_eq!(left.next(), None, "a run not made");
+        exit.unwrap()
     }
+
+    const FIRST: &str = "-overlay o -failfast -run ^(A|B|C)$";
 
     /// A test that fails without the overlay too kills no mutant and is
     /// named, whether it fails or ends the program; one behind it that
@@ -186,20 +166,19 @@ mod tests {
     /// of its package, not of another's of that name.
     #[test]
     fn a_go_test_that_fails_unmutated_kills_no_mutant() {
-        for bad in [Fail, Exit] {
+        for bad in ["run:A fail:A", "run:A"] {
             let dir = tempfile::tempdir().unwrap();
-            let (exit, runs) = test(dir.path(), "a", &[("A", bad, bad), ("B", Pass, Pass), ("C", Fail, Pass)]);
-            let want = [
-                "-overlay o -failfast -run ^(A|B|C)$",
-                "-run ^(A)$ -failfast",
-                "-skip ^(A)$ -overlay o -run ^(A|B|C)$",
-                "-run ^(C)$ -failfast",
+            let runs = [
+                (FIRST, 1, bad),
+                ("-run ^(A)$ -failfast", 1, bad),
+                ("-skip ^(A)$ -overlay o -run ^(A|B|C)$", 1, "pass:B fail:C"),
+                ("-run ^(C)$ -failfast", 0, "pass:C"),
             ];
-            assert_eq!((exit, runs), (1, want.map(String::from).to_vec()));
-            let (exit, runs) = test(dir.path(), "a", &[("A", bad, bad), ("B", Pass, Pass)]);
-            assert_eq!((exit, runs), (0, vec!["-skip ^(A)$ -overlay o -failfast -run ^(A|B|C)$".into()]));
+            assert_eq!(test(dir.path(), "a", &runs), 1);
+            let skips = "-skip ^(A)$ -overlay o -failfast -run ^(A|B|C)$";
+            assert_eq!(test(dir.path(), "a", &[(skips, 0, "pass:B pass:C")]), 0);
             assert_eq!(failing_unmutated(dir.path()), ["m/a::A"]);
-            assert_eq!(test(dir.path(), "b", &[("A", bad, Pass)]).0, 1);
+            assert_eq!(test(dir.path(), "b", &[(FIRST, 1, bad), ("-run ^(A)$ -failfast", 0, "pass:A")]), 1);
         }
     }
 
@@ -207,25 +186,30 @@ mod tests {
     #[test]
     fn a_test_that_ends_the_program_unmutated_hides_no_other() {
         let dir = tempfile::tempdir().unwrap();
-        let tests = [("A", Fail, Fail), ("B", Fail, Exit), ("C", Fail, Pass)];
-        assert_eq!(test(dir.path(), "a", &tests).0, 1);
+        let runs = [
+            (FIRST, 1, "fail:A fail:B fail:C"),
+            ("-run ^(A)$ -failfast", 1, "fail:A"),
+            ("-run ^(B)$ -failfast", 1, "run:B"),
+            ("-run ^(C)$ -failfast", 0, "pass:C"),
+        ];
+        assert_eq!(test(dir.path(), "a", &runs), 1);
         assert_eq!(failing_unmutated(dir.path()), ["m/a::A", "m/a::B"]);
     }
 
-    /// The events of go 1.27.1: a subtest is its test's, a paused test is
+    /// As go 1.27.1 prints them: a subtest is its test's, a paused test is
     /// not running, and where several ran when the program ended, or none,
     /// no test is named.
     #[test]
     fn the_test_that_ended_the_program_is_the_one_left_running() {
-        let ended = |events: &[(&str, &str)]| {
-            let line = |(a, t): &(&str, &str)| format!("{{\"Action\":\"{a}\",\"Package\":\"m\",\"Test\":\"{t}\"}}\n");
-            let ran = ran(1, &events.iter().map(line).collect::<String>());
-            (ran.exit, ran.failed.into_iter().map(|t| t.name).collect::<Vec<_>>().join(" "))
-        };
-        let paused = [("run", "P"), ("pause", "P"), ("run", "A"), ("run", "A/s")];
-        assert_eq!(ended(&paused), (1, "A".into()));
-        assert_eq!(ended(&[&paused[..], &[("cont", "P")]].concat()), (NONE_NAMED, "".into()));
-        assert_eq!(ended(&[&paused[..], &[("fail", "B")]].concat()), (1, "B".into()));
-        assert_eq!(ended(&[("run", "A"), ("skip", "A")]), (NONE_NAMED, "".into()));
+        for (given, exit, failed) in [
+            ("run:P pause:P run:A run:A/s", 1, "A"),
+            ("run:P pause:P run:A cont:P", NONE_NAMED, ""),
+            ("run:A fail:B", 1, "B"),
+            ("run:A skip:A", NONE_NAMED, ""),
+        ] {
+            let ran = ran(1, &events("a", given));
+            let names: Vec<&str> = ran.failed.iter().map(|t| t.name.as_str()).collect();
+            assert_eq!((ran.exit, names.join(" ").as_str()), (exit, failed), "{given}");
+        }
     }
 }
