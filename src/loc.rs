@@ -183,6 +183,9 @@ mod t {
         assert_eq!(c.kind("svc/vendor/x/a.go"), None);
         assert_eq!(c.kind("other/a.go"), None);
         assert_eq!(c.kind("svc/README.md"), None);
+        // moon writes generated sources under `_build`.
+        let c = Classifier::new(&Preset::Moonbit.suite(), Path::new("."), &[], |_| None).unwrap();
+        assert_eq!((c.kind("a/a.mbt"), c.kind("_build/a/a.mbt")), (Some(Kind::Source), None));
     }
 
     /// A crate other members reach only through `[dev-dependencies]` is test

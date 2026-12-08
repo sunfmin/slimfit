@@ -708,5 +708,10 @@ mod tests {
             assert!(f[0].what.starts_with("turtles is another build"), "{f:#?}");
             assert_eq!(f[0].fix, format!("`moon install {}`", crate::tools::TURTLES));
         }
+        // A file that cannot be run is no tool.
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(bin.path().join("turtles"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        let f = diagnose(r.path(), &h);
+        assert!(f[0].what.starts_with("turtles is not installed"), "{f:#?}");
     }
 }
