@@ -235,6 +235,15 @@
       "function": "reached (closure)",
       "hash": "59385a4a60445d63",
       "reason": "Runs only after measuring the tree a change starts from (a git worktree and that suite's real test run) when that run recorded no lines per test (a suite with no reach report): no fast test reaches it, and the warning plus skip it decides is visible only through that real run."
+    },
+    {
+      "suite": "rust",
+      "file": "src/doctor.rs",
+      "start": 143,
+      "end": 145,
+      "function": "tool",
+      "hash": "ce948dca22fb34a4",
+      "reason": "`const fn tool` runs only while the compiler evaluates TOOLS, so no test run can reach it; what it builds is held by a_missing_tool_is_named_with_its_install."
     }
   ],
   "kept_levels": [
