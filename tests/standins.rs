@@ -1089,7 +1089,7 @@ fn rust_mutates_a_file_its_crate_climbs_to() {
 /// through a `..`: `keep --mutant` takes it, and the next sample and `report`
 /// count the survivor `equivalent`. Where another suite has a file at the
 /// same path from its own root, the suite is the one the sample drew it in;
-/// with no sample to say, it is refused.
+/// a mutant it drew in neither is refused.
 fn keeps_a_survivor_by_the_name_it_was_sampled_by(s: &Sample) {
     let sample = || s.slimfit(&["check", "--sample", "10", "--target", "base"]).1["sampled"].clone();
     let before = sample();
@@ -1119,8 +1119,8 @@ fn keeps_a_survivor_by_the_name_it_was_sampled_by(s: &Sample) {
     let cfg = format!("[[suite]]\nname = \"a\"\npreset = \"rust\"\nroot = \"a\"\n\n{}", s.read("slimfit.toml"));
     std::fs::write(s.repo.join("slimfit.toml"), cfg).unwrap();
     assert_eq!(s.ok(&keep)["kept_mutants"], kept);
-    std::fs::remove_file(s.repo.join(".slimfit/out/sample.json")).unwrap();
-    s.error(&keep, &["suites a, cli each count"]);
+    let undrawn = "crates/server/core/../src/work.rs:6:9: a change not drawn";
+    s.error(&["keep", "--mutant", undrawn, "--reason", "r"], &["suites a, cli each count"]);
 }
 
 /// A MoonBit suite's `test_args` reach every `moon test`: the build's, the
