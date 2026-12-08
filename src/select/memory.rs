@@ -166,15 +166,15 @@ mod tests {
 
     /// Tests past their memory are ended with all they started: a test that
     /// leads its own group (`set -m`) with one there whose parent is gone,
-    /// and more children than one reading of them first holds. `dd` ends by
-    /// itself, should nothing end it.
+    /// and more children, each in a group of its own, than one reading of
+    /// them first holds. `dd` ends by itself, should nothing end it.
     #[test]
     fn tests_past_their_memory_are_ended_whole() {
         let dir = tempfile::tempdir().unwrap();
         let start = Instant::now();
         let many = "for i in {1..20}; do sleep 60 & echo $!; done";
-        let test = format!("(sleep 60 & echo $!); {many}; dd {} & echo $!; wait", holds(3000));
-        let (exit, pids) = run(dir.path(), &format!("set -m; bash -c '{test}' & echo $!; wait"), 64);
+        let test = format!("(sleep 60 & echo $!); dd {} & echo $!; wait", holds(3000));
+        let (exit, pids) = run(dir.path(), &format!("set -m; {many}; bash -c '{test}' & echo $!; wait"), 64);
         assert_eq!((exit, pids.lines().count()), (OVER, 23));
         assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
         let alive = |pid: &str| Command::new("kill").args(["-0", pid]).output().unwrap().status.success();
