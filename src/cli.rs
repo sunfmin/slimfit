@@ -189,6 +189,15 @@ pub(crate) enum Cmd {
     ///
     /// It reads `slimfit.toml`, `.slimfit/baseline.json`, which files in `.slimfit/mutants/` and `.slimfit/growth/` the change adds, and the files the change touches as they were where it starts. It measures the working tree, or reuses the measurement in `.slimfit/out/` when the tree is unchanged since it was taken, and writes nothing but that cache, the suites' reports and logs beside it, and with `--mutants` each pick's first outcome since the last record (`.slimfit/out/first-outcomes.json`, read by `slimfit record-mutants`). The baseline is never written: `slimfit ratchet` does that.
     ///
+    /// ## In CI, or any fresh checkout
+    ///
+    /// `check` takes the change from HEAD's merge base with the branch it lands on (see [mutants scope](help:mutants-scope)), so the checkout needs both:
+    ///
+    /// - the history back to that merge base, of HEAD and of that branch. A shallow checkout, such as the one commit `actions/checkout` fetches by default, lacks it: give it `fetch-depth: 0`.
+    /// - `origin/HEAD`, unless `slimfit.toml` sets `[check] target`. A checkout made by `git fetch`, as CI's is, has none: run `git remote set-head origin --auto` after the checkout and before `slimfit check`.
+    ///
+    /// Without either, `check` still runs the tests but holds no record of mutants or growth, and can pass: its `landing` is `null`, and `slimfit doctor` finds `no_target`. With `[check] target` set and no merge base with it, `check` refuses.
+    ///
     /// ## What it holds
     ///
     /// Per suite, against `.slimfit/baseline.json`, and the change's records in `.slimfit/mutants/` and `.slimfit/growth/`:

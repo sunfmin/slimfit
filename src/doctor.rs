@@ -26,7 +26,7 @@ pub enum Kind {
     MutantsInGate,
     /// A command in `factorium.toml` (a gate or idle work) mutates the whole codebase: `--all-mutants`, which slimfit refuses, or a mutation tool run without slimfit and without a diff. Mutants run only on a change. Fix: take it out; the agent runs its picks of its own change's mutants, as for `mutants_in_gate`.
     WholeCodebaseMutants,
-    /// There is no branch changes land on: `slimfit.toml` sets no `[check] target` and the repository has no `origin/HEAD`. `check` then cannot hold a change to a record of its mutants, and `--mutants` refuses (see [what the gate holds](help:mutants-scope)). Fix: set `target` under `[check]` to that branch, or `git remote set-head origin --auto`.
+    /// There is no branch changes land on: `slimfit.toml` sets no `[check] target` and the repository has no `origin/HEAD`, or HEAD has no merge base with the branch here, as in a shallow checkout (see "In CI" in `slimfit check --help`). `check` then cannot hold a change to a record of its mutants, and `--mutants` refuses (see [what the gate holds](help:mutants-scope)). Fix: set `target` under `[check]` to that branch, or `git remote set-head origin --auto`; in a shallow checkout, first fetch the history (`git fetch --unshallow`).
     NoTarget,
     /// The host is busy, by its 1-minute load (see [host load](help:host-load)): what runs now runs slow, so wall times measured now (a gate's, a mutants run's) are high. `test_seconds` is CPU time and rises less, and bounds nothing. Fix: time costs when the host is quiet.
     HostBusy,
