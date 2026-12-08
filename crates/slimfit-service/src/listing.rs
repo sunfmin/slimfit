@@ -1,4 +1,4 @@
-//! The change's candidates as the picker reads them (slimfit#99): each
+//! The change's candidates as the picker reads them: each
 //! removed test named once, in a table per suite the candidates refer to
 //! by index; and, over [`BUDGET`], grouped per function, with a few
 //! candidates of each spelled out and the way to list one in full.
@@ -10,8 +10,8 @@ use serde::Serialize;
 use crate::model::Candidate;
 
 /// The most bytes a listing answers in full; past it, it is grouped per
-/// function. A picker reads the listing with the diff in one prompt: 2.2 MB
-/// of guild#88's listing was about a million tokens, past what it reads.
+/// function. A picker reads the listing with the diff in one prompt: a real
+/// listing of 2.2 MB was about a million tokens, past what it reads.
 pub const BUDGET: usize = 200_000;
 
 /// The candidates a grouped listing spells out per function.
@@ -224,7 +224,7 @@ mod tests {
         (1..=n).map(c).collect()
     }
 
-    /// guild#88's shape: thousands of mutants on lines dozens of removed
+    /// The shape of a real listing: thousands of mutants on lines dozens of removed
     /// tests ran. Each removed test appears once; over the budget the answer
     /// is grouped per function, and names how to list one in full.
     #[test]

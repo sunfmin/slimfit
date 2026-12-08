@@ -1,10 +1,9 @@
 //! The command line, read against the manual: its commands and flags, the
 //! manual's pages and topics.
 
-use crate::{config, doctor, growth, keep, landing, measure, model, ratchet, report, select, tasks};
 use agent_help::{All, DryRun, Help, Topic};
 use clap::{FromArgMatches, Parser, Subcommand};
-use slimfit_core::{Answer, Command, EXIT_ERROR, EXIT_OK, EXIT_VIOLATION, GrowthArgs, Request};
+use slimfit_core::{Answer, Bound, Command, GrowthArgs, KeepKind, Request, TaskKind};
 use std::path::PathBuf;
 
 /// Keeps a codebase small and its tests few, fast and strong.
@@ -169,7 +168,7 @@ enum Cmd {
         all: All,
         /// Only tasks of this kind.
         #[arg(long, value_enum, verbatim_doc_comment)]
-        kind: Option<tasks::TaskKind>,
+        kind: Option<TaskKind>,
         /// Taken and ignored: draws nothing, and `notes` says the sample runs at promotion now, with `slimfit check --sample` (see [the sample](help:sample)).
         #[arg(long, value_name = "N", verbatim_doc_comment)]
         sample: Option<usize>,
@@ -291,7 +290,7 @@ enum Cmd {
         at: At,
         /// Allow this bound to rise (repeatable); needs `--reason`. Only `survived_mutants` rises so: the others are refused, `failures`, `unrecorded_mutants` and `unrecorded_growth` as never loosened, `test_seconds` and `uncovered_lines` as trends, with nothing to loosen.
         #[arg(long, value_enum, verbatim_doc_comment)]
-        loosen: Vec<ratchet::Bound>,
+        loosen: Vec<Bound>,
         /// Why the bound may rise, kept in the baseline: one sentence of why, with the issue it came from. Measurements go in a comment on that issue, not here.
         #[arg(long, verbatim_doc_comment)]
         reason: Option<String>,
@@ -454,7 +453,7 @@ enum Cmd {
         mutant: Option<String>,
         /// The kind of task a test's keep answers, or a trend's (`rising-trend`).
         #[arg(long, value_enum, default_value = "redundant-test", conflicts_with = "mutant", verbatim_doc_comment)]
-        kind: keep::KeepKind,
+        kind: KeepKind,
         /// Why it stays: what the test checks that the other does not, what its time checks, why the module is deep enough, what the span runs against that no fast test can, or why no input tells the mutant from the original; kept in the baseline. Once per test, file or span, in their order.
         #[arg(long, verbatim_doc_comment)]
         reason: Vec<String>,
@@ -576,106 +575,19 @@ struct DryRunTopic;
 struct Factorium;
 
 /// The manual: `slimfit --help` answers its index, `slimfit <command> --help` a command, `slimfit help <topic>` a topic.
-fn help() -> Help {
-    let check = config::CheckConfig::default();
-    Help::new(<Cli as clap::CommandFactory>::command())
-        .topic::<ConfigTopic>()
-        .topic::<Costs>()
-        .topic::<HostLoad>()
-        .topic::<MutantsScope>()
-        .topic::<PickerTopic>()
-        .topic::<ReviewerTopic>()
-        .topic::<SampleTopic>()
-        .topic::<DryRunTopic>()
-        .topic::<Factorium>()
-        .table::<ratchet::Bound>("bound")
-        .constant("EXIT_OK", EXIT_OK)
-        .constant("EXIT_ERROR", EXIT_ERROR)
-        .constant("EXIT_VIOLATION", EXIT_VIOLATION)
-        .constant("ACCEPT_COMMANDS", prose_list(tasks::TaskKind::accepts().iter().map(|c| format!("`{c}`")), "or"))
-        .constant("LANGUAGES", languages("and"))
-        .constant("TEST_ARGS_READERS", languages_where(config::Suite::reads_test_args))
-        .constant("DIFF_LIMITED", languages_where(|s| !s.mutants_diff_flag.is_empty()))
-        .constant("REACHED", languages_where(|s| s.mutants_tests == config::MutantTests::Reached))
-        .constant("PER_TEST", languages_where(|s| !s.reach_report.path.is_empty()))
-        .constant(
-            "SHAPED",
-            prose_list(
-                crate::preset::Preset::all()
-                    .iter()
-                    .filter(|p| crate::test_shape::reads(**p))
-                    .map(|p| p.language().to_string()),
-                "and",
-            ),
-        )
-        .constant("TIMEOUT_FLOOR", select::TIMEOUT_FLOOR)
-        .constant("TIMEOUT_FACTOR", select::TIMEOUT_FACTOR)
-        .constant("MUTANTS_MEMORY", select::memory::DEFAULT_MIB)
-        .constant("MEMORY_EXIT", select::memory::OVER)
-        .table::<doctor::Kind>("finding")
-        .constant("BUSY_LOAD", doctor::BUSY)
-        .constant("MOON_PLACES", crate::tools::MOON_PLACES)
-        .constant("COVERAGE_SLACK", check.coverage_slack)
-        .constant("GROWTH_ALLOWANCE", check.growth_allowance)
-        .constant("GROWTH_RECORDS", growth::RECORDS_HELP)
-        .constant("LISTED_PER_KIND", tasks::LISTED_PER_KIND)
-        .constant("LISTED_DEEPEN", tasks::LISTED_DEEPEN)
-        .constant("DEEPEN_DAYS", tasks::DEEPEN_DAYS)
-        .constant("TREND_LANDINGS", tasks::TREND_LANDINGS)
-        .constant("TREND_MIN", tasks::TREND_MIN)
-        .constant("TREND_DAYS", tasks::TREND_DAYS)
-        .constant("TIME_NOISE", format!("{:.0}%", tasks::TIME_NOISE * 100.0))
-        .constant("MERGE_OVERLAP", format!("{:.0}%", tasks::MERGE_OVERLAP * 100.0))
-        .constant("COMMON_LINES", format!("{:.0}%", tasks::COMMON_LINES * 100.0))
-        .constant("METRICS", model::METRICS_HELP)
-        .constant("VIOLATION", ratchet::VIOLATION_HELP)
-        .constant("TREND", ratchet::TREND_HELP)
-        .constant("NEW_SPANS", ratchet::NEW_SPANS_HELP)
-        .constant("LANDING", landing::HELD_HELP)
-        .constant("RECORDS", landing::RECORDS_HELP)
-        .constant("PICKED", landing::PICKED_HELP)
-        .constant("HISTORY_SUITE", report::LINES_HELP)
-        .constant("RATE", report::RATE_HELP)
-        .constant("SAMPLE", measure::sample::SAMPLE_HELP)
-        .constant("SAMPLE_DRAWN", measure::sample::DRAWN)
-        .constant("SAMPLE_COST", measure::sample::COST)
-        .constant("CANDIDATE", crate::listing::ENTRY_HELP)
-        .constant("FUNCTION", crate::listing::FUNCTION_HELP)
-        .constant("BUDGET", crate::listing::BUDGET)
-        .constant("EXAMPLES", crate::listing::EXAMPLES)
-        .constant("EXPAND", crate::listing::EXPAND)
-        .constant("PICK", model::PICK_HELP)
-        .constant("LOOSENING", ratchet::LOOSENING_HELP)
-        .constant("KEPT", keep::KEPT_HELP)
-        .constant("KEPT_SLOWDOWN_TIMES", 1.0 + keep::KEPT_SLOWDOWN)
-        .constant("KEPT_FILE", keep::KEPT_FILE_HELP)
-        .constant("KEPT_SPAN", keep::KEPT_SPAN_HELP)
-        .constant("KEPT_MUTANT", keep::KEPT_MUTANT_HELP)
-        .constant("KEPT_LEVEL", keep::KEPT_LEVEL_HELP)
-        .constant("KEPT_GROWTH", format!("{:.0}%", keep::KEPT_GROWTH * 100.0))
-        .constant("KEPT_CHURN", keep::KEPT_CHURN)
-        .constant("MEASURE_REFUSALS", measure::refusals_help())
-        .constant("CACHE_PITFALL", measure::CACHE_HELP)
-        .constant("PRESETS", crate::preset::table())
-        .constant("SUITE_FIELDS", crate::preset::fields())
-}
-
-/// `items` as prose: `a`, `a and b`, `a, b and c`, with `conjunction` for "and".
-pub(crate) fn prose_list(items: impl IntoIterator<Item = String>, conjunction: &str) -> String {
-    let mut items: Vec<String> = items.into_iter().collect();
-    let last = items.pop().unwrap_or_default();
-    if items.is_empty() { last } else { format!("{} {conjunction} {last}", items.join(", ")) }
-}
-
-/// The languages slimfit has a preset for.
-pub(crate) fn languages(conjunction: &str) -> String {
-    prose_list(crate::preset::Preset::all().iter().map(|p| p.language().to_string()), conjunction)
-}
-
-/// The languages whose preset has `property`.
-fn languages_where(property: impl Fn(&config::Suite) -> bool) -> String {
-    let presets = crate::preset::Preset::all().iter().filter(|p| property(&p.suite()));
-    prose_list(presets.map(|p| p.language().to_string()), "and")
+pub fn help() -> Help {
+    slimfit_service::manual(
+        Help::new(<Cli as clap::CommandFactory>::command())
+            .topic::<ConfigTopic>()
+            .topic::<Costs>()
+            .topic::<HostLoad>()
+            .topic::<MutantsScope>()
+            .topic::<PickerTopic>()
+            .topic::<ReviewerTopic>()
+            .topic::<SampleTopic>()
+            .topic::<DryRunTopic>()
+            .topic::<Factorium>(),
+    )
 }
 
 /// The command line as the `Request` it makes, or its refusal.
@@ -786,96 +698,6 @@ fn parse(help: &Help, args: impl IntoIterator<Item = std::ffi::OsString>) -> Res
 
 #[cfg(test)]
 mod tests {
-    use crate::{model, ratchet, tasks};
-
-    /// The keys `value` is written with, in the order written.
-    fn keys(value: &impl serde::Serialize) -> Vec<String> {
-        let text = serde_json::to_string(value).unwrap();
-        let object = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&text).unwrap();
-        let mut keys: Vec<String> = object.keys().cloned().collect();
-        keys.sort_by_key(|k| text.find(&format!("\"{k}\":")));
-        keys
-    }
-
-    /// The names `text` writes in backticks, in order.
-    fn named(text: &str) -> Vec<String> {
-        text.split('`').skip(1).step_by(2).map(String::from).collect()
-    }
-
-    /// The line of `page` that starts with `prefix`.
-    fn line<'a>(page: &'a str, prefix: &str) -> &'a str {
-        page.lines().find(|l| l.starts_with(prefix)).unwrap_or_else(|| panic!("no line {prefix:?}"))
-    }
-
-    /// Every output key help names is one the code writes, and none is left
-    /// out: help describes each key in words, so the list is checked here.
-    #[test]
-    fn help_names_every_output_key_in_order() {
-        assert_eq!(named(model::METRICS_HELP), keys(&model::Metrics::default()));
-        let violation = ratchet::Violation::example();
-        assert_eq!(named(ratchet::VIOLATION_HELP), keys(&violation));
-        let removed = [("rust".to_string(), vec!["t.rs:1: t".to_string()])];
-        let held = crate::landing::Held {
-            removed_tests: removed.clone().into(),
-            mutants_held_at: Some("base".into()),
-            ..Default::default()
-        };
-        assert_eq!(named(crate::landing::HELD_HELP), keys(&held));
-        let picked = crate::landing::Picked { added_lines: Some(1), ..Default::default() };
-        assert_eq!(named(crate::landing::PICKED_HELP), keys(&picked));
-        let records = crate::landing::Records { picked: vec![picked], ..Default::default() };
-        assert_eq!(named(crate::landing::RECORDS_HELP), keys(&records));
-        assert_eq!(named(crate::report::RATE_HELP), keys(&crate::report::Rate::default()));
-        assert_eq!(
-            named(crate::measure::sample::SAMPLE_HELP)[..4],
-            keys(&crate::measure::sample::Sample::default())[..]
-        );
-        let candidate = model::Candidate::default();
-        let entry = crate::listing::Entry { candidate: &candidate, removed: vec![0] };
-        assert_eq!(named(crate::listing::ENTRY_HELP), keys(&entry));
-        let function = crate::listing::Function { file: "", function: "", mutants: 1, removed: vec![0] };
-        assert_eq!(named(crate::listing::FUNCTION_HELP), keys(&function));
-        let pick = model::Pick { name: String::new(), why: String::new(), outcome: None, first_outcome: None };
-        assert_eq!(named(model::PICK_HELP)[..3], keys(&pick)[..]);
-        let check = super::help().command_help(&["check"]).unwrap();
-        assert!(check.contains(crate::listing::ENTRY_HELP) && check.contains(model::PICK_HELP), "{check}");
-        let loosening = ratchet::Loosening {
-            suite: String::new(),
-            metric: ratchet::Bound::Failures,
-            from: 0.0,
-            to: 0.0,
-            reason: String::new(),
-        };
-        assert_eq!(named(ratchet::LOOSENING_HELP), keys(&loosening));
-
-        let help = super::help();
-        let next = help.command_help(&["next"]).unwrap();
-        let task = line(&next, "A task has ");
-        assert_eq!(named(&task[..task.find("Its `evidence`").unwrap()]), keys(&tasks::Task::example()));
-        let config = help.topic_help("config").unwrap();
-        let fields = |heading: &str| {
-            let section = config.split("\n## ").find(|s| s.starts_with(heading)).unwrap();
-            let rows = section.lines().filter(|l| l.starts_with("| `"));
-            rows.map(|l| named(l)[0].clone()).collect::<Vec<_>>()
-        };
-        assert_eq!(fields("`[[suite]]`"), keys(&crate::preset::Preset::Rust.suite()));
-        let set = || Some(String::new());
-        let check = crate::config::CheckConfig {
-            target: set(),
-            mutants_target: set(),
-            before_make: set(),
-            before_remove: set(),
-            ..Default::default()
-        };
-        assert_eq!(fields("`[check]`"), keys(&check));
-        let check = help.command_help(&["check"]).unwrap();
-        let improved = line(&check, "- `verdict`:");
-        let improved = &improved[improved.find("`improved`").unwrap()..improved.find("; `new_suites`").unwrap()];
-        let change =
-            ratchet::Change { suite: String::new(), metric: ratchet::Bound::Failures, baseline: 0.0, current: 0.0 };
-        assert_eq!(named(improved)[2..], keys(&change)[..]);
-    }
-
     /// The one test that keeps the manual whole: every command has text and a
     /// group, every placeholder and topic link names something, every shared
     /// flag comes from agent-help, and no command takes more options than
@@ -911,15 +733,6 @@ mod tests {
         assert!(super::parse(&help, ["slimfit", "check"].map(Into::into)).is_ok());
     }
 
-    /// The config topic lists each preset with its own marker files and globs.
-    #[test]
-    fn the_config_topic_lists_each_presets_markers_and_globs() {
-        let config = super::help().topic_help("config").unwrap();
-        assert_eq!(line(&config, "| `go`"), "| `go` | `go.mod` | `**/*.go` | `**/*_test.go`, `**/testdata/**` |");
-        assert!(line(&config, "| `moonbit`").starts_with("| `moonbit` | `moon.mod`, `moon.mod.json` | `**/*.mbt` |"));
-        assert!(line(&config, "Every preset's `excludes`").contains("`**/node_modules/**`"));
-    }
-
     /// What matters most stays on the index's first screen, ahead of the
     /// loop and the commands: an agent that reads only that far still keeps
     /// its tests fast.
@@ -933,16 +746,5 @@ mod tests {
         assert!(first.windows(2).all(|w| w[0] < w[1]), "points 1-3 out of order: {first:?}");
         assert!(first[2] < 24, "point 3 is past the first screen (line {})", first[2]);
         assert!(first[2] < at("## The loop") && first[2] < at("## Commands"));
-    }
-
-    /// The reader has the binary and its help, nothing else: help names no
-    /// design record and no file of slimfit's own repository (the presets'
-    /// globs are of the reader's: Kotlin's sources are under `src/main`).
-    #[test]
-    fn the_manual_names_nothing_the_reader_cannot_open() {
-        let manual = super::help().manual().unwrap().replace(&crate::preset::table(), "");
-        for unopenable in ["ADR", "docs/", "src/", "testdata/", ".rs`", ".md`"] {
-            assert!(!manual.contains(unopenable), "the manual names {unopenable:?}");
-        }
     }
 }

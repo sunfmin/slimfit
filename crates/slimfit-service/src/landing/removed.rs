@@ -1,4 +1,4 @@
-//! The tests a change removes (slimfit#87): a deleted or merged test may
+//! The tests a change removes: a deleted or merged test may
 //! have been the only one to notice a fault on lines others run too, so
 //! the change owes picks over the lines it ran, as it does over the lines
 //! it adds. Found from Rust syntax alone, as cheaply as the gate needs:

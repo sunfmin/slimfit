@@ -5,22 +5,16 @@ edition = "2024"
 
 [dependencies]
 agent-help.workspace = true
-anyhow = "1.0.104"
 clap.workspace = true
-globset = "0.4.21"
-libc = "0.2.191"
-quick-xml = "0.42.0"
-rustc-demangle = "0.1.28"
-slimfit-core = { path = "crates/slimfit-core" }
-serde.workspace = true
 serde_json.workspace = true
-toml = "1.2.1"
-tree-sitter = "0.27.2"
-tree-sitter-go = "0.25.0"
-tree-sitter-rust = "0.24.2"
+slimfit-core = { path = "crates/slimfit-core" }
+slimfit-service = { path = "crates/slimfit-service" }
 
 [dev-dependencies]
-tempfile = "3.27.0"
+libc.workspace = true
+toml.workspace = true
+serde.workspace = true
+tempfile.workspace = true
 
 # A measurement, not part of slimfit: does a test's instruction count over its
 # process tree hold under load where CPU time does not (examples/treecount).
@@ -28,9 +22,10 @@ tempfile = "3.27.0"
 name = "treecount"
 path = "examples/treecount/main.rs"
 
-# The binary at the root, and its pure crates under crates/, each checked by Flux (./verify.sh).
+# The binary at the root; under crates/, the effect crate, slimfit-service, and the pure ones,
+# each checked by Flux (./verify.sh).
 [workspace]
-members = ["crates/slimfit-core"]
+members = ["crates/slimfit-core", "crates/slimfit-service"]
 
 # Flux, at the revision ./verify.sh's Flux, Homebrew's sunfmin/tap/flux-toolchain, was built
 # from: `brew info sunfmin/tap/flux-toolchain` names it. Spec crates from another revision fail in
@@ -44,3 +39,6 @@ agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "0a08d5b7f809
 clap = { version = "4.6.8", features = ["derive", "wrap_help"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+tempfile = "3.27.0"
+libc = "0.2.191"
+toml = "1.2.1"

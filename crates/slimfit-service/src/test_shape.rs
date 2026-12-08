@@ -1,4 +1,4 @@
-//! A test's shape, read with tree-sitter (slimfit#88): its body with every
+//! A test's shape, read with tree-sitter: its body with every
 //! literal replaced by a placeholder, the literals in order, and each of
 //! its assertions. Two tests of one shape differ only in literals (one
 //! table-driven test); a test whose every assertion another holds checks

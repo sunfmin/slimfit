@@ -1,5 +1,5 @@
 //! A failure as slimfit reports it: every fault found, each with the
-//! command or edit that fixes it. `main` prints them as
+//! command or edit that fixes it. The binary prints them as
 //! `{"error": [{"fault": ..., "fix": ...}, ...]}`.
 
 pub use slimfit_core::Fault;

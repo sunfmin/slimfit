@@ -20,7 +20,7 @@ cargo install --locked --git https://github.com/sunfmin/slimfit
 
 ## Languages
 
-Each language is a preset (`src/preset.rs`): the tools its community uses, each run once to write a standard report. `slimfit doctor` names each tool a repo's presets need and lack, with how to install it.
+Each language is a preset (`crates/slimfit-service/src/preset.rs`): the tools its community uses, each run once to write a standard report. `slimfit doctor` names each tool a repo's presets need and lack, with how to install it.
 
 | Language | Tests and coverage | Mutants |
 |---|---|---|

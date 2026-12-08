@@ -11,7 +11,7 @@ can run one mutant through it.
 ## Decision
 
 - The Swift preset's mutants tool is slimfit's own,
-  `src/presets/swift-mutants.swift`, Foundation only, compiled with
+  `crates/slimfit-service/src/presets/swift-mutants.swift`, Foundation only, compiled with
   `swiftc` on each run. It takes cargo-mutants' flags and writes its
   shapes, as Go's mutator does (ADR 0018).
 - It lists, on the lines a diff adds, muter's relational and logical swaps
@@ -31,7 +31,7 @@ can run one mutant through it.
 ## Consequences
 
 - The mutator has no third-party code. It depends on the Swift toolchain,
-  in the language mode `SWIFT_MUTANTS_SWIFT` in `src/tools.rs` sets, and
+  in the language mode `SWIFT_MUTANTS_SWIFT` in `crates/slimfit-service/src/tools.rs` sets, and
   `slimfit doctor` names `swiftc` for it.
 - Swift's test run records no test's functions, so each mutant runs every
   test (`mutants_tests = "all"`), not those of its function (ADR 0007).

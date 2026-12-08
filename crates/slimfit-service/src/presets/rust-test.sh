@@ -67,7 +67,7 @@ cargo llvm-cov nextest-archive --workspace --archive-file "$SLIMFIT_OUT/tests.ta
 eval "set -- $test" &&
 mkdir -p "$SLIMFIT_OUT/bin" "$SLIMFIT_OUT/profiles" || exit
 # Every test runs, whatever fails: a test not run would be missing from
-# the coverage and the reach (slimfit#79). `test_args` that say when a
+# the coverage and the reach. `test_args` that say when a
 # failure stops the run say it instead (nextest takes one such flag), and
 # are kept out of "$@", which `nextest list` takes too.
 failfast= skip= n=$#

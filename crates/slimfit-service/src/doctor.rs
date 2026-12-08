@@ -507,7 +507,7 @@ mod tests {
     fn a_sound_setup_has_no_findings() {
         let r = repo(&[(ratchet::FILE, &measured())]);
         assert_eq!(diagnose(r.path(), &host(&every_tool())), vec![]);
-        let own = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let own = &Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let found = diagnose(own, &host(&every_tool()));
         assert!(!found.iter().any(|f| matches!(f.kind, Kind::TestsRunTwice | Kind::MutantsInGate)), "{found:#?}");
     }

@@ -382,7 +382,7 @@ fn redundant(s: &SuiteMeasurement, kept: &[Kept]) -> Vec<Task> {
             .filter(|((o, _, _), _)| o != t && (place.is_none() || places.get(o) != place))
             .map(|((o, theirs, o_secs), theirs_own)| {
                 let slower = (secs, t) > (o_secs, o);
-                // A subset runs own lines of its own in common: one of only shared setup gives no evidence (slimfit#91).
+                // A subset runs own lines of its own in common: one of only shared setup gives no evidence.
                 let both = mine_own.intersection(theirs_own).count();
                 let within = both > 0 && mine.is_subset(theirs) && (mine.len() < theirs.len() || slower);
                 // Own lines that only overlap: the pair is named once, by its slower test.
@@ -464,7 +464,7 @@ fn redundant(s: &SuiteMeasurement, kept: &[Kept]) -> Vec<Task> {
         .collect()
 }
 
-/// Sets the `class` of each of `file`'s `candidates` (slimfit#88), from the
+/// Sets the `class` of each of `file`'s `candidates`, from the
 /// tests' sources (`source`): `asserts-contained`, a subset that asserts and
 /// whose every statement (its assertions, and the setup they check) its
 /// `other_test` makes too, as written; else `same-shape`, its body that of
@@ -1291,7 +1291,7 @@ mod t {
     /// A task is a test file with every candidate in it, slowest first, and
     /// the files whose candidates would save most come first: three in one
     /// file and one in another make two tasks, the first holding three.
-    /// The steps and `slimfit help factorium` give one order (slimfit#97):
+    /// The steps and `slimfit help factorium` give one order:
     /// the tests, the file's own run, `slimfit ratchet`, the commit, then the
     /// gate, whose `slimfit check` verdict is the accept, with no
     /// separate `slimfit check` before it.
@@ -1302,7 +1302,7 @@ mod t {
                 .map(|(n, secs, ls)| (n, secs, ls.collect())),
         );
         let steps = redundant(&s, &[])[0].steps.clone();
-        let help = include_str!("help/factorium.md");
+        let help = include_str!("../../../src/help/factorium.md");
         let help = &help[help.find("`redundant-test` task").unwrap()..];
         for text in [steps.as_str(), help] {
             let at = |p: &str| text.find(p).unwrap_or_else(|| panic!("no {p:?} in {text}"));

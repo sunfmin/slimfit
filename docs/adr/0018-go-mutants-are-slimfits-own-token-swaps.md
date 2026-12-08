@@ -11,7 +11,7 @@ mutant of a file and cannot run one by name either.
 
 ## Decision
 
-- The Go preset's mutants tool is slimfit's own, `src/presets/go-mutants.go`,
+- The Go preset's mutants tool is slimfit's own, `crates/slimfit-service/src/presets/go-mutants.go`,
   standard library only, built with `go` on each run. It takes
   cargo-mutants' flags and writes its shapes, as the Python driver does
   (ADR 0017).
@@ -31,7 +31,7 @@ mutant of a file and cannot run one by name either.
 ## Consequences
 
 - The mutator has no third-party code. It depends on the Go toolchain,
-  from the version `GO_MUTANTS_GO` in `src/tools.rs` sets, and
+  from the version `GO_MUTANTS_GO` in `crates/slimfit-service/src/tools.rs` sets, and
   `slimfit doctor` names `go` for it.
 - Its swaps change no type, so a swap the types refuse (`+` on strings)
   is listed, and is unviable if picked.

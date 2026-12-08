@@ -485,20 +485,14 @@ name = "slimfit"
 version = "0.1.0"
 dependencies = [
  "agent-help",
- "anyhow",
  "clap",
- "globset",
  "libc",
- "quick-xml",
- "rustc-demangle",
  "serde",
  "serde_json",
  "slimfit-core",
+ "slimfit-service",
  "tempfile",
  "toml",
- "tree-sitter",
- "tree-sitter-go",
- "tree-sitter-rust",
 ]
 
 [[package]]
@@ -512,6 +506,28 @@ dependencies = [
  "flux-rs",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "slimfit-service"
+version = "0.1.0"
+dependencies = [
+ "agent-help",
+ "anyhow",
+ "clap",
+ "globset",
+ "libc",
+ "quick-xml",
+ "rustc-demangle",
+ "serde",
+ "serde_json",
+ "slimfit",
+ "slimfit-core",
+ "tempfile",
+ "toml",
+ "tree-sitter",
+ "tree-sitter-go",
+ "tree-sitter-rust",
 ]
 
 [[package]]

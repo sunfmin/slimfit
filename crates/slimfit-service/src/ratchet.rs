@@ -110,7 +110,7 @@ pub struct Measured {
     pub test_seconds: Option<f64>,
     /// Why `test_seconds` is absent, when the measurement held no time: a
     /// landing not timed, told from one whose time was dropped unsaid
-    /// (baselines before slimfit#74).
+    /// (as in older baselines).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untimed: Option<String>,
 }
@@ -772,7 +772,7 @@ mod t {
         assert_eq!(v.uncovered_lines, [Trend::of("s", None, 1.0)]);
     }
 
-    /// `uncovered_lines` over the baseline fails nothing (slimfit#67): the
+    /// `uncovered_lines` over the baseline fails nothing: the
     /// check is green and answers it, naming the uncovered spans that hold
     /// a line the change adds; one it falls within `coverage_slack` is not
     /// named, and the ratchet keeps the lower count, a drop counting only
@@ -818,7 +818,7 @@ mod t {
 
     /// `test_seconds` far over the baseline fails nothing: the check is
     /// green and answers it; the ratchet keeps the lower time, and refuses
-    /// to loosen what bounds nothing (slimfit#59).
+    /// to loosen what bounds nothing.
     #[test]
     fn test_seconds_is_a_trend_not_a_bound() {
         let cfg = CheckConfig::default();
