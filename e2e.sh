@@ -125,6 +125,7 @@ source_of() {
 # under 256 MiB. The test writes its pid to $E2E_PID; `grow` itself panics at
 # 2 GiB, should nothing end it.
 grows() {
+  E2E_PID="$out/pids"; export E2E_PID
   perl -0pi -e 's/^(preset = "'"$1"'"\n)/$1mutants_memory = 256\n/m' slimfit.toml
   "$bin" check --mutants >"$out/grow-list.json" 2>"$out/grow.log" || { tail -20 "$out/grow.log"; exit 1; }
   grow=$(json "[c['name'] for c in d['candidates']['$1'] if c['name'].endswith('$2')][0]" <"$out/grow-list.json")
@@ -205,8 +206,7 @@ for lang in $langs; do
       json "[p['outcome'] for p in d['mutated']['go']['picks']], d['mutated']['go'].get('failing_unmutated')" <"$out/fails.json" \
         | grep -qxF "['killed', 'survived'] ['example.com/calc::TestNotOnAMutant']" \
         || { echo "e2e go: a test that fails with no mutant killed one, or is not named" >&2; cat "$out/fails.json"; tail -20 "$out/fails.log"; exit 1; }
-      cat > grow.go <<'GO'
-package calc
+      cat >> calc.go <<'GO'
 
 func Grow(n int) int {
 	held := []byte{}
@@ -236,7 +236,6 @@ func TestGrows(t *testing.T) {
 	}
 }
 GO
-      E2E_PID="$out/pids"; export E2E_PID
       grows go "replace ++ with -- in Grow"
     fi
     if [ "$lang" = python ]; then
@@ -341,7 +340,6 @@ fn grows() {
     assert_eq!(grow(3), 3 << 20);
 }
 RUST
-        E2E_PID="$out/pids"; export E2E_PID
         grows rust "replace += with -= in grow"
       fi
     fi
