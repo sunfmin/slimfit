@@ -346,6 +346,14 @@
       "commits_90d": 29,
       "commits_total": 29,
       "reason": "A command asks it little: the Tree it found, what the landing owes (hold), and the record of its mutants (record_mutants, records). How a change is taken, its lines classified and its records read stays behind those; a split would move lines and leave the interface as it is."
+    },
+    {
+      "suite": "rust",
+      "file": "src/measure/mutants.rs",
+      "prod_lines": 499,
+      "commits_90d": 39,
+      "commits_total": 39,
+      "reason": "Where the mutants run is now measure::place. What is left is one path, list, pick, run, read, behind Change::pick, Picked::run and what the sample shares of them."
     }
   ],
   "kept_spans": [
