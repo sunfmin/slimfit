@@ -27,11 +27,12 @@ verdicts took 69s.
 - **A test kills a mutant only if it passes without it, in the same copy.**
   The test run was green in the tree; the copy has no git, nor always the
   gate's environment. Only tests that failed on a mutant run there
-  unmutated, each once per run. Not taken: the test run's archived
-  binaries, built in the tree, which may start the mutated program.
+  unmutated, each once per run. If none can (a setup script fails), the
+  check fails. Not taken: the test run's archived binaries, built in the
+  tree: they may start the mutated program.
 - **Each test under its own timeout**, a floor plus a factor of its own
-  duration: a hanging mutant costs one test's timeout, while the margin
-  keeps a test slowed by load, or by a mutant that does not hang, alive.
+  duration: a hanging mutant costs one test's timeout, and the margin
+  keeps a test that is only slowed alive.
 - **No baseline run, no cold first build.** The test run already showed
   the tree green, and each mutant builds into the test run's own target
   directory, the same path and flags, so only the mutated crates compile.
@@ -49,6 +50,5 @@ verdicts took 69s.
   reach, and every mutant runs every test.
 - The mutants share the test run's target directory, so they build one
   at a time, and the next test run recompiles the workspace crates.
-- An unviable mutant still costs a build.
-- A mutant caught by tests not yet seen to pass in the copy costs one
-  more build.
+- An unviable mutant still costs a build; one caught by tests not yet
+  seen to pass in the copy, one more.

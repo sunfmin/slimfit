@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="1" skipped="0" failures="1" errors="0" uuid="fb71c417-23d5-4e0f-a282-d91377b2dc3f" timestamp="2026-12-08T15:29:32.052+09:00" time="0.019">
+    <testsuite name="@setup-script:workers" tests="1" skipped="0" errors="0" failures="1">
+        <properties>
+            <property name="command" value="sh"/>
+            <property name="args" value="workers.sh"/>
+        </properties>
+        <testcase name="workers" classname="@setup-script:workers" timestamp="2026-12-08T15:29:32.053+09:00" time="0.019">
+            <failure type="script failure with exit code 1"/>
+            <system-out>(stdout not captured)</system-out>
+            <system-err>(stderr not captured)</system-err>
+        </testcase>
+    </testsuite>
+</testsuites>
