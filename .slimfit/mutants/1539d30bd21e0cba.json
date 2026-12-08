@@ -1,0 +1,7 @@
+{
+  "tree": "f6ce45c6e46e13ff71398bcc0b898d1ee0df934e+d1fba762150c532c",
+  "picker": "codex:01a25660-0393-7ae1-a0da-e5c384bee5c6:default",
+  "author": "claude-code:90d8ee00-1da0-57df-a55c-3fb2202a8e58:opus",
+  "none": "The tests directly check cross-suite suppression, replacement of duplicate verdicts, preservation of unrelated verdicts, task counts, and expiry at both thresholds.",
+  "added_lines": 5
+}
