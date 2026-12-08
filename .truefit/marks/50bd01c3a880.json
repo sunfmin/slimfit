@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`uncovered_lines` is a trend and a task source, not a bound: `check` never fails on it, but names the spans a change leaves uncovered for its author to judge; `uncovered` tasks say what a fix is (a fast test that asserts what the lines decide, or deleting them); `ratchet` records it, only tightens it, and refuses to loosen it.",
+  "source": "docs/adr/0001-coverage-slack.md:9"
+}

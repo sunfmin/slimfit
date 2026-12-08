@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The Go preset's mutants tool is slimfit's own, `src/presets/go-mutants.go`, standard library only, built with `go` on each run.",
+  "source": "docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md:14",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The only mutants run are a change's, in the lines it adds and the lines its removed tests ran, and of those only the ones a second agent picks (ADR 0008). Their number follows the change, never the codebase, so no mutant count is kept.",
+  "source": "docs/adr/0006-mutants-only-on-a-change.md:15"
+}

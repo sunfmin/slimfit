@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Mutants run only on a change, each picked by name (ADR 0006, 0008). ADR 0021 found no mutation tool for MoonBit, so a MoonBit suite ran none, and with no picks no promotion ratchets its baseline.",
+  "source": "docs/adr/0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md:7",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

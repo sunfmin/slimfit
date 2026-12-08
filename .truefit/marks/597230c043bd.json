@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`./gate.sh` is the only gate; `./e2e.sh` runs the real toolchains (`E2E_MUTANTS=1`).",
+  "source": "CLAUDE.md:16",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

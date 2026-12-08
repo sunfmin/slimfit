@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Picks made by the agent that wrote a change lean toward what its tests already hold: of 110 such picks across four repositories, 0 survived, where runs of every mutant found survivors (ADR 0008). A second agent's picks are a judgment too, and need a measure beside them.",
+  "source": "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md:5",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

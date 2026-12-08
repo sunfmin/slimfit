@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "cargo-mutants 27 runs every field deletion on the lines it is given, whatever its name filter says.",
+  "source": "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md:12",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

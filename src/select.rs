@@ -852,5 +852,17 @@ mod tests {
         assert_eq!(plus, (0, "needs_git +, needs_git *, asserts +".into()));
         assert_eq!(failing_unmutated(plans.path()), ["calc::needs_git"]);
         assert_eq!(judged("const WEEK: u64 = 7 - 86_400;\n"), (100, "asserts -, asserts *".into()));
+        // Of a function's own tests, too, the one left out does not run;
+        // with none but it, nextest does not.
+        let reached_by = |tests: &[u32]| {
+            let test = |name: &str| PlanTest { binary: "calc".into(), name: name.into(), timeout: 7 };
+            let function = PlanFunction { file: "lib.rs".into(), start: 1, end: 1, tests: Some(tests.to_vec()) };
+            let tests = vec![test("needs_git"), test("asserts")];
+            let plan = Plan { tests, functions: vec![function], ..plan.clone() };
+            std::fs::write(&path, serde_json::to_string(&plan).unwrap()).unwrap();
+            judged("const WEEK: u64 = 7 - 86_400;\n")
+        };
+        assert_eq!(reached_by(&[0, 1]), (100, "asserts -".into()));
+        assert_eq!(reached_by(&[0]), (0, String::new()));
     }
 }

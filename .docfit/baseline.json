@@ -1,25 +1,4 @@
 {
-  "docs/adr/0010-test-seconds-is-cpu-time.md": {
-    "bytes": 4814,
-    "local_refs": 7,
-    "paragraph": 991
-  },
-  "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md": {
-    "bytes": 3280,
-    "local_refs": 3
-  },
-  "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md": {
-    "bytes": 4984,
-    "local_refs": 3
-  },
-  "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md": {
-    "bytes": 3374,
-    "local_refs": 1,
-    "pointers": [
-      ".github/workflows/README.md",
-      ".github/workflows/release.yml"
-    ]
-  },
   "examples/treecount/hook.c": {
     "local_refs": 1
   },

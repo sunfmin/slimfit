@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`check` fails with `unrecorded_growth`, never loosened, until the change adds a record whose `reviewer` and `author` are given and differ.",
+  "source": "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:17"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**The ADR cites only the number that carries the decision**, with a link to that comment: `(evidence: slimfit#N, comment \"Evidence of slimfit#N\")`.",
+  "source": "docs/adr/0014-an-adr-holds-the-decision-the-evidence-lives-in-the-issue.md:6",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

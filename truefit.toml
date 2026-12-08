@@ -1,3 +1,180 @@
 # truefit (`truefit --help`): the ties of slimfit's tests to the real toolchains.
 [promises]
 sources = ["CLAUDE.md", "docs/adr/*.md"]
+# Every test of the workspace, one per line: what a promise's `test` names is looked for here.
+tests = "cargo test --quiet --workspace -- --list"
+# A cold build of the tests goes before the listing.
+tests_limit = 600
+
+[[promise]]
+name = "uncovered-lines-bounds-nothing"
+says = "`check` never fails on it"
+source = "docs/adr/0001-coverage-slack.md:9"
+check = ["test uncovered_lines_is_a_trend_that_names_the_changes_spans, new_uncovered_lines_are_named_not_failed"]
+
+[[promise]]
+name = "coverage-slack-is-the-noise-band"
+says = "a drop counts as an improvement, and is locked in, only past it"
+source = "docs/adr/0001-coverage-slack.md:11"
+check = ["test uncovered_lines_is_a_trend_that_names_the_changes_spans"]
+
+[[promise]]
+name = "a-run-of-rises-shows"
+says = "a run of rises shows in what each landing measured"
+source = "docs/adr/0001-coverage-slack.md:21"
+check = ["test a_run_of_rises_shows_in_report_and_is_a_task"]
+
+[[promise]]
+name = "only-picked-mutants-run"
+says = "The only mutants run are a change's, in the lines it adds and the lines its removed tests ran, and of those only the ones a second agent picks"
+source = "docs/adr/0006-mutants-only-on-a-change.md:15"
+check = ["test only_the_picked_mutants_of_the_landing_run, a_run_holds_no_field_deletion_not_picked"]
+
+[[promise]]
+name = "a-mutant-runs-its-functions-tests"
+says = "passes the real one only those tests"
+source = "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:15"
+check = ["test chooses_the_tests_of_the_mutated_function"]
+
+[[promise]]
+name = "never-fewer-tests-than-a-mutant-needs"
+says = "Never fewer tests than a mutant may need."
+source = "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:18"
+check = ["test plans_each_listed_functions_tests, chooses_the_tests_of_the_mutated_function, a_failed_listing_chooses_no_tests"]
+
+[[promise]]
+name = "a-test-kills-only-if-it-passes-unmutated"
+says = "A test kills a mutant only if it passes without it, in the same copy."
+source = "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:27"
+check = ["test a_test_that_fails_in_the_copy_anyway_catches_no_mutant, a_test_that_fails_unmutated_kills_no_mutant"]
+
+[[promise]]
+name = "asked-unmutated-once-per-run"
+says = "Only tests that failed on a mutant run there unmutated, each once per run."
+source = "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:29"
+check = ["test a_test_that_fails_unmutated_kills_no_mutant"]
+
+[[promise]]
+name = "each-test-under-its-own-timeout"
+says = "Each test under its own timeout"
+source = "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:33"
+check = ["test plans_each_listed_functions_tests, chooses_the_tests_of_the_mutated_function"]
+
+[[promise]]
+name = "a-removed-tests-lines-are-the-changes"
+says = "the lines it ran are the change's, and their mutants run against the tests left"
+source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:24"
+check = ["test a_change_that_removes_tests_owes_picks_over_their_lines"]
+
+[[promise]]
+name = "the-gate-reads-only-two-ids"
+says = "The gate reads only the record's two ids"
+source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:32"
+check = ["test a_record_counts_only_when_it_names_a_picker_other_than_its_author, a_landing_passes_only_with_a_record_of_its_mutants"]
+
+[[promise]]
+name = "tests-alone-need-no-record"
+says = "or only adds or edits tests, needs no record."
+source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:50"
+check = ["test an_empty_listing_says_whether_a_record_is_due"]
+
+[[promise]]
+name = "untimed-is-never-recorded"
+says = "a test run inside `--mutants` is `untimed`: its time is never recorded"
+source = "docs/adr/0010-test-seconds-is-cpu-time.md:27"
+check = ["test a_test_run_inside_mutants_neither_checks_nor_moves_test_seconds"]
+
+[[promise]]
+name = "a-sample-is-never-a-bound"
+says = "Never a bound."
+source = "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md:14"
+check = ["test a_promotion_samples_its_range_and_records_it_with_its_picks"]
+
+[[promise]]
+name = "growth-carries-a-reviewed-record"
+says = "`check` fails with `unrecorded_growth`, never loosened, until the change adds a record whose `reviewer` and `author` are given and differ."
+source = "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:17"
+check = ["test growth_past_the_allowance_passes_only_with_a_reviewed_record, only_a_held_unreviewed_landing_past_its_allowance_owes_a_record"]
+
+[[promise]]
+name = "only-the-tap-signs"
+says = "only its `release` workflow signs"
+source = "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md:11"
+kept = "Where the identity and the notary key live is how the repos and their secrets are set up: no check in slimfit can read the tap's secrets"
+kept_forever = true
+
+[[promise]]
+name = "one-record-at-the-base"
+says = "Set, only a change taken against it owes a record"
+source = "docs/adr/0015-a-repo-may-hold-the-record-of-mutants-at-its-base-branch.md:19"
+check = ["test a_record_held_at_the_base_covers_every_landing_since"]
+why = "`check` reads one commit range from git, alone in its process: 'at once' is of the landings in the range, not of processes"
+why_forever = true
+
+[[promise]]
+name = "every-name-given-runs"
+says = "`check --mutants` runs every name given."
+source = "docs/adr/0016-the-picker-sizes-its-picks-to-the-diff.md:15"
+check = ["test picks_are_as_many_as_named_each_with_its_why, only_the_picked_mutants_of_the_landing_run"]
+
+[[promise]]
+name = "every-pick-has-its-why"
+says = "Every pick has its own one-line `--why`"
+source = "docs/adr/0016-the-picker-sizes-its-picks-to-the-diff.md:16"
+check = ["test picks_are_as_many_as_named_each_with_its_why, a_record_names_its_picks_or_why_none_and_a_picker_other_than_its_author"]
+
+[[promise]]
+name = "a-go-mutant-never-writes-the-tree"
+says = "the tree is never written"
+source = "docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md:21"
+kept = "Only the real mutator could write the tree, and it runs only in ./e2e.sh, which does not compare the tree before and after"
+kept_until = "2027-03-01"
+
+[[promise]]
+name = "a-go-test-kills-only-if-it-passes-unmutated"
+says = "A test kills a mutant only if it passes without the overlay"
+source = "docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md:26"
+check = ["test a_go_test_that_fails_unmutated_kills_no_mutant"]
+
+[[promise]]
+name = "a-slow-climb-is-a-task"
+says = "A slow climb is a task within 14 days, naming the reference landings."
+source = "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:45"
+check = ["test a_slow_climb_is_a_task_until_its_level_is_accepted"]
+
+[[promise]]
+name = "an-accepted-level-never-expires"
+says = "An accepted level never expires"
+source = "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:46"
+check = ["test a_slow_climb_is_a_task_until_its_level_is_accepted"]
+
+[[promise]]
+name = "a-swift-mutant-never-writes-the-package"
+says = "the package is never written"
+source = "docs/adr/0020-swift-mutants-are-slimfits-own-token-swaps-in-a-copy.md:23"
+kept = "Only the real mutator could write the package, and it runs only in ./e2e.sh, which does not compare it before and after"
+kept_until = "2027-03-01"
+
+[[promise]]
+name = "a-moon-test-kills-only-if-it-passes-unmutated"
+says = "A test kills a mutant only if it passes without it in the same copy"
+source = "docs/adr/0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md:34"
+check = ["test a_moon_test_that_fails_unmutated_kills_no_mutant"]
+
+[[promise]]
+name = "doctor-names-turtles"
+says = "`slimfit doctor` names `turtles`"
+source = "docs/adr/0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md:46"
+check = ["test a_missing_tool_is_named_with_its_install"]
+
+[[promise]]
+name = "a-mutants-tests-memory-is-watched"
+says = "it reads the memory of the processes under the tool every 100 ms"
+source = "docs/adr/0025-a-mutants-tests-are-bounded-in-memory-by-the-shim.md:23"
+check = ["test tests_past_their_memory_are_ended_whole, a_run_within_its_memory_ends_by_itself"]
+
+[[promise]]
+name = "writes-stay-in-the-repository"
+says = "Each writes only text files in the repository"
+source = "docs/adr/0026-a-write-answers-no-undo-git-holds-what-it-replaced.md:8"
+check = ["test every_preset_through_its_standins"]

@@ -2,58 +2,22 @@
 
 ## Context
 
-Picks made by the agent that wrote a change lean toward what its tests
-already hold: of 110 such picks across four repositories, 0 survived,
-where runs of every mutant found survivors (ADR 0008). Even a second
-agent's picks are a judgment, and need a measure beside them. ADR 0009
-says where a check of verdicts belongs: outside the loop, in what
-`report` shows over time. The owner asked for one (slimfit#55).
+Picks made by the agent that wrote a change lean toward what its tests already hold: of 110 such picks across four repositories, 0 survived, where runs of every mutant found survivors (ADR 0008). A second agent's picks are a judgment too, and need a measure beside them. ADR 0009 puts a check of verdicts outside the loop, in what `report` shows over time.
 
 ## Decision
 
-- **Where it runs.** At a promotion of a repo that sets `mutants_target`
-  (ADR 0015), where the mutants of a range already run and `.slimfit/` is
-  committed: `slimfit check --sample <N> --target <mutants_target>`,
-  beside the promotion's picks, at their background priority. Refused
-  without `mutants_target` or against another branch: such a repo has no
-  sample. Felix approved this on 2026-12-03 ("都按照你的改法改"); a sample
-  on the idle line, whose record needed an issue of its own to reach git,
-  cost more than it found (evidence: slimfit#172, comment "Evidence of
-  slimfit#172").
-- **The draw.** From the mutants of the source lines of the range
-  (`--target`'s change: from HEAD's merge base with the branch, never
-  before `mutants_from`). Names a record added in the range picked, and
-  those the same run picks, are left out, compared without their line and
-  column. The draw is uniform, by SplitMix64 seeded with the hash of HEAD's
-  commit: the same tip draws the same, so nobody can draw again for a
-  better result.
-- **The run.** The drawn mutants run as picks run (ADR 0007: each with its
-  function's tests). 2N are drawn and run in one run; the sample is the
-  draw's first N that build, with those before them that did not, and the
-  shim builds none once N drawn before it have built. Where no shim runs,
-  the first N run alone, none replaced.
-- **Field deletions.** cargo-mutants 27 runs every field deletion on the
-  lines of its `--in-diff`, whatever `-F` says, so a run is given one line
-  of each mutant it runs, one no other field deletion touches, and a
-  mutant with no such line is not drawn.
-- **What it answers.** `check`'s `sampled`: each survivor as a
-  `surviving-mutant` task with `evidence.source = "sampled"`, which the
-  promotion's worker answers as a pick's (a fast test, simpler code, or
-  `keep --mutant` when equivalent). `slimfit ratchet --target` writes the
-  record to `.slimfit/samples/<tip>.json`, committed with the promotion's
-  record of mutants. `next --sample` draws nothing and says so in `notes`,
-  so an idle line that gives it runs unchanged.
-- **Never a bound.** No bound reads a sample, and no record's verdict is
-  re-decided (ADR 0006, 0008, 0009 stand).
-- **The tally.** Each `report` history point has `mutants_survival`, a
-  map from the source that chose the mutants to `{ran, survived, rate,
-  unviable}`, over the records and samples committed by then: `picker`,
-  `author` and `sampled`.
+- **Where it runs.** At a promotion of a repo that sets `mutants_target` (ADR 0015), beside the promotion's picks: `slimfit check --sample <N> --target <mutants_target>`. Any other repo has no sample. Felix approved this on 2026-12-03 ("都按照你的改法改").
+- **The draw.** Uniform, from the mutants of the source lines of the promotion's range, less those picked in it, seeded with the hash of HEAD's commit: the same tip draws the same, so nobody can draw again for a better result.
+- **The run.** As picks run (ADR 0007). 2N are drawn, and the sample is the first N that build, with those before them that did not; where no shim can stop the builds there, the first N run and none is replaced.
+- **Field deletions.** cargo-mutants 27 runs every field deletion on the lines it is given, whatever its name filter says. So a run is given one line of each mutant, one no other field deletion touches, and a mutant with no such line is not drawn.
+- **What it answers.** Each survivor is a `surviving-mutant` task the promotion's worker answers as a pick's. `slimfit ratchet --target` writes the record to `.slimfit/samples/<tip>.json`, committed with the promotion's record of mutants.
+- **Never a bound.** No bound reads a sample, and no record's verdict is re-decided. `report` sets the sample's survival beside the picks' (`mutants_survival`).
+
+## Options not taken
+
+- **A sample as idle work.** Idle work commits nothing, so each record needed an issue of its own to reach git: 83 such issues in two weeks took about 37 hours, and 80 of them landed only `.slimfit/` (2026-12-03, `git diff --numstat` of each landing).
 
 ## Consequences
 
-- A repo without `mutants_target` has no sample; one that wants it sets
-  `mutants_target`.
 - The sample costs no issue of its own: it lands with the promotion.
-- The sample is a set of names drawn at one tip, run once there: a run of
-  the same tip again answers its first run.
+- A run of the same tip again answers its first run.

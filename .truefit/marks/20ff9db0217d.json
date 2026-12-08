@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**What stays**: no command or setting runs every mutant of a change or mutates the whole codebase (ADR 0006); each mutant is named one by one.",
+  "source": "docs/adr/0016-the-picker-sizes-its-picks-to-the-diff.md:21",
+  "why": "restates the promise only-picked-mutants-run"
+}

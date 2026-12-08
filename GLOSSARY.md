@@ -2,6 +2,8 @@
 
 **Run** (of a suite): where a suite's commands run and what they leave. Each command runs with `sh -c` in the suite's root and writes its log in the suite's scratch directory (`$SLIMFIT_OUT`); the suite's reports are found, cleared and read there, and a missing or unreadable one is a fault with its fix. The test run, a change's mutants and the sample all run a suite's commands through one (`measure::Run`). _Avoid_: workdir, invocation.
 
+**Place** (of a mutants run): where a suite's mutation tool runs and how it is told so: the suite's root, which the tool copies (beside it, when its workspace reaches a crate outside), or a tree slimfit makes when such a crate reaches back. `measure::place::Place::of` is the one place it is decided; a run of the tool only runs its command there. _Avoid_: sandbox, build dir.
+
 **Picks** (of a change): the mutants of a change a second agent chose, each by the name its suite's tool lists it under and with a one-line why, as many as the picker sizes to the diff (ADR 0008, 0015). `measure::Mutants::of` is the one place `--mutants`/`--why` become picks; no name means no mutants run. _Avoid_: selection, chosen mutants.
 
 **Removed test** (of a change): a Rust test function where the change starts that it no longer has, by name, unless its body is there under a name new to it (a rename or a move). Its source lines, from the measurement of the tree the change starts from, are the change's lines too: picks over them run against the tests left (ADR 0008). `landing::removed::of` is the one place they are found. _Avoid_: deleted test, dropped test.

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**The picker sees the change, not the author's reasoning**: the diff, the candidates and its goal, at the same point in the loop as ever, after the change and before landing; never as idle work, which commits nothing.",
+  "source": "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:28",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

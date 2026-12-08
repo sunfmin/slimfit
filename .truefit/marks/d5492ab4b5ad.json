@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`slimfit doctor` names `turtles` (and `uv`) for a MoonBit suite, and a turtles whose `--help` lacks `TURTLES_BUILD` (every build's `--version` is 0.5.1); the driver refuses one, naming the `moon install` that fixes it.",
+  "source": "docs/adr/0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md:46"
+}

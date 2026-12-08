@@ -17,6 +17,7 @@ use std::process::Command;
 use std::time::Instant;
 
 mod mutants;
+mod place;
 mod removed;
 pub mod sample;
 

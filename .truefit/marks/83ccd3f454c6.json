@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`slimfit report` counts the records by verdict beside its line counts: lines that keep climbing while every record says `as_is` are a review kept in form only.",
+  "source": "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:18",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

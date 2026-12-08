@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`[check] coverage_slack` (lines, default 1) is the noise band of that trend: a drop counts as an improvement, and is locked in, only past it.",
+  "source": "docs/adr/0001-coverage-slack.md:11"
+}

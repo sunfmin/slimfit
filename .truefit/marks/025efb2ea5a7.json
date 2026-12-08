@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A rule that is only text is not followed at all, and a judgment by the agent whose work it judges leans toward that work (ADR 0008's context).",
+  "source": "docs/adr/0009-hard-bounds-only-for-what-is-cheap-and-objective.md:10",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

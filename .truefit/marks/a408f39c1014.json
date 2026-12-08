@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A number the host's load moves (test time, ADR 0010) or one an agent can game (uncovered lines: a test that runs lines and asserts nothing, ADR 0001; line counts: denser code) is a trend and a task source, never a bound.",
+  "source": "docs/adr/0009-hard-bounds-only-for-what-is-cheap-and-objective.md:23",
+  "why": "restates the promise uncovered-lines-bounds-nothing"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "**A slope over every landing in 14 days.**",
+  "source": "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:40",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The lowest time ever measured, under the least load: noise at one end only.",
+  "source": "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:38",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

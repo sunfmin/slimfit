@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Who decided is the caller's word, compared as given; slimfit never re-decides a verdict a record holds.",
+  "source": "docs/adr/0009-hard-bounds-only-for-what-is-cheap-and-objective.md:34",
+  "why": "restates the promise the-gate-reads-only-two-ids"
+}

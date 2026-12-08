@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Every pick has its own one-line `--why`; nothing worth a mutant is still `--no-mutants` with a reason.",
+  "source": "docs/adr/0016-the-picker-sizes-its-picks-to-the-diff.md:16"
+}

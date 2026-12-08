@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "It waits for the test tool in every suite whose mutants' tests it runs (Rust, MoonBit, Go), so it reads the memory of the processes under the tool every 100 ms.",
+  "source": "docs/adr/0025-a-mutants-tests-are-bounded-in-memory-by-the-shim.md:23"
+}

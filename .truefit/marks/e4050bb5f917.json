@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The test run already showed the tree green, and each mutant builds into the test run's own target directory, the same path and flags, so only the mutated crates compile.",
+  "source": "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:36",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

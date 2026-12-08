@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 8748,
-      "test_lines": 8112,
-      "tests": 188,
+      "prod_lines": 8719,
+      "test_lines": 8152,
+      "tests": 189,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 5975,
+      "covered_lines": 5972,
       "uncovered_lines": 39
     }
   },
@@ -182,6 +182,120 @@
       "test": "slimfit::bin/slimfit::doctor::tests::a_gate_building_tests_beside_check_runs_them_once",
       "hash": "c88c7477378c5589",
       "reason": "Its --no-run, --doc, llvm-cov show-env and llvm-cov nextest cases map to no assertion of the twice-run test; each case needs its own gate script, so a merge pays no setup once and only blurs which line rule failed."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_change_that_removes_tests_owes_picks_over_their_lines",
+      "hash": "df2a7f65d9950f37",
+      "reason": "It deletes tests and asserts the picks owed over the lines they ran, the hunks the tool is given and the record of removed tests; the other removes none, and its tool stand-in has one verdict whatever the tests."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_record_held_at_the_base_covers_every_landing_since",
+      "hash": "4146881d6ed529d7",
+      "reason": "It lands two changes past one growth allowance and asserts each owes no record and the range one, for 6 lines; the other has one landing, no allowance, and moves the base to HEAD, which would empty this range."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_kept_span_returns_once_a_line_of_it_changes",
+      "hash": "64fb6ba70ec72cdd",
+      "reason": "It edits a kept span and asserts it returns and ratchet drops only its suite's verdict; the other needs two suites over the file, where the span is cut into other pieces."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::answer_tests::a_sample_runs_only_at_a_promotion_and_skips_suites_that_cannot_pick",
+      "hash": "7fa61336b593a362",
+      "reason": "A sample is refused in four places and leaves out a suite that cannot pick; the other is one suite below the root, where the listing and the draw hold what its program adds. One setup cannot be both."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::gitignore_tests::gitignore_adds_the_output_dir_once",
+      "hash": "882e76619156f542",
+      "reason": "It asserts an entry already there, with spaces or slashes, and a last line with no newline; the stand-ins' init starts from one .gitignore."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::measure::t::only_the_picked_mutants_of_the_landing_run",
+      "hash": "1fc5dfb3fb3b7aa2",
+      "reason": "It asserts what is listed, refused and run of the picks, and when the tests run again; the other asserts only that a fresh untimed run drops a stale failing one, which would change each count here."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::measure::t::test_cpu_records_read_times_children_line",
+      "hash": "46b80a08bd593598",
+      "reason": "It asserts the children's line is read, a retried test summed, and a cut or malformed record left out; the other only passes through the reader on its way to faults of the suite."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::measure::t::spans_join_zero_runs_and_name_functions",
+      "hash": "ab57aa6c83b36cb2",
+      "reason": "It asserts how zero runs join over lines not counted, the function's name and the hash of the text; the other sets its own hash, names no function, and asserts the cut between suites."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::cli::tests::the_manual_is_whole",
+      "hash": "f0c8eb438d7538c7",
+      "reason": "It runs agent-help's own check of every page, link and flag; the other compares the output keys help names. All they share is building the manual."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::cli::tests::index_leads_with_fast_tests_no_gated_mutants_and_fast_new_tests",
+      "hash": "bc12e13d18cafe21",
+      "reason": "It asserts the index's order and that its third rule is on the first screen; the other never reads the index. All they share is building the manual."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::cli::tests::the_manual_names_nothing_the_reader_cannot_open",
+      "hash": "8b7cb732d225afbb",
+      "reason": "It asserts the whole manual names no file or record of slimfit's repository; the other asserts which keys it names. All they share is building the manual."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::cli::tests::help_names_every_output_key_in_order",
+      "hash": "cf8923907b23da47",
+      "reason": "It asserts each key help names is one the code writes; the other asserts which page each command line answers. All they share is building the manual."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::doctor::tests::a_missing_tool_is_named_with_its_install",
+      "hash": "3e5873c9ace9b4a5",
+      "reason": "It takes each preset's tool away in turn and asserts the one finding and its install; the stand-ins' hosts lack few of them, and none a JDK alone."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::doctor::tests::a_retired_setting_is_accepted_and_named_by_its_line",
+      "hash": "5a0a182bd563aad3",
+      "reason": "It asserts a retired setting loads, and is named by its line with its fix; the other asserts the load at which a host is busy."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::doctor::tests::mutants_in_a_gate_or_idle_work_go_to_the_change",
+      "hash": "78a32f59a2e472f2",
+      "reason": "It asserts mutants in a gate, in a script it runs and in idle work, each by its place and fix; the other asserts tests a gate runs twice, and a gate that held both would hide which rule failed."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::a_trend_is_a_task_only_past_its_noise_over_enough_landings",
+      "hash": "790efcc3dd413305",
+      "reason": "It asserts the last landings alone: the noise of each metric, too few landings, and the tests named; the other asserts medians against a reference, which would raise the task here by itself."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::a_function_run_as_several_tests_is_not_redundant_to_itself",
+      "hash": "29ecf281f4cda5e7",
+      "reason": "It asserts one function run as several tests is no candidate, and is classed against another once; every test of the other is a function of its own."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::a_redundant_test_task_is_a_file_of_candidates",
+      "hash": "01432e0cf3f13428",
+      "reason": "It asserts the files in order of their seconds, each candidate by kind and share, and what a kept test takes away; the stand-ins have one file of two candidates."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit::bin/slimfit::tasks::t::a_mutant_kept_as_equivalent_returns_once_its_function_changes",
+      "hash": "52fadca0ab6ad6c8",
+      "reason": "It asserts the counts and the survivors as the function moves and then changes; the stand-ins keep a mutant and never change its function."
     }
   ],
   "kept_files": [
@@ -224,6 +338,30 @@
       "commits_90d": 52,
       "commits_total": 52,
       "reason": "Already deep: main reaches it through one call, read(args) -> (repo, Cmd), plus the exit codes and languages(); behind read are clap's parse, the manual (topics, tables and every {const:} bound into help()), the fast path that skips rendering the manual, help/topic answers, and the refusals of gone flags, all private. Its prod lines are mostly the commands' help pages, which CLAUDE.md puts here as the manual's one home beside the flags they describe; the churn is features changing their pages, not callers reaching in. Moving pages to src/help/*.md would split a command's flags from their text, and splitting help() or the arg structs into modules would add pass-throughs without hiding more."
+    },
+    {
+      "suite": "rust",
+      "file": "src/landing.rs",
+      "prod_lines": 484,
+      "commits_90d": 29,
+      "commits_total": 29,
+      "reason": "A command asks it little: the Tree it found, what the landing owes (hold), and the record of its mutants (record_mutants, records). How a change is taken, its lines classified and its records read stays behind those; a split would move lines and leave the interface as it is."
+    },
+    {
+      "suite": "rust",
+      "file": "src/measure/mutants.rs",
+      "prod_lines": 499,
+      "commits_90d": 39,
+      "commits_total": 39,
+      "reason": "Where the mutants run is now measure::place. What is left is one path, list, pick, run, read, behind Change::pick, Picked::run and what the sample shares of them."
+    },
+    {
+      "suite": "rust",
+      "file": "src/config.rs",
+      "prod_lines": 250,
+      "commits_90d": 43,
+      "commits_total": 43,
+      "reason": "A suite's overridable fields are now one list. What is left is slimfit.toml's shape, its defaults and its faults, behind load, parse, detect and resolve; its churn is settings added."
     }
   ],
   "kept_spans": [
@@ -235,6 +373,15 @@
       "function": "reached (closure)",
       "hash": "59385a4a60445d63",
       "reason": "Runs only after measuring the tree a change starts from (a git worktree and that suite's real test run) when that run recorded no lines per test (a suite with no reach report): no fast test reaches it, and the warning plus skip it decides is visible only through that real run."
+    },
+    {
+      "suite": "rust",
+      "file": "src/doctor.rs",
+      "start": 143,
+      "end": 145,
+      "function": "tool",
+      "hash": "ce948dca22fb34a4",
+      "reason": "`const fn tool` runs only while the compiler evaluates TOOLS, so no test run can reach it; what it builds is held by a_missing_tool_is_named_with_its_install."
     }
   ],
   "kept_levels": [
@@ -248,8 +395,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 89,
-      "test_seconds": 51.324
+      "uncovered_lines": 59,
+      "test_seconds": 53.853
     }
   }
 }

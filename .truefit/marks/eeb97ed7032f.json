@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Every other preset's task words are unchanged.",
+  "source": "docs/adr/0024-moonbit-coverage-is-of-the-test-runs-own-processes.md:37",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

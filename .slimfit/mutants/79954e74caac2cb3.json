@@ -1,0 +1,7 @@
+{
+  "tree": "d68e5210b125939c522f27a555cbbc03ab6afb6b+d1fba762150c532c",
+  "picker": "codex:01a25640-f002-73d3-bdc3-56945123b4f0:default",
+  "author": "claude-code:3fb03b5d-80a5-58ab-a742-d6d927310eda:opus",
+  "none": "The placement fixtures already check the guards, copied and linked paths, and shell arguments, while the workspace-load test requires a fault from mutate.",
+  "added_lines": 124
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A `rising-trend` task read only the last five landings, first to last, `test_seconds` past `TIME_NOISE` (60%) of the first.",
+  "source": "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:7",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

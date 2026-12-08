@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "`packaging/release.sh build <vX.Y.Z> <outdir>` leaves the universal `slimfit` and its formula, whose `url` and `sha256` the tap fills in: the release's and the archive's names live only in the tap.",
+  "source": "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md:13",
+  "why": "context, a rule for the reader, an option not taken, or what another program does"
+}

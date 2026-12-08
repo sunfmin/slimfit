@@ -1,7 +1,12 @@
 # slimfit is a tool made by hand, before `agent-cli new`: no skeleton
 # (`agent-cli help alignment`). It takes no capability, only the core
 # (`agent-cli help capabilities`), and is released through Homebrew
-# (ADR 0013), for macOS alone (ADR 0022). It declares no departure.
+# (ADR 0013), for macOS alone (ADR 0022).
 name = "slimfit"
 with = []
 release = "macos"
+
+# Its writes answer `changed` and no `undo`: git holds what they replaced.
+[[departure]]
+rule = "state"
+adr = "docs/adr/0026-a-write-answers-no-undo-git-holds-what-it-replaced.md"
