@@ -1,9 +1,11 @@
 #!/bin/sh
 # Checks `release.sh check` and `cut` without building or publishing (gate.sh
-# runs it): cargo, lipo, rustup and gh are faked, origin is a bare repo here.
+# runs it): cargo, lipo, codesign, rustup and gh are faked, origin is a bare
+# repo here, and the archive the tap's formula names is a file here.
 # check checks each target the release builds. The cut
 # dispatches the tap's workflow, waits for that run and fails with its log
-# when it fails; a tag it pushed is gone from origin when it ends, and a tag
+# when it fails, and fails too when what the tap published is not the version,
+# at the formula's sha256, universal and Developer ID signed; a tag it pushed is gone from origin when it ends, and a tag
 # origin already had on HEAD stays.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -26,9 +28,29 @@ chmod +x "target/$target/release/slimfit"
 EOF
 cat >"$t/bin/lipo" <<'EOF'
 #!/bin/sh
+# The binary the tap published holds $ARCHS.
+case "$1 $2" in "-archs "*/published/*) echo "${ARCHS:-x86_64 arm64}"; exit ;; esac
 case "$1" in -archs) echo "x86_64 arm64" ;; -create) cp "$4" "$3" ;; esac
 EOF
 printf '#!/bin/sh\n' >"$t/bin/rustup"
+# codesign: -dv names $AUTHORITY as the signer; --verify fails when $BROKEN.
+cat >"$t/bin/codesign" <<'EOF'
+#!/bin/sh
+case "$1" in
+--verify) [ -z "${BROKEN:-}" ] ;;
+-dv) printf 'Authority=%s\nTeamIdentifier=ABCDE12345\n' "${AUTHORITY:-Developer ID Application: T (ABCDE12345)}" >&2 ;;
+esac
+EOF
+# What the tap published: an archive, and the formula naming it.
+mkdir "$t/tap"
+echo binary >"$t/tap/slimfit"
+tar -czf "$t/tap/slimfit.tar.gz" -C "$t/tap" slimfit
+sum=$(shasum -a 256 "$t/tap/slimfit.tar.gz" | cut -d' ' -f1)
+formula() {
+    printf 'class Slimfit < Formula\n  url "file://%s"\n  sha256 "%s"\n  version "%s"\nend\n' \
+        "$t/tap/slimfit.tar.gz" "$2" "$1" >"$t/gh.formula"
+}
+formula 1.2.3 "$sum"
 # gh: `workflow run` makes run <n+1>, which `run view` reports as $RUN_ENDS.
 # `run view` fails with HTTP 500 as many times as $s.fail-view says, and
 # `run list` after a dispatch as many as $s.fail-list says; `run cancel` records whether origin still has the tag.
@@ -46,6 +68,7 @@ case "$1 $2" in
 "workflow run") echo "$*" >>"$s.calls"; echo $(( $(cat "$s.n") + 1 )) >"$s.n"; touch "$s.sent" ;;
 "run list") [ ! -f "$s.sent" ] || flaky list; n=$(cat "$s.n"); [ "$n" = 0 ] || echo "$n" ;;
 "run view") case "$*" in *--log-failed*) echo "the run's failed log" ;; *) flaky view; echo "$RUN_ENDS" ;; esac ;;
+"api repos/sunfmin/homebrew-tap/contents/Formula/slimfit.rb") cat "$s.formula" ;;
 "run cancel") echo "cancel $3 tag:$(git ls-remote "$ORIGIN" refs/tags/v1.2.3 | wc -l | tr -d ' ')" >>"$s.calls" ;;
 esac
 EOF
@@ -105,6 +128,26 @@ if LIMIT=1 run_cut "queued "; then fail "a run still queued at the limit passes 
 grep -q "still 'queued '" "$t/out" || fail "the cut does not say the run is still queued"
 grep -qx "cancel 4 tag:1" "$t/gh.calls" || fail "the queued run 4 was not cancelled before the tag went: $(grep cancel "$t/gh.calls")"
 [ -z "$(tagged)" ] || fail "the tag of a timed-out cut is still on origin"
+
+# The run succeeds, and what it published is not what a release is.
+# refused <what> <said> [NAME=value]: the cut fails, saying <said>.
+refused() {
+    if (export "${3:-NONE=}" && run_cut "completed success"); then fail "$1 passes the cut"; fi
+    grep -q "$2" "$t/out" || fail "the cut does not say '$2' of $1"
+    [ -z "$(tagged)" ] || fail "the tag of a cut refused for $1 is still on origin"
+}
+formula 1.2.2 "$sum"
+refused "a formula of another version" "is not slimfit 1.2.3"
+formula 1.2.3 0000
+refused "an archive not at the formula's sha256" "is not the sha256 0000"
+formula 1.2.3 "$sum"
+refused "a binary for one arch" "lipo -archs says 'arm64'" ARCHS=arm64
+refused "a binary another identity signed" "Authority=Apple Development" "AUTHORITY=Apple Development: T"
+refused "a signature that does not verify" "not a universal binary signed" BROKEN=yes
+
+# A host without a tool is refused, with the line that installs it.
+if PATH=/usr/bin:/bin HOME="$t" packaging/release.sh cut v1.2.3 >"$t/out" 2>&1; then fail "a host without gh passes the cut"; fi
+grep -q "brew install gh" "$t/out" || fail "the cut does not say how to install gh"
 
 # factorium's tag step, after the cut: it tags HEAD and pushes the tag. Then a
 # cut run again finds it there, and leaves it.

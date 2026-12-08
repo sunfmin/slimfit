@@ -17,8 +17,14 @@
 #                             (RELEASE_WAIT_LIMIT seconds from its start, default 2400);
 #                             a failing `gh run list` / `gh run view` is asked
 #                             again until then, and a run still unfinished when
-#                             the cut fails is cancelled. Publishes nothing from
-#                             this host
+#                             the cut fails is cancelled. Then what the tap
+#                             published is checked: its formula says the
+#                             version, the archive it names is at its sha256,
+#                             and `signed` takes the binary in it. Refuses first
+#                             a host that lacks a tool it needs. Publishes
+#                             nothing from this host
+#   release.sh signed <file>  exit 0 if the file is universal and its signature
+#                             verifies and is Developer ID Application's
 #   release.sh check          what the gate runs: the all-in-one build checked
 #                             (`cargo check -p slimfit --all-features --locked`,
 #                             no link) for each target the release builds, on
@@ -42,7 +48,7 @@ TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 DIST=${DIST:-dist}
 
 usage() {
-    echo "usage: release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | check | dry | check-tag <vX.Y.Z>" >&2
+    echo "usage: release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | signed <file> | check | dry | check-tag <vX.Y.Z>" >&2
     exit 2
 }
 
@@ -104,6 +110,57 @@ FORMULA
     ruby -c "$2/slimfit.rb" >/dev/null
 }
 
+# tools: refuses a host that lacks a tool the cut needs and macOS does not
+# bring, naming the line that installs each.
+tools() {
+    lacks=
+    while read -r tool install; do
+        command -v "$tool" >/dev/null && continue
+        printf 'release: %s is not installed:\n    %s\n' "$tool" "$install" >&2
+        lacks=yes
+    done <<'TOOLS'
+cargo curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+lipo xcode-select --install
+gh brew install gh
+TOOLS
+    [ -z "$lacks" ] || exit 1
+}
+
+# signed <file>: fails, saying why, unless the file is universal, its signature
+# verifies, and codesign names Developer ID Application as its signer.
+signed() {
+    archs=$(lipo -archs "$1" 2>&1) || true
+    said=$(codesign -dv --verbose=4 "$1" 2>&1) || true
+    if [ "$archs" = "x86_64 arm64" ] && codesign --verify --strict "$1" 2>/dev/null &&
+        echo "$said" | grep -q '^Authority=Developer ID Application: '; then
+        return 0
+    fi
+    echo "release: $1 is not a universal binary signed with Developer ID Application: lipo -archs says '$archs', codesign says:" >&2
+    echo "$said" >&2
+    return 1
+}
+
+# published: what Homebrew installs now is $version: the tap's formula says it,
+# and the archive it names is at its sha256 and holds a binary `signed` takes.
+published() {
+    out=$DIST/published
+    mkdir -p "$out"
+    gh api "repos/$TAP/contents/Formula/slimfit.rb" -H 'Accept: application/vnd.github.raw' >"$out/slimfit.rb"
+    grep -qF "version \"$version\"" "$out/slimfit.rb" || {
+        echo "release: $TAP's Formula/slimfit.rb is not slimfit $version" >&2
+        exit 1
+    }
+    url=$(sed -n 's/^ *url "\(.*\)"$/\1/p' "$out/slimfit.rb")
+    want=$(sed -n 's/^ *sha256 "\(.*\)"$/\1/p' "$out/slimfit.rb")
+    curl -fsSL --retry 3 -o "$out/slimfit.tar.gz" "$url"
+    [ "$(shasum -a 256 "$out/slimfit.tar.gz" | cut -d' ' -f1)" = "$want" ] || {
+        echo "release: $url is not the sha256 $want the formula names" >&2
+        exit 1
+    }
+    tar -xzf "$out/slimfit.tar.gz" -C "$out" slimfit
+    signed "$out/slimfit" || exit 1
+}
+
 # finish: what the cut leaves when it ends, however it ends. A run it
 # dispatched and did not see finish is cancelled first, so it does not go on
 # to fail on a tag taken away; then a tag this cut pushed is taken away.
@@ -163,6 +220,12 @@ build)
     echo "release: built slimfit $version, universal, in $3"
     exit 0
     ;;
+signed)
+    [ $# -eq 2 ] || usage
+    signed "$2" || exit 1
+    echo "release: $2 is universal and signed with Developer ID Application"
+    exit 0
+    ;;
 dry)
     [ $# -eq 1 ] || usage
     build "" "$DIST"
@@ -186,6 +249,7 @@ tag=$2
 started=$(date +%s)
 limit=${RELEASE_WAIT_LIMIT:-2400}
 
+tools
 # Built here first: a tag goes out only on a commit that builds at its version.
 build "${tag#v}" "$DIST"
 before=$(latest_run "$tag")
@@ -227,4 +291,5 @@ while :; do
     }
     sleep 15
 done
+published
 echo "release: slimfit $tag is published ($(($(date +%s) - started))s)"
