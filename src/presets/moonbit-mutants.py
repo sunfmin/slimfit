@@ -9,7 +9,11 @@
 # expression) names run in turtles, by id, one at a time, each against
 # every test: turtles copies the module, runs its tests unmutated (twice),
 # then per mutant `moon check` (one that fails is unviable) and `moon test`,
-# under 5x the unmutated run's time. The suite's `test_args` give turtles
+# under 5x the unmutated run's time. Under slimfit's shim (`SLIMFIT_SELECT`)
+# that `moon` is slimfit, which fails a mutant's test run only for a test
+# that passes without the mutant, and holds each run to that limit itself:
+# turtles' own, over them all, which counts a mutant killed, is put out of
+# the way. The suite's `test_args` give turtles
 # their `--target`. turtles' report goes beside `--output`, its outcomes to
 # `--output` in cargo-mutants' outcomes.json shape: slimfit reads both as
 # it reads cargo-mutants'.
@@ -195,7 +199,8 @@ def main(args):
     log = Path(f"{output}.log")
     ids = ",".join(m["id"] for m in kept)
     command = [turtles, "--dir", ".", "--only", ids, "--in-diff", diff, "--json", str(report)]
-    command += ["--output-dir", str(out), *target(test_args), "--jobs", "1", "--timeout-multiplier", "5"]
+    multiplier = "1000" if os.environ.get("SLIMFIT_SELECT") else "5"
+    command += ["--output-dir", str(out), *target(test_args), "--jobs", "1", "--timeout-multiplier", multiplier]
     say(f"{len(kept)} mutants, each against every test: {shlex.join(command)}")
     with log.open("w") as logged:
         ran = subprocess.run(command, stdout=logged, stderr=subprocess.STDOUT)

@@ -39,10 +39,11 @@ A mutation tool builds its mutants in a copy of the tree. Its first build compil
 
 ## A test that fails on a mutant
 
-A Rust test kills a mutant only once it has passed in cargo-mutants' copy with no mutant (see [mutants scope](help:mutants-scope)). cargo-mutants' baseline, which would run every test there first, stays skipped: only the tests that failed on a mutant run again, with the mutant taken out.
+A Rust or MoonBit test kills a mutant only once it has passed in the mutants' copy with no mutant (see [mutants scope](help:mutants-scope)). cargo-mutants' baseline, which would run every Rust test there first, stays skipped: only the tests that failed on a mutant run again, with the mutant taken out.
 
 - A killed mutant costs one more build and the tests that failed on it again; nothing more when one of them already passed unmutated in this run. A mutant no test fails on costs nothing more. On slimfit, at host load 117-199, three killed picks in a 131s run added 29s (1.0s of build, and its slowest test again, 27.4s), 2s and 0s.
-- The first mutant that a test fails on with or without it costs two more builds, and the tests not yet run on it; later mutants leave that test out.
+- The first Rust mutant that a test fails on with or without it costs two more builds, and the tests not yet run on it; later mutants leave that test out.
+- A killed MoonBit mutant costs one more build and one failed test alone, of the mutant's own package when one failed there; the packages of the failed tests too when that one does not pass; nothing more when a failed test already passed unmutated in this run. When moon ends with no failed test named (a test program that crashes, a run past its limit), every test runs once more unmutated; later such mutants cost nothing more once that run has ended by itself. On trot-cli (96 tests), five picks, four of them killed and one of those naming no test, took 397 CPU seconds against 359 without the rule, nearly all of it that one.
 
 ## A mutant that hangs
 

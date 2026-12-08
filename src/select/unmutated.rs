@@ -1,7 +1,7 @@
-//! What a mutant's failed tests prove. cargo-mutants runs them in a copy of
-//! the tree no test has run in (its baseline is skipped, ADR 0007), where a
-//! test may fail with no mutant at all: one that needs git, or a variable
-//! only the gate sets. So a failed test kills a mutant only once it has
+//! What a mutant's failed tests prove, whichever tool runs them.
+//! cargo-mutants and turtles run them in a copy of the tree no test has run
+//! in (ADR 0007, 0023), where a test may fail with no mutant at all: one
+//! that needs git, a variable only the gate sets, or a quieter host. So a failed test kills a mutant only once it has
 //! passed there unmutated, and only the tests that failed are asked, each
 //! once per run of the tool.
 
@@ -9,7 +9,8 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-/// A test as nextest names it.
+/// A test as its tool names it: nextest's binary, or moon's package, and
+/// its name there.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Test {
     pub binary: String,
@@ -21,8 +22,8 @@ pub struct Test {
 pub struct Known {
     pub passing: BTreeSet<Test>,
     pub failing: BTreeSet<Test>,
-    /// nextest's exit when it fails with no mutant before any test does (a
-    /// setup script).
+    /// The tool's exit when it fails with no mutant and names no test (a
+    /// setup script, a crash).
     #[serde(default)]
     pub exit: Option<i32>,
 }
@@ -31,11 +32,11 @@ impl Known {
     /// What fails with no mutant, as the answer names it.
     pub fn named(&self) -> Vec<String> {
         let tests = self.failing.iter().map(|t| format!("{}::{}", t.binary, t.name));
-        tests.chain(self.exit.map(|c| format!("nextest itself (exit {c}, no test failed)"))).collect()
+        tests.chain(self.exit.map(|c| format!("the test run itself (exit {c}, no failed test named)"))).collect()
     }
 }
 
-/// The code a run of nextest is asked to test.
+/// The code a test run is asked to test.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Code {
     Mutated,
@@ -49,11 +50,11 @@ pub enum Tests<'a> {
     But(&'a BTreeSet<Test>),
     /// All but these, whatever fails.
     EveryBut(&'a BTreeSet<Test>),
-    /// These, whatever fails.
+    /// These, whatever fails, or as many as it takes for one to pass.
     Only(&'a BTreeSet<Test>),
 }
 
-/// How a run of nextest ended, and the tests its report names.
+/// How a test run ended, and the tests its report names.
 #[derive(Debug, Default)]
 pub struct Ran {
     pub exit: i32,
@@ -61,7 +62,7 @@ pub struct Ran {
     pub failed: BTreeSet<Test>,
 }
 
-/// The exit a mutant's test run answers cargo-mutants, 0 when no test
+/// The exit a mutant's test run answers the mutation tool, 0 when no test
 /// catches it: `run`'s failure only when a test that failed passes with no
 /// mutant. While none does, the tests not yet run on the mutant run, none
 /// stopping the others: each round back to the mutant costs two builds.
@@ -78,10 +79,9 @@ pub fn judge(known: &mut Known, mut run: impl FnMut(Code, Tests) -> Result<Ran>)
         }
         if ran.failed.is_disjoint(&known.passing) {
             let alone = run(Code::Unmutated, Tests::Only(&ran.failed))?;
-            for t in &ran.failed {
-                let passes = alone.passed.contains(t);
-                (if passes { &mut known.passing } else { &mut known.failing }).insert(t.clone());
-            }
+            // One that passes is enough: `run` may then leave others unasked.
+            known.failing.extend(if alone.passed.is_empty() { ran.failed.clone() } else { alone.failed });
+            known.passing.extend(alone.passed);
         }
         if !ran.failed.is_disjoint(&known.passing) {
             return Ok(ran.exit);
@@ -148,8 +148,8 @@ mod tests {
         assert_eq!((exit, runs.join(", ").as_str()), (100, "Mutated a, Unmutated a, Mutated bcd, Unmutated d"));
     }
 
-    /// nextest failing before any test does is the mutant's only when it
-    /// does not fail so without it.
+    /// A run failing before any test does is the mutant's only when it does
+    /// not fail so without it.
     #[test]
     fn a_run_that_names_no_failed_test_is_compared_unmutated() {
         let mut known = Known::default();
@@ -160,6 +160,6 @@ mod tests {
         };
         assert_eq!((judge(&mut known, fails(Some(Code::Mutated))).unwrap(), known.named().len()), (105, 0));
         assert_eq!(judge(&mut known, fails(None)).unwrap(), 0);
-        assert_eq!(known.named(), ["nextest itself (exit 105, no test failed)"]);
+        assert_eq!(known.named(), ["the test run itself (exit 105, no failed test named)"]);
     }
 }

@@ -39,6 +39,9 @@
 # and after an edit of `add`'s line:
 #   check --mutants <2 picks> → `add`'s `+`→`-` killed, `positive`'s
 #                               `&&`→`||` unviable (it drops the binding)
+# then with a test that fails only where turtles runs mutants (`worker-`):
+#   check --mutants <2 picks> → `untested`'s survives, `add`'s is killed, and
+#                               `failing_unmutated` names that test alone
 # then with a second suite, `--target native`, sharing `_build`:
 #   check, add a function,
 #   check                     → both suites measured: each report reads its
@@ -173,6 +176,14 @@ for lang in $langs; do
       "$bin" check --mutants "$kill" "$unviable" --why "its sum" "its binding" >"$out/change2.json" 2>"$out/change2.log" || :
       json "[p['outcome'] for p in d['mutated']['moonbit']['picks']]" <"$out/change2.json" \
         | grep -qx "\['killed', 'unviable'\]" || { cat "$out/change2.json"; tail -20 "$out/change2.log"; exit 1; }
+      untested=$(json "[c['name'] for c in d['candidates']['moonbit'] if c['function'] == 'untested'][0]" <"$out/list2.json")
+      printf 'import {\n  "moonbitlang/core/env",\n} for "test"\n' >> calc/moon.pkg
+      printf '///|\ntest "not where the mutants run" {\n  assert_false(@env.current_dir().unwrap_or("").contains("/worker-"))\n}\n' > calc/copy_test.mbt
+      "$bin" check --mutants "$untested" "$kill" --why "its result" "its sum" >"$out/copy.json" 2>"$out/copy.log" || :
+      json "[p['outcome'] for p in d['mutated']['moonbit']['picks']], d['mutated']['moonbit'].get('failing_unmutated')" <"$out/copy.json" \
+        | grep -qxF "['survived', 'killed'] ['example/calc/calc::copy_test.mbt::not where the mutants run']" \
+        || { echo "e2e moonbit: a test that fails with no mutant killed one, or is not named" >&2; cat "$out/copy.json"; tail -20 "$out/copy.log"; exit 1; }
+      rm calc/copy_test.mbt && git checkout -q -- calc/moon.pkg
       perl -0pi -e 's/^(\[check\]\n)/[[suite]]\nname = "native"\npreset = "moonbit"\nroot = "."\ntest_args = "--target native"\n\n$1/m' slimfit.toml
       "$bin" check >"$out/targets.json" 2>"$out/targets.log" || :
       printf '\n///|\npub fn twice(x : Int) -> Int {\n  x * 2\n}\n' >> calc/calc.mbt

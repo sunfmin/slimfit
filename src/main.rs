@@ -38,11 +38,13 @@ use session::Session;
 agent_help::binary!("slimfit");
 
 fn main() {
-    // Run as `cargo-nextest` (first on PATH during a mutants run): the shim
-    // that runs only a mutant's tests (ADR 0007).
+    // Run as `cargo-nextest` or `moon` (first on PATH during a mutants run):
+    // the shim that judges a mutant's tests (ADR 0007, 0023).
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    if args.first().and_then(|a| std::path::Path::new(a).file_name()).is_some_and(|n| n == select::SHIM) {
-        select::shim(args);
+    match args.first().and_then(|a| std::path::Path::new(a).file_name()?.to_str()) {
+        Some(select::SHIM) => select::shim(args),
+        Some(select::moon::SHIM) => select::moon::shim(args),
+        _ => {}
     }
     let (answer, code) = match run(args) {
         Ok(done) => done,
