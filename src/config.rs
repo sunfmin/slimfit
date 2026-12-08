@@ -112,38 +112,43 @@ fn dot() -> String {
     ".".into()
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Overrides {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sources: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tests: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub excludes: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub build_command: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub test_command: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub test_args: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tests_report: Option<Report<TestsFormat>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub coverage_report: Option<Report<CoverageFormat>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reach_report: Option<Report<ReachFormat>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mutants_command: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mutants_report: Option<Report<MutantsFormat>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mutants_diff_flag: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mutants_pick_flag: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mutants_tests: Option<MutantTests>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mutants_memory: Option<u64>,
+/// The fields of a suite `slimfit.toml` may set over its preset's, from one
+/// list: [`Overrides`] holds those it sets.
+macro_rules! overrides {
+    ($($field:ident: $type:ty,)*) => {
+        #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+        pub struct Overrides {
+            $(#[serde(skip_serializing_if = "Option::is_none")]
+            pub $field: Option<$type>,)*
+        }
+
+        impl Overrides {
+            /// Sets in `suite` each field it holds.
+            fn apply(self, suite: &mut Suite) {
+                $(if let Some(v) = self.$field {
+                    suite.$field = v;
+                })*
+            }
+        }
+    };
+}
+
+overrides! {
+    sources: Vec<String>,
+    tests: Vec<String>,
+    excludes: Vec<String>,
+    build_command: String,
+    test_command: String,
+    test_args: String,
+    tests_report: Report<TestsFormat>,
+    coverage_report: Report<CoverageFormat>,
+    reach_report: Report<ReachFormat>,
+    mutants_command: String,
+    mutants_report: Report<MutantsFormat>,
+    mutants_diff_flag: String,
+    mutants_pick_flag: String,
+    mutants_tests: MutantTests,
+    mutants_memory: u64,
 }
 
 /// Which tests a mutant runs.
@@ -238,53 +243,8 @@ impl Suite {
 
 impl SuiteConfig {
     pub fn resolve(&self) -> Suite {
-        let mut s = self.preset.suite();
-        let o = self.overrides.clone();
-        s.name = self.name.clone();
-        s.root = self.root.clone();
-        if let Some(v) = o.sources {
-            s.sources = v
-        }
-        if let Some(v) = o.tests {
-            s.tests = v
-        }
-        if let Some(v) = o.excludes {
-            s.excludes = v
-        }
-        if let Some(v) = o.build_command {
-            s.build_command = v
-        }
-        if let Some(v) = o.test_command {
-            s.test_command = v
-        }
-        if let Some(v) = o.test_args {
-            s.test_args = v
-        }
-        if let Some(v) = o.tests_report {
-            s.tests_report = v
-        }
-        if let Some(v) = o.coverage_report {
-            s.coverage_report = v
-        }
-        if let Some(v) = o.reach_report {
-            s.reach_report = v
-        }
-        if let Some(v) = o.mutants_command {
-            s.mutants_command = v
-        }
-        if let Some(v) = o.mutants_report {
-            s.mutants_report = v
-        }
-        if let Some(v) = o.mutants_diff_flag {
-            s.mutants_diff_flag = v
-        }
-        if let Some(v) = o.mutants_pick_flag {
-            s.mutants_pick_flag = v
-        }
-        if let Some(v) = o.mutants_tests {
-            s.mutants_tests = v
-        }
-        s.mutants_memory = o.mutants_memory.unwrap_or(s.mutants_memory);
+        let mut s = Suite { name: self.name.clone(), root: self.root.clone(), ..self.preset.suite() };
+        self.overrides.clone().apply(&mut s);
         s
     }
 }
