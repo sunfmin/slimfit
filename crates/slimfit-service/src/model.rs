@@ -122,7 +122,7 @@ pub struct Candidate {
     pub replacement: String,
     /// The tests the change removes that ran its lines (`file:line: name`,
     /// where the change starts): what it checks is whether the tests left
-    /// notice it (slimfit#87). Empty for a mutant of added lines alone.
+    /// notice it. Empty for a mutant of added lines alone.
     /// Listed as indexes into one table of them ([`crate::listing`]).
     #[serde(skip)]
     pub removed_tests: Vec<String>,
@@ -161,7 +161,7 @@ pub struct Pick {
     pub outcome: Option<MutantStatus>,
     /// In a record: its outcome on its first run on the change, before its
     /// author could answer a survivor; `None` in a measurement, and in
-    /// records from before slimfit kept it (slimfit#68).
+    /// records from before slimfit kept it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_outcome: Option<MutantStatus>,
 }
@@ -184,8 +184,8 @@ pub struct Mutated {
     pub failing_unmutated: Vec<String>,
 }
 
-/// Who chose a mutant that ran: a second agent given the change (`picker`,
-/// slimfit#58), the agent that made the change (`author`: records from
+/// Who chose a mutant that ran: a second agent given the change (`picker`),
+/// the agent that made the change (`author`: records from
 /// before a second agent picked), or the random draw of a sample
 /// (`sampled`). A task carries it in `evidence.source`, and `report`
 /// tallies survival by it.

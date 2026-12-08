@@ -300,7 +300,7 @@ pub fn load(repo: &Path) -> Result<Config> {
 /// The presets' names as `slimfit.toml` writes them, in a list of prose.
 fn presets<'a>(all: impl Iterator<Item = &'a Preset>, conjunction: &str) -> String {
     let names = all.filter_map(|p| toml::Value::try_from(p).ok()?.as_str().map(String::from));
-    crate::cli::prose_list(names, conjunction)
+    crate::prose_list(names, conjunction)
 }
 
 /// `slimfit.toml`'s text, or every fault found in it; a suite's root is

@@ -63,7 +63,7 @@
 #                               own target's traces, not the other's from
 #                               before the change
 #                               ("conflicting trace metadata")
-# moon and turtles (our fork, as src/tools.rs's TURTLES pins it) are
+# moon and turtles (our fork, as crates/slimfit-service/src/tools.rs's TURTLES pins it) are
 # looked for in ~/.moon/bin, where their installers put them.
 # Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...
 set -eu
@@ -92,10 +92,10 @@ missing() {
     go) need go ;;
     typescript) need npm ;;
     python) need uv ;;
-    # turtles: the build of our fork src/tools.rs pins; its --version is mooncakes'.
+    # turtles: the build of our fork crates/slimfit-service/src/tools.rs pins; its --version is mooncakes'.
     moonbit)
       need moon; need uv
-      build=$(sed -n 's/^pub const TURTLES_BUILD: &str = "\(.*\)";$/\1/p' src/tools.rs)
+      build=$(sed -n 's/^pub const TURTLES_BUILD: &str = "\(.*\)";$/\1/p' crates/slimfit-service/src/tools.rs)
       { have turtles && [ -n "$build" ] && turtles --help 2>&1 | grep -qF -- "$build"; } || m="$m turtles ($build; slimfit doctor names its install)" ;;
     kotlin) [ -n "${JAVA_HOME:-}" ] && "$JAVA_HOME/bin/java" -version >/dev/null 2>&1 || m="$m java (JAVA_HOME)" ;;
     swift)

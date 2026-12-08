@@ -12,7 +12,7 @@
 
 mod state;
 #[allow(dead_code)]
-#[path = "../../src/tools.rs"]
+#[path = "../../crates/slimfit-service/src/tools.rs"]
 mod tools;
 
 use state::{Call, ENV, Fault, SETUP_SCRIPT, State};

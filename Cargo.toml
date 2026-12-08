@@ -4,23 +4,17 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "549dbc5cea55c8d1e35d7dd7c754d5549c9bfdd7" }
-anyhow = "1.0.104"
-clap = { version = "4.6.8", features = ["derive", "wrap_help"] }
-globset = "0.4.21"
-libc = "0.2.191"
-quick-xml = "0.42.0"
-rustc-demangle = "0.1.28"
+agent-help.workspace = true
+clap.workspace = true
+serde_json.workspace = true
 slimfit-core = { path = "crates/slimfit-core" }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
-toml = "1.2.1"
-tree-sitter = "0.27.2"
-tree-sitter-go = "0.25.0"
-tree-sitter-rust = "0.24.2"
+slimfit-service = { path = "crates/slimfit-service" }
 
 [dev-dependencies]
-tempfile = "3.27.0"
+libc.workspace = true
+toml.workspace = true
+serde.workspace = true
+tempfile.workspace = true
 
 # A measurement, not part of slimfit: does a test's instruction count over its
 # process tree hold under load where CPU time does not (examples/treecount).
@@ -28,9 +22,10 @@ tempfile = "3.27.0"
 name = "treecount"
 path = "examples/treecount/main.rs"
 
-# The binary at the root, and its pure crates under crates/, each checked by Flux (./verify.sh).
+# The binary at the root; under crates/, the effect crate, slimfit-service, and the pure ones,
+# each checked by Flux (./verify.sh).
 [workspace]
-members = ["crates/slimfit-core"]
+members = ["crates/slimfit-core", "crates/slimfit-service"]
 
 # Flux, at the revision ./verify.sh's Flux, Homebrew's sunfmin/tap/flux-toolchain, was built
 # from: `brew info sunfmin/tap/flux-toolchain` names it. Spec crates from another revision fail in
@@ -39,3 +34,11 @@ members = ["crates/slimfit-core"]
 flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
+# What more than one crate takes.
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "549dbc5cea55c8d1e35d7dd7c754d5549c9bfdd7" }
+clap = { version = "4.6.8", features = ["derive", "wrap_help"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tempfile = "3.27.0"
+libc = "0.2.191"
+toml = "1.2.1"

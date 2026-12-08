@@ -136,7 +136,7 @@ pub fn candidates(repo: &Path, cfg: &Config, tree: &landing::Tree) -> Result<BTr
 
 /// What each suite whose tool can pick lists of the change (ADR 0008): its
 /// files that add a source line, as a diff the tool lists the mutants of,
-/// and the lines the tests it removes ran (slimfit#87). Refuses with no
+/// and the lines the tests it removes ran. Refuses with no
 /// branch to land on, rather than list more than the change.
 fn listed(repo: &Path, cfg: &Config, tree: &landing::Tree, scratch: &Path) -> Result<BTreeMap<String, Listed>> {
     let Some(l) = tree.landing(repo, &cfg.check)? else {
@@ -691,7 +691,7 @@ mod t {
         let d = tempfile::tempdir().unwrap();
         let (suite, list) = (
             Preset::Rust.suite(),
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports/mutants.list.json"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust/reports/mutants.list.json"),
         );
         let run = Run::new(d.path(), &suite, d.path().to_path_buf());
         let tested = SuiteMeasurement { reach: Some(Reach::default()), ..Default::default() };
@@ -728,7 +728,7 @@ mod t {
     /// The real list of a crate whose struct literals cargo-mutants lists
     /// field deletions of (`testdata/rust-fields`), the whole file a change.
     fn fields() -> (std::path::PathBuf, Listed) {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust-fields");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust-fields");
         let list = std::fs::read_to_string(root.join("reports/mutants.list.json")).unwrap();
         let text = std::fs::read_to_string(root.join("src/lib.rs")).unwrap();
         let added = text.lines().enumerate().map(|(i, l)| (i as u32 + 1, l.to_string())).collect();

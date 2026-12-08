@@ -1,4 +1,4 @@
-//! The lines a change's removed tests ran (slimfit#87), from the
+//! The lines a change's removed tests ran, from the
 //! measurement of the tree the change starts from: the last measurement
 //! before it, the same in every clone. Its mutants run against the tests
 //! left, so a survivor is a test removed too many.

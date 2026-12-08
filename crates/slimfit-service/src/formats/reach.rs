@@ -15,7 +15,7 @@ pub struct TestReach {
     pub lines: BTreeMap<String, BTreeSet<u32>>,
 }
 
-/// What each test ran; refused when the run left tests out (slimfit#79): its
+/// What each test ran; refused when the run left tests out: its
 /// coverage and reach are then not the tree's, and a mutant planned from
 /// them would run too few tests.
 pub fn read(format: ReachFormat, texts: &[String]) -> Result<Vec<TestReach>> {

@@ -24,7 +24,7 @@ pub const DIR: &str = ".slimfit/mutants";
 pub const DEFAULT_TARGET: &str = "origin/HEAD";
 
 /// The branch factorium merges a change onto before it lands, promoted to
-/// [`DEFAULT_TARGET`] once its slow gate is green (slimfit#115).
+/// [`DEFAULT_TARGET`] once its slow gate is green.
 pub const PROVING: &str = "origin/proving";
 
 /// The branch HEAD lands on and where it forks from it: `[check] target`
@@ -59,7 +59,7 @@ pub fn hash(text: &str) -> String {
 /// A record of one change's mutants: the picks a ratcheted run ran, each
 /// with why and its outcome, per suite; or, with none picked, why none was
 /// worth a mutant. Either way, who picked and who made the change, as the
-/// caller names them (slimfit#58): the gate holds only that they differ.
+/// caller names them: the gate holds only that they differ.
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Record {
     /// The working tree the record was made of: two branches' records
@@ -67,7 +67,7 @@ pub struct Record {
     #[serde(default)]
     pub tree: String,
     /// The agent that picked: an opaque id its caller gives (a session id,
-    /// with harness and model). Empty in records from before slimfit#58.
+    /// with harness and model). Empty in records from before one was named.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub picker: String,
     /// The agent that made the change, named as `picker` is.
@@ -78,7 +78,7 @@ pub struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub none: Option<String>,
     /// Per suite, the tests the change removes (`file:line: name`, where it
-    /// starts): the picks are over the lines they ran too (slimfit#87).
+    /// starts): the picks are over the lines they ran too.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub removed_tests: BTreeMap<String, Vec<String>>,
     /// The source lines the change adds whose mutants can be picked: what
@@ -105,8 +105,8 @@ impl Record {
 
     /// The record `record-mutants` writes of `m`: its picks, or, with
     /// `no_mutants`, why none was picked; refused when there is neither.
-    /// Either names its picker and the change's author, who differ
-    /// (slimfit#58), and from the landing `held`, the source lines it adds
+    /// Either names its picker and the change's author, who differ,
+    /// and from the landing `held`, the source lines it adds
     /// (`added_lines`) and the tests it removes (`removed_tests`).
     pub fn of(
         m: &Measurement,

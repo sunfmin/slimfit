@@ -30,7 +30,7 @@ pub const OUT: &str = ".slimfit/out";
 pub fn refusals_help() -> String {
     format!(
         "It refuses with exit {} and `{{\"error\": [{{\"fault\": \"...\", \"fix\": \"...\"}}, ...]}}`: every fault it found at once, each with the `fix` that clears it. Faults: a bad command line; not in a git repository; no `slimfit.toml` (`slimfit init` writes one), or one that is not valid; a `.slimfit/baseline.json` it cannot read; a suite's tool missing, or writing no report: the fault names the report it looked for (`no tests_report at ...`) and ends with the command's log. A failing test is measured, not refused: it counts in `failures`.",
-        crate::EXIT_ERROR
+        slimfit_core::EXIT_ERROR
     )
 }
 
@@ -850,7 +850,7 @@ pub(crate) mod t {
     /// the mutation "tool" also records the arguments it was given (a
     /// listing's in `list-args`).
     pub(crate) fn sample_repo() -> (tempfile::TempDir, Config) {
-        let reports = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports");
+        let reports = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust/reports");
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("src")).unwrap();
         for f in ["Cargo.toml", "src/lib.rs"] {
@@ -1062,7 +1062,7 @@ pub(crate) mod t {
         std::fs::write(repo.join("src/lib.rs"), text.replacen("    age >= 18\n", "    age >= 18 // x\n", 1)).unwrap();
         let passing = cfg.suites[0].resolve().test_command;
         // Without the gate's environment: every test fails, timed.
-        let r = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/rust/reports");
+        let r = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust/reports");
         let failing = format!(
             "{passing}; sed 's|time=\"0.013\"/>|time=\"0.013\"><failure message=\"x\"/></testcase>|' '{}/junit.xml' > \"$SLIMFIT_OUT/junit.xml\"",
             r.display()
