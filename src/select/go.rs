@@ -232,6 +232,7 @@ mod tests {
             let names: Vec<&str> = ran.failed.iter().map(|t| t.name.as_str()).collect();
             assert_eq!((ran.exit, names.join(" ").as_str()), (exit, failed), "{given}");
         }
-        assert!(ran(memory::OVER, &events("a", "run:A")).failed.is_empty());
+        let over = ran(memory::OVER, &events("a", "run:A"));
+        assert_eq!((over.exit, over.failed.len()), (memory::OVER, 0));
     }
 }

@@ -90,7 +90,7 @@ fn end(pid: i32) {
 mod system {
     /// The processes `pid` started that are still its children.
     pub fn children(pid: i32) -> Vec<i32> {
-        let mut pids = vec![0i32; 256];
+        let mut pids = vec![0i32; 16];
         loop {
             let size = size_of_val(&pids[..]) as i32;
             // SAFETY: the buffer is `size` bytes long; the answer counts the pids written.
@@ -151,11 +151,11 @@ mod tests {
     use std::path::Path;
     use std::process::{Command, Stdio};
 
-    /// `script` under 64 MiB: its exit, and what it printed.
-    fn run(dir: &Path, script: &str, seconds: Option<f64>) -> (i32, String) {
-        let mut sh = Command::new("sh");
-        let mut tool = sh.args(["-c", script]).current_dir(dir).stdout(Stdio::piped()).spawn().unwrap();
-        let exit = wait_under(&mut tool, 64, seconds).unwrap();
+    /// `script` under `mib`: its exit, and what it printed.
+    fn run(dir: &Path, script: &str, mib: u64) -> (i32, String) {
+        let mut bash = Command::new("bash");
+        let mut tool = bash.args(["-c", script]).current_dir(dir).stdout(Stdio::piped()).spawn().unwrap();
+        let exit = wait_under(&mut tool, mib, None).unwrap();
         (exit, std::io::read_to_string(tool.stdout.take().unwrap()).unwrap())
     }
 
@@ -164,15 +164,18 @@ mod tests {
         format!("if=/dev/zero of=/dev/null bs=134217728 count={n} 2>/dev/null")
     }
 
-    /// Tests past their memory are ended with all they started, however
-    /// deep; `dd` ends by itself, should nothing end it.
+    /// Tests past their memory are ended with all they started: a test that
+    /// leads its own group (`set -m`) with one there whose parent is gone,
+    /// and more children than one reading of them first holds. `dd` ends by
+    /// itself, should nothing end it.
     #[test]
     fn tests_past_their_memory_are_ended_whole() {
         let dir = tempfile::tempdir().unwrap();
         let start = Instant::now();
-        let script = format!("sh -c 'sleep 60 & echo $!; dd {} & echo $!; wait' & echo $!; wait", holds(3000));
-        let (exit, pids) = run(dir.path(), &script, None);
-        assert_eq!((exit, pids.lines().count()), (OVER, 3));
+        let many = "for i in {1..20}; do sleep 60 & echo $!; done";
+        let test = format!("(sleep 60 & echo $!); {many}; dd {} & echo $!; wait", holds(3000));
+        let (exit, pids) = run(dir.path(), &format!("set -m; bash -c '{test}' & echo $!; wait"), 64);
+        assert_eq!((exit, pids.lines().count()), (OVER, 23));
         assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
         let alive = |pid: &str| Command::new("kill").args(["-0", pid]).output().unwrap().status.success();
         while pids.lines().any(alive) {
@@ -186,9 +189,10 @@ mod tests {
     #[test]
     fn a_run_within_its_memory_ends_by_itself() {
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(run(dir.path(), "sleep 0.3 & wait; echo a; exit 3", None), (3, "a\n".into()));
+        assert_eq!(run(dir.path(), "sleep 0.3 & wait; echo a; exit 3", 64), (3, "a\n".into()));
         // A copy: a link is named by what it links to.
         std::fs::copy("/bin/dd", dir.path().join("cargo")).unwrap();
-        assert_eq!(run(dir.path(), &format!("./cargo {}; exit 4", holds(40)), None).0, 4);
+        assert_eq!(run(dir.path(), &format!("./cargo {}; exit 4", holds(40)), 64).0, 4);
+        assert_eq!(run(dir.path(), "exit 5", 0).0, 5, "nothing held is past no bound");
     }
 }
