@@ -338,6 +338,14 @@
       "commits_90d": 52,
       "commits_total": 52,
       "reason": "Already deep: main reaches it through one call, read(args) -> (repo, Cmd), plus the exit codes and languages(); behind read are clap's parse, the manual (topics, tables and every {const:} bound into help()), the fast path that skips rendering the manual, help/topic answers, and the refusals of gone flags, all private. Its prod lines are mostly the commands' help pages, which CLAUDE.md puts here as the manual's one home beside the flags they describe; the churn is features changing their pages, not callers reaching in. Moving pages to src/help/*.md would split a command's flags from their text, and splitting help() or the arg structs into modules would add pass-throughs without hiding more."
+    },
+    {
+      "suite": "rust",
+      "file": "src/landing.rs",
+      "prod_lines": 484,
+      "commits_90d": 29,
+      "commits_total": 29,
+      "reason": "A command asks it little: the Tree it found, what the landing owes (hold), and the record of its mutants (record_mutants, records). How a change is taken, its lines classified and its records read stays behind those; a split would move lines and leave the interface as it is."
     }
   ],
   "kept_spans": [
