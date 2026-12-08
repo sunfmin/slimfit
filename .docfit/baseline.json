@@ -11,48 +11,6 @@
   "src/cli.rs": {
     "local_refs": 1
   },
-  "src/fixtures.rs": {
-    "local_refs": 3
-  },
-  "src/formats/reach.rs": {
-    "local_refs": 1
-  },
-  "src/landing.rs": {
-    "local_refs": 5
-  },
-  "src/landing/removed.rs": {
-    "local_refs": 1
-  },
-  "src/listing.rs": {
-    "local_refs": 3
-  },
-  "src/main.rs": {
-    "local_refs": 11
-  },
-  "src/measure/mutants.rs": {
-    "local_refs": 1
-  },
-  "src/measure/removed.rs": {
-    "local_refs": 1
-  },
-  "src/measure/sample.rs": {
-    "local_refs": 1
-  },
-  "src/model.rs": {
-    "local_refs": 3
-  },
-  "src/presets/rust-test.sh": {
-    "local_refs": 1
-  },
-  "src/ratchet.rs": {
-    "local_refs": 3
-  },
-  "src/tasks.rs": {
-    "local_refs": 3
-  },
-  "src/test_shape.rs": {
-    "local_refs": 1
-  },
   "tests/standins.rs": {
     "local_refs": 3
   },
