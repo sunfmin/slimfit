@@ -1,0 +1,28 @@
+{
+  "tree": "21b58d1730c953e197ab1228f9b806f7b3d34f5f+d1fba762150c532c",
+  "picker": "codex:01a253fa-fbb7-7241-87db-352716c7885d:default",
+  "author": "claude-code:540b42d2-7b58-5404-8dce-bff86fd2b446:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/measure/mutants.rs:177:25: replace && with || in list_suite",
+        "why": "A change that only deletes a test can have no added source lines and still have mutants on lines the deleted test reached.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/select.rs:189:21: replace match guard reach.functions.is_empty() with true in plan",
+        "why": "With function coverage for other files and only line coverage for the mutant's file, this would restrict the test run using incomplete reach data.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/select.rs:189:21: replace match guard reach.functions.is_empty() with false in plan",
+        "why": "A line-only reach report would lose per-function test selection, and running the full suite could preserve the same mutant verdicts.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 70
+}

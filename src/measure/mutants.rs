@@ -12,6 +12,7 @@ use crate::git;
 use crate::landing;
 use crate::model::*;
 use crate::preset::Preset;
+use crate::workspace;
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -75,6 +76,52 @@ pub fn left_out(cfg: &Config, done: &str) -> Vec<String> {
 pub(super) struct Listed {
     pub(super) lines: landing::Lines,
     pub(super) candidates: Vec<Candidate>,
+    climbing: Climbing,
+}
+
+/// The files the suite's tool names only by a path that climbs, each under
+/// its own path, both relative to the suite's root: cargo-mutants names the
+/// files of a crate with `[lib] path = "../src/core.rs"`, or of a module
+/// with such a `#[path]`, `core/../src/a.rs`, and matches a diff's paths to
+/// its own by their text. The tool is given its own path for a file, and
+/// whatever it answers is read back to the file's.
+#[derive(Debug, Default, PartialEq)]
+struct Climbing(BTreeMap<String, String>);
+
+impl Climbing {
+    /// Those among the files `listed` names, one a line. A file it names
+    /// twice, as two crates' own, is one file: its mutants are listed once.
+    fn read(listed: &str) -> Self {
+        let names: BTreeSet<&str> = listed.lines().filter(|n| !workspace::leaves(Path::new(n))).collect();
+        let mut climbing = BTreeMap::new();
+        for name in &names {
+            let file = workspace::normal(name);
+            if !names.contains(file.as_str()) {
+                climbing.entry(file).or_insert(name.to_string());
+            }
+        }
+        Self(climbing)
+    }
+
+    /// The tool's path for `file`.
+    fn name<'a>(&'a self, file: &'a str) -> &'a str {
+        self.0.get(file).map_or(file, String::as_str)
+    }
+
+    /// git's diff `patch`, each file it changes under the tool's path.
+    fn rename(&self, patch: &str) -> String {
+        let (mut out, mut header) = (String::new(), false);
+        for line in patch.split_inclusive('\n') {
+            // A hunk's lines begin with none of these.
+            header = line.starts_with("diff --git ") || header && !line.starts_with("@@ ");
+            let file = line.strip_prefix("+++ b/").filter(|_| header);
+            match file.and_then(|f| self.0.get(f.trim_end())) {
+                Some(name) => out.push_str(&format!("+++ b/{name}\n")),
+                None => out.push_str(line),
+            }
+        }
+        out
+    }
 }
 
 /// The candidates the agent picks from, per suite whose tool can pick:
@@ -127,21 +174,38 @@ pub(super) fn list_suite(
 ) -> Result<Listed> {
     let name = &suite.name;
     let run = Run::new(repo, suite, scratch.join(name));
+    if lines.is_empty() && reached.lines.is_empty() {
+        return Ok(Listed::default());
+    }
+    std::fs::create_dir_all(&run.out)?;
+    let failed = |log: &Path| {
+        fault(
+            format!("its mutation tool listed no mutants of the change; the command's log ends:\n{}", tail(log)),
+            format!("fix the command's failure in its log {}", log.display()),
+        )
+    };
+    let mut climbing = Climbing::default();
+    if suite.preset == Preset::Rust {
+        let files = run.out.join("mutants.files.txt");
+        let command = format!("{} --list-files > {}", suite.mutants_command, quoted(&files.to_string_lossy()));
+        let (log, ok) = run.shell(&command, "mutants-files", &[])?;
+        if !ok {
+            return Err(failed(&log));
+        }
+        climbing = Climbing::read(&std::fs::read_to_string(&files)?);
+    }
     let patch = if reached.lines.is_empty() {
         let files: Vec<String> = lines.keys().cloned().collect();
-        if files.is_empty() {
-            return Ok(Listed::default());
-        }
-        git::diff(repo, from, to, &suite.root, &files)?
+        climbing.rename(&git::diff(repo, from, to, &suite.root, &files)?)
     } else {
         for (f, ls) in &reached.lines {
             lines.entry(f.clone()).or_default().extend(ls.clone());
         }
         let prefix = run.prefix();
-        let at = lines.iter().map(|(f, ls)| (f.strip_prefix(&prefix).unwrap_or(f), ls.keys().copied().collect()));
+        let name = |f| climbing.name(str::strip_prefix(f, &prefix).unwrap_or(f));
+        let at = lines.iter().map(|(f, ls)| (name(f), ls.keys().copied().collect()));
         adding(&run.root, at)?
     };
-    std::fs::create_dir_all(&run.out)?;
     let (diff, list) = (run.out.join("change.diff"), run.out.join("mutants.list.json"));
     std::fs::write(&diff, &patch)?;
     let command = format!(
@@ -161,17 +225,14 @@ pub(super) fn list_suite(
     }
     .filter(|_| ok);
     let Some(mut candidates) = read else {
-        return Err(fault(
-            format!("its mutation tool listed no mutants of the change; the command's log ends:\n{}", tail(&log)),
-            format!("fix the command's failure in its log {}", log.display()),
-        ));
+        return Err(failed(&log));
     };
     let prefix = run.prefix();
     for c in &mut candidates {
-        c.file = format!("{prefix}{}", c.file);
+        c.file = format!("{prefix}{}", workspace::normal(&c.file));
         c.removed_tests = reached.tests(&c.file, c.line..=c.end.max(c.line));
     }
-    Ok(Listed { lines, candidates })
+    Ok(Listed { lines, candidates, climbing })
 }
 
 /// The change's picks, per suite: each suite's share, taken as it is measured.
@@ -317,7 +378,8 @@ pub(super) fn mutate_picks(
 /// every line of which a field deletion not picked touches.
 pub(super) fn run_diff(root: &Path, prefix: &str, listed: &Listed, picks: &[Pick]) -> Result<String> {
     let lines = run_lines(listed, picks).map_err(Faults)?;
-    adding(root, lines.into_iter().map(|(file, at)| (file.strip_prefix(prefix).unwrap_or(file), at)))
+    let name = |file| listed.climbing.name(str::strip_prefix(file, prefix).unwrap_or(file));
+    adding(root, lines.into_iter().map(|(file, at)| (name(file), at)))
 }
 
 /// A diff that adds, in each file (relative to `root`), the lines `at`, as
@@ -676,6 +738,22 @@ mod t {
         assert_eq!(Mutants::of(vec![], vec![]).unwrap(), Mutants::None);
     }
 
+    /// The tool is given its own path for a file it names only by one that
+    /// climbs; a file it also names plainly keeps that path, and one outside
+    /// the root is no file of the suite's. Only a diff's headers are renamed.
+    #[test]
+    fn a_diff_names_each_file_as_the_tool_does() {
+        let c = Climbing::read("a/core/../src/w.rs\na/more/../src/w.rs\nb/../b/l.rs\nb/l.rs\nc/../../d/l.rs\n");
+        assert_eq!(c.0, [("a/src/w.rs".to_string(), "a/core/../src/w.rs".to_string())].into());
+        let patch = |name: &str| {
+            format!(
+                "diff --git a/a/src/w.rs b/a/src/w.rs\n--- a/a/src/w.rs\n+++ b/{name}\n@@ -0,0 +1 @@\n\
+                 +++ b/a/src/w.rs\ndiff --git a/b/l.rs b/b/l.rs\n--- a/b/l.rs\n+++ b/b/l.rs\n@@ -0,0 +1 @@\n+x\n"
+            )
+        };
+        assert_eq!(c.rename(&patch("a/src/w.rs")), patch("a/core/../src/w.rs"));
+    }
+
     /// A listing its tool failed on plans nothing, whatever it printed:
     /// every mutant then runs every test.
     #[test]
@@ -799,6 +877,7 @@ mod t {
         let listed = Listed {
             lines: [("src/lib.rs".into(), added)].into(),
             candidates: formats::read_mutants_list(&list).unwrap(),
+            climbing: Climbing::default(),
         };
         (root, listed)
     }

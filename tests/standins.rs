@@ -385,6 +385,7 @@ fn every_preset_through_its_standins() {
     rust_keeps_a_test_out_of_mutant_runs();
     rust_kills_no_mutant_by_a_test_that_fails_unmutated();
     rust_runs_every_test_whatever_fails();
+    rust_mutates_a_file_its_crate_climbs_to();
 
     go();
     swift();
@@ -791,8 +792,10 @@ fn rust(s: &Sample, printed: &mut Vec<(&'static str, Value)>) {
     let calls = s.take();
     let built = |c: &&state::Call| c.step.contains("nextest") || c.step == "cargo llvm-cov" && c.args[1] != "show-env";
     assert!(!calls.iter().any(|c| built(&c)), "{calls:#?}");
-    let mutants = calls.iter().filter(|c| c.step == "cargo mutants");
-    assert!(mutants.clone().count() == 1 && mutants.clone().all(|c| c.args.contains(&"--list".into())), "{calls:#?}");
+    // The names it has for its files, then its mutants.
+    let mutants: Vec<_> = calls.iter().filter(|c| c.step == "cargo mutants").collect();
+    let asks = |i: usize, flag: &str| mutants[i].args.iter().any(|a| a == flag);
+    assert!(mutants.len() == 2 && asks(0, "--list-files") && asks(1, "--list"), "{calls:#?}");
     let picked = ["--mutants", PICK_KILLED, PICK_MISSED, PICK_ADULT, "--why", "the sum", "the result", "the bound"];
     // No nextest to hand on to: every mutant runs every test, and stderr says why.
     let nextest = s.unlink("cargo-nextest");
@@ -1029,6 +1032,40 @@ fn moonbit_kills_no_mutant_by_a_test_that_fails_unmutated() {
     assert_eq!(mutated["failing_unmutated"], failing, "{check:#}");
 }
 
+/// A crate whose `[lib] path` is `../src/core.rs` (`testdata/rust-climbs`):
+/// cargo-mutants and the coverage name its files `core/../src/*.rs`, and
+/// another crate has a `src/work.rs` too. A changed line lists its mutants
+/// at the file's own path; a pick, by the tool's name, runs the tests that
+/// ran its function and gets its outcome; a sample draws from it.
+fn rust_mutates_a_file_its_crate_climbs_to() {
+    let s = Sample::new(&Lang { name: "rust-climbs", ..RUST });
+    let init = s.ok(&["init"]);
+    assert_eq!(init["baseline"]["cli"]["uncovered_lines"], 0, "{init:#}");
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "slimfit"]);
+    git(&s.repo, &["branch", "base"]);
+    let file = "cli/crates/server/src/work.rs";
+    let text = s.read(file).replace("x + y\n", "x + y // c\n").replace("age > 7\n", "age > 7 // c\n");
+    std::fs::write(s.repo.join(file), text).unwrap();
+    let listed = s.ok(&["check", "--mutants"]);
+    let candidates = listed["candidates"]["cli"].as_array().unwrap();
+    assert!(candidates.len() == 10 && candidates.iter().all(|c| c["file"] == file), "{listed:#}");
+    let add = "crates/server/core/../src/work.rs:2:7: replace + with - in add";
+    let late = "crates/server/core/../src/work.rs:6:9: replace > with >= in late";
+    let (code, check, stderr) = s.slimfit(&["check", "--mutants", add, late, "--why", "the sum", "the bound"]);
+    let picks = check["mutated"]["cli"]["picks"].as_array().unwrap_or_else(|| panic!("{check:#}\n{stderr}"));
+    let outcomes: Vec<&Value> = picks.iter().map(|p| &p["outcome"]).collect();
+    assert_eq!((code, outcomes), (1, vec![&"killed".into(), &"survived".into()]), "{check:#}\n{stderr}");
+    let log = s.read(".slimfit/out/cli/mutants.log");
+    let runs: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("standin nextest: runs server-core ")).collect();
+    assert_eq!(runs, ["work::tests::adds", "work::tests::is_late"], "{log}");
+    git(&s.repo, &["commit", "-qam", "a change"]);
+    let (_, check, stderr) = s.slimfit(&["check", "--sample", "1", "--target", "base"]);
+    let drawn = &check["sampled"]["record"]["drawn"]["cli"][0];
+    assert!(drawn["name"].as_str().is_some_and(|n| n.starts_with("crates/server/core/../src/work.rs:")), "{stderr}");
+    assert!(drawn["outcome"] == "killed" || drawn["outcome"] == "survived", "{check:#}");
+}
+
 /// A MoonBit suite's `test_args` reach every `moon test`: the build's, the
 /// tests', and the dry run that names the traces the report reads.
 fn moonbit_test_args() {
@@ -1143,7 +1180,7 @@ fn sampled(s: &Sample) {
     assert!(code <= 1 && check["sampled"].is_object(), "{check:#}\n{stderr}");
     let calls = s.take();
     let runs: Vec<&state::Call> =
-        calls.iter().filter(|c| c.step == "cargo mutants" && !c.args.contains(&"--list".into())).collect();
+        calls.iter().filter(|c| c.step == "cargo mutants" && !c.args.iter().any(|a| a.starts_with("--list"))).collect();
     assert_eq!(runs.len(), 1, "{calls:#?}");
     let drawn: Vec<&str> =
         runs[0].args.iter().skip(1).zip(&runs[0].args).filter(|(_, f)| *f == "-F").map(|(n, _)| n.as_str()).collect();

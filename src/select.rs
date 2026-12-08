@@ -150,7 +150,8 @@ pub struct PlanFunction {
 /// The plan for the mutants cargo-mutants lists (`--list --json`): each
 /// listed function's tests are those that ran a function the coverage
 /// report starts within its lines (closures and nested functions
-/// included). `repo_path` maps a listed file to its path in the repository.
+/// included). `repo_path` maps a listed file, each `x/..` in it folded away,
+/// to its path in the repository.
 pub fn plan(
     root: &Path,
     listed: &str,
@@ -175,21 +176,22 @@ pub fn plan(
         let (Some(file), span) = (m["file"].as_str(), &m["function"]["span"]) else { continue };
         let line = |at: &str| span[at]["line"].as_u64().map(|l| l as u32);
         let (Some(start), Some(end)) = (line("start"), line("end")) else { continue };
+        let file = crate::workspace::normal(file);
         if functions.iter().any(|f| f.file == file && f.start == start && f.end == end) {
             continue;
         }
-        let source = std::fs::read_to_string(root.join(file)).unwrap_or_default();
-        let tests = match reach.functions.get(&repo_path(file)) {
+        let source = std::fs::read_to_string(root.join(&file)).unwrap_or_default();
+        let tests = match reach.functions.get(&repo_path(&file)) {
             _ if crate::rust_source::is_const(&source, start, end) => None,
             Some(f) => {
                 let ran: Vec<&Vec<u32>> = f.range(start..=end).map(|(_, t)| t).collect();
                 (!ran.is_empty())
                     .then(|| ran.into_iter().flatten().copied().collect::<BTreeSet<u32>>().into_iter().collect())
             }
-            None if reach.functions.is_empty() => ran_lines(reach, &repo_path(file), start..=end),
+            None if reach.functions.is_empty() => ran_lines(reach, &repo_path(&file), start..=end),
             None => None,
         };
-        functions.push(PlanFunction { file: file.into(), start, end, tests });
+        functions.push(PlanFunction { file, start, end, tests });
     }
     Ok(Plan { root: root.into(), files: Vec::new(), tests: plan_tests, functions, budget: None })
 }
@@ -557,6 +559,7 @@ mod tests {
     /// mutants gives each function's span, and its tests are those that
     /// ran one of its lines; none ran `Unused`. A test that ran no line
     /// (its profile may have been unreadable) makes every function unknown.
+    /// So does a report that names functions, but none of the file.
     #[test]
     fn plans_go_functions_from_the_lines_each_test_ran() {
         let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/go");
@@ -573,6 +576,9 @@ mod tests {
         let want =
             [(3, Some(vec![0, 2])), (7, Some(vec![])), (13, Some(vec![1])), (17, Some(vec![])), (21, Some(vec![]))];
         assert_eq!(got, want);
+        let named = Reach { functions: [("other.go".to_string(), Default::default())].into(), ..reach.clone() };
+        let p = plan(&sample, &listed, |f| f.into(), &named, &[]).unwrap();
+        assert!(p.functions.iter().all(|f| f.tests.is_none()), "{p:?}");
         reach.lines.as_mut().unwrap()[2].clear();
         let p = plan(&sample, &listed, |f| f.into(), &reach, &[]).unwrap();
         assert!(p.functions.iter().all(|f| f.tests.is_none()), "{p:?}");

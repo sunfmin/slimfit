@@ -485,7 +485,9 @@ impl Resolver {
 
     pub fn resolve(&self, raw: &str) -> Option<String> {
         let p = raw.strip_prefix("file://").unwrap_or(raw);
-        let p = p.strip_prefix(&self.repo).unwrap_or(p).trim_start_matches("./");
+        // A crate whose `[lib] path` climbs out of it names its files `core/../src/a.rs`.
+        let p = crate::workspace::fold(Path::new(p)).to_string_lossy().into_owned();
+        let p = p.strip_prefix(&self.repo).unwrap_or(&p);
         if p.starts_with('/') {
             return None; // outside the repository: std, dependencies
         }
@@ -870,7 +872,7 @@ pub(crate) mod t {
             preset = "rust"
             test_command = "cp {r}/junit.xml {r}/lcov.info \"$SLIMFIT_OUT\" && printf 'calc::tests::slow\\n0m0.001s 0m0.001s\\n0m0.600s 0m0.025s\\n' > \"$SLIMFIT_OUT/test-cpu/slow\""
             tests_report = {{ format = "junit", path = "$SLIMFIT_OUT/junit.xml" }}
-            mutants_command = "f() {{ case \" $* \" in *\" --list \"*) echo \"$@\" > \"$SLIMFIT_OUT/list-args\"; cat {r}/mutants.list.json;; *) echo \"$@\" > \"$SLIMFIT_OUT/args\"; mkdir -p \"$SLIMFIT_OUT/mutants.out\"; cp {r}/outcomes.json \"$SLIMFIT_OUT/mutants.out\";; esac; }}; f"
+            mutants_command = "f() {{ case \" $* \" in *\" --list-files \"*) cat {r}/mutants.files.txt;; *\" --list \"*) echo \"$@\" > \"$SLIMFIT_OUT/list-args\"; cat {r}/mutants.list.json;; *) echo \"$@\" > \"$SLIMFIT_OUT/args\"; mkdir -p \"$SLIMFIT_OUT/mutants.out\"; cp {r}/outcomes.json \"$SLIMFIT_OUT/mutants.out\";; esac; }}; f"
             "#
         ))
         .unwrap();
@@ -1239,6 +1241,9 @@ pub(crate) mod t {
         assert_eq!(r.resolve("/r/svc/other/a.go").as_deref(), Some("svc/other/a.go"));
         assert_eq!(r.resolve("com/x/A.kt").as_deref(), Some("app/src/main/kotlin/com/x/A.kt"));
         assert_eq!(r.resolve("/rustc/library/core/src/x.rs"), None);
+        // By the file it reaches, not the longest suffix its text shares.
+        assert_eq!(r.resolve("/r/svc/other/x/../a.go").as_deref(), Some("svc/other/a.go"));
+        assert_eq!(r.resolve("./svc/other/x/../a.go").as_deref(), Some("svc/other/a.go"));
     }
 
     /// A later suite's span loses only the lines an earlier suite leaves

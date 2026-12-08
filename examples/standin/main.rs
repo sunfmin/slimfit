@@ -298,6 +298,10 @@ fn cargo(sub: &str, args: &[String], dir: &Path, reports: &Path, own_outcomes: b
         }
         "mutants" => {
             let out = PathBuf::from(need(args, "--output")?);
+            // Every file, as it names them, whatever the diff.
+            if args.iter().any(|a| a == "--list-files") {
+                return Ok(Work { stdout: Some("mutants.files.txt".into()), ..Work::default() });
+            }
             let lines = match value(args, "--in-diff") {
                 Some(diff) => {
                     let text = std::fs::read_to_string(&diff).map_err(|e| format!("--in-diff {diff}: {e}"))?;

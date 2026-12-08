@@ -1,0 +1,33 @@
+test other	work::tests::doubles
+SF:/REPO/crates/other/src/work.rs
+FNDA:1,_RNvNtCsdsDBlXd5sdB_5other4work5twice
+FNDA:1,_RNvNtNtCsdsDBlXd5sdB_5other4work5testss_7doubles
+DA:1,1
+DA:2,1
+DA:3,1
+DA:8,1
+DA:9,1
+DA:10,1
+end_of_record
+test server-core	work::tests::is_late
+SF:/REPO/crates/server/core/../src/work.rs
+FNDA:1,_RNvNtNtCsxkanq1dsAg_11server_core4work5testss_7is_late
+FNDA:1,_RNvNtCsxkanq1dsAg_11server_core4work4late
+DA:5,1
+DA:6,1
+DA:7,1
+DA:17,1
+DA:18,1
+DA:19,1
+end_of_record
+test server-core	work::tests::adds
+SF:/REPO/crates/server/core/../src/work.rs
+FNDA:1,_RNvNtNtCsxkanq1dsAg_11server_core4work5testss_4adds
+FNDA:1,_RNvNtCsxkanq1dsAg_11server_core4work3add
+DA:1,1
+DA:2,1
+DA:3,1
+DA:12,1
+DA:13,1
+DA:14,1
+end_of_record

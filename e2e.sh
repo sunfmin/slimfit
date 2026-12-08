@@ -311,6 +311,43 @@ case " $langs " in *" rust "*)
         || { echo "e2e rust-loop: the failure does not name cargo's error" >&2; cat "$out/alone.json"; exit 1; }
       echo "e2e rust-loop: ok ($(( $(date +%s) - start ))s)"
     ) || { echo "e2e rust-loop: FAILED"; failed=1; }
+    # testdata/rust-climbs: a suite whose member server-core has its sources
+    # at `[lib] path = "../src/core.rs"`, which cargo-mutants names
+    # crates/server/core/../src/*.rs, beside a crate with a src/work.rs of its
+    # own. After a change to add's and late's lines:
+    #   check --mutants                → lists their mutants, at the file's path
+    #   check --mutants <2 picks>      → add's killed and late's survived, each
+    #                                    run with its function's one test
+    #   check --sample 1 --target base → its drawn mutant, of that file, built
+    dir="$work/rust-climbs" out="$work/rust-climbs.out"
+    mkdir "$out" && cp -R testdata/rust-climbs "$dir"
+    (
+      cd "$dir"
+      rm -rf reports
+      commit() { git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm "$1"; }
+      start=$(date +%s)
+      git init -q && commit sample
+      "$bin" init >/dev/null 2>"$out/init.log" || { tail -20 "$out/init.log"; exit 1; }
+      commit slimfit && git branch base
+      file=cli/crates/server/src/work.rs
+      perl -pi -e 's/^    (x \+ y|age > 7)$/    $1 \/\/ a change/' $file
+      "$bin" check --mutants >"$out/list.json" 2>"$out/list.log" || { tail -20 "$out/list.log"; exit 1; }
+      json "sorted({(c['file'], c['function']) for c in d['candidates']['cli']})" <"$out/list.json" \
+        | grep -qxF "[('$file', 'add'), ('$file', 'late')]" \
+        || { echo "e2e rust-climbs: the changed lines' mutants are not listed" >&2; cat "$out/list.json"; exit 1; }
+      named() { json "[c['name'] for c in d['candidates']['cli'] if c['name'].endswith('$1')][0]" <"$out/list.json"; }
+      add=$(named "replace + with - in add") late=$(named "replace > with >= in late")
+      "$bin" check --mutants "$add" "$late" --why "its sum" "its bound" >"$out/change.json" 2>"$out/change.log" || :
+      json "[p['outcome'] for p in d['mutated']['cli']['picks']]" <"$out/change.json" | grep -qx "\['killed', 'survived'\]" \
+        && [ "$(cat .slimfit/out/cli/mutants.out/log/*.log | grep -c "^slimfit: crates/server/src/work.rs:[0-9]*: 1 of 3 tests run its function")" = 2 ] \
+        || { echo "e2e rust-climbs: the picks did not run as their tests say" >&2; cat "$out/change.json"; tail -20 "$out/change.log"; exit 1; }
+      commit "a change"
+      "$bin" check --sample 1 --target base >"$out/sample.json" 2>"$out/sample.log" || :
+      json "[(m['name'].split(':')[0], m['outcome'] in ('killed', 'survived')) for m in d['sampled']['record']['drawn']['cli']][-1]" <"$out/sample.json" \
+        | grep -qxF "('crates/server/core/../src/work.rs', True)" \
+        || { echo "e2e rust-climbs: the sample did not draw and build one" >&2; cat "$out/sample.json"; tail -20 "$out/sample.log"; exit 1; }
+      echo "e2e rust-climbs: ok ($(( $(date +%s) - start ))s)"
+    ) || { echo "e2e rust-climbs: FAILED"; failed=1; }
   fi ;;
 esac
 exit $failed

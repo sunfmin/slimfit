@@ -712,7 +712,7 @@ mod answer_tests {
         cfg.suites[0].overrides.test_command = Some(format!("{test} && {reach}"));
         cfg.suites[0].overrides.mutants_tests = Some(crate::config::MutantTests::All);
         cfg.suites[0].overrides.mutants_command = Some(format!(
-            "f() {{ case \" $* \" in *\" --list \"*) cp \"$2\" \"$SLIMFIT_OUT/listed.diff\"; cat {r}/mutants.list.json;; \
+            "f() {{ case \" $* \" in *\" --list-files \"*) cat {r}/mutants.files.txt;; *\" --list \"*) cp \"$2\" \"$SLIMFIT_OUT/listed.diff\"; cat {r}/mutants.list.json;; \
              *) mkdir -p \"$SLIMFIT_OUT/mutants.out\"; if grep -q 'fn adult()' src/lib.rs; then o={r}/outcomes.json; \
              else o={gone}; fi; cp \"$o\" \"$SLIMFIT_OUT/mutants.out/outcomes.json\";; esac; }}; f"
         ));
