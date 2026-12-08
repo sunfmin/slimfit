@@ -149,6 +149,8 @@ def listed(turtles, diff, test_args):
 # Where slimfit has turtles, and the moon it starts, looked for: PATH, as it
 # runs this, ends in the last two.
 PLACES = "{MOON_PLACES}"
+# What the `--help` of the turtles slimfit pins prints, and no other's.
+BUILD = "{TURTLES_BUILD}"
 
 # turtles' outcomes, as cargo-mutants names them.
 OUTCOMES = {"KILLED": "CaughtMutant", "SURVIVED": "MissedMutant", "UNVIABLE": "Unviable", "TIMEOUT": "Timeout"}
@@ -174,9 +176,9 @@ def main(args):
         fail("--turtles <moon install's arguments>, --output <file> and --in-diff <diff> are needed: nothing mutates the whole codebase")
     turtles = shutil.which("turtles")
     helped = subprocess.run([turtles, "--help"], capture_output=True, text=True) if turtles else None
-    if not helped or "--only" not in helped.stdout + helped.stderr:
-        found = f"{turtles}, without `--only`" if turtles else "none " + PLACES
-        fail(f"our fork of turtles, which runs mutants by id (`--only`), is needed, found {found}: `moon install {spec}`")
+    if not helped or BUILD not in helped.stdout + helped.stderr:
+        found = f"{turtles}, another build" if turtles else "none " + PLACES
+        fail(f"our fork of turtles ({BUILD!r} in its `--help`) is needed, found {found}: `moon install {spec}`")
     test_args = os.environ.get("SLIMFIT_TEST_ARGS", "")
     text = Path(diff).read_text()
     if git_diff(text) != text:

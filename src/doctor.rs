@@ -30,7 +30,7 @@ pub enum Kind {
     NoTarget,
     /// The host is busy, by its 1-minute load (see [host load](help:host-load)): what runs now runs slow, so wall times measured now (a gate's, a mutants run's) are high. `test_seconds` is CPU time and rises less, and bounds nothing. Fix: time costs when the host is quiet.
     HostBusy,
-    /// A tool a suite's commands run is not installed on this host, or is a build without what they run (a turtles without our fork's `--only`): the command that needs it fails. Fix: install it as the finding says.
+    /// A tool a suite's commands run is not installed on this host, or is another build than they need (a turtles that is not the build of our fork slimfit pins): the command that needs it fails. Fix: install it as the finding says.
     ToolMissing,
 }
 
@@ -133,8 +133,8 @@ struct Tool {
     needle: &'static str,
     /// The executable that must be found; `None`: a JDK.
     exe: Option<&'static str>,
-    /// What the executable's `--help` must print, where another build of
-    /// it lacks what the preset runs.
+    /// What the executable's `--help` must print, where the preset needs
+    /// one build of it.
     help: Option<&'static str>,
     install: &'static str,
 }
@@ -163,8 +163,8 @@ const TOOLS: &[Tool] = &[
     tool("npx ", Some("npx"), "install Node.js: `brew install node`"),
     tool("uv run", Some("uv"), "`brew install uv`"),
     tool("moon ", Some("moon"), "install MoonBit: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`"),
-    // The MoonBit preset's mutants tool: our fork, which runs mutants by id, as its driver checks (ADR 0023).
-    Tool { help: Some(crate::tools::TURTLES_FLAG), ..tool("turtles", Some("turtles"), "`moon install {TURTLES}`") },
+    // The MoonBit preset's mutants tool: the pinned build of our fork, as its driver checks (ADR 0023).
+    Tool { help: Some(crate::tools::TURTLES_BUILD), ..tool("turtles", Some("turtles"), "`moon install {TURTLES}`") },
     tool("gradlew", None, "`brew install openjdk@21`, then set `JAVA_HOME` to it"),
 ];
 
@@ -426,7 +426,9 @@ fn tools(suites: &[Suite], host: &Host) -> Vec<Finding> {
                 let exe = t.exe.and_then(|e| find(&path, e));
                 let lacks = match (&exe, t.help) {
                     (None, _) if t.exe.is_some() || !host.jdk => "is not installed",
-                    (Some(e), Some(flag)) if !helps(e, flag) => &format!("has no `{flag}`"),
+                    (Some(e), Some(build)) if !helps(e, build) => {
+                        &format!("is another build (no `{build}` in its `--help`)")
+                    }
                     _ => continue,
                 };
                 seen.push(name);
@@ -472,9 +474,9 @@ mod tests {
         for t in TOOLS.iter().filter_map(|t| t.exe) {
             install(bin.path(), t);
         }
-        // Our fork of turtles, whose help names the flag the preset runs.
+        // The pinned build of our fork of turtles, which its help names.
         let turtles = bin.path().join("turtles");
-        std::fs::write(&turtles, format!("#!/bin/sh\necho '{}'\n", crate::tools::TURTLES_FLAG)).unwrap();
+        std::fs::write(&turtles, format!("#!/bin/sh\necho '{}'\n", crate::tools::TURTLES_BUILD)).unwrap();
         bin
     }
 
@@ -690,18 +692,21 @@ mod tests {
         }
     }
 
-    /// mooncakes' turtles has the fork's version but not its `--only`: it
-    /// is named, with the fork's install as the fix.
+    /// mooncakes' turtles and the fork's earlier build, which has `--only`,
+    /// have the pinned build's version: each is named, with the pinned
+    /// build's install as the fix.
     #[test]
-    fn a_turtles_without_the_forks_flag_is_named() {
+    fn a_turtles_of_another_build_is_named() {
         let r = repo(&[(config::FILE, "[[suite]]\nname = \"s\"\npreset = \"moonbit\"\n")]);
         let bin = every_tool();
         let h = host(&bin);
-        assert_eq!(kinds(&diagnose(r.path(), &h)), vec![], "the fork");
-        install(bin.path(), "turtles");
-        let f = diagnose(r.path(), &h);
-        assert_eq!(kinds(&f), vec![Kind::ToolMissing], "{f:#?}");
-        assert!(f[0].what.starts_with("turtles has no `--only`"), "{f:#?}");
-        assert_eq!(f[0].fix, format!("`moon install {}`", crate::tools::TURTLES));
+        assert_eq!(kinds(&diagnose(r.path(), &h)), vec![], "the pinned build");
+        for help in ["--list", "--list --only <IDS>"] {
+            std::fs::write(bin.path().join("turtles"), format!("#!/bin/sh\necho '{help}'\n")).unwrap();
+            let f = diagnose(r.path(), &h);
+            assert_eq!(kinds(&f), vec![Kind::ToolMissing], "{help}: {f:#?}");
+            assert!(f[0].what.starts_with("turtles is another build"), "{f:#?}");
+            assert_eq!(f[0].fix, format!("`moon install {}`", crate::tools::TURTLES));
+        }
     }
 }
