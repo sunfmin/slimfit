@@ -4,16 +4,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "0a08d5b7f8093e5b557aca6a9a2b890075f75c4d" }
+agent-help.workspace = true
 anyhow = "1.0.104"
-clap = { version = "4.6.8", features = ["derive", "wrap_help"] }
+clap.workspace = true
 globset = "0.4.21"
 libc = "0.2.191"
 quick-xml = "0.42.0"
 rustc-demangle = "0.1.28"
 slimfit-core = { path = "crates/slimfit-core" }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde.workspace = true
+serde_json.workspace = true
 toml = "1.2.1"
 tree-sitter = "0.27.2"
 tree-sitter-go = "0.25.0"
@@ -39,3 +39,8 @@ members = ["crates/slimfit-core"]
 flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
+# What more than one crate takes.
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "0a08d5b7f8093e5b557aca6a9a2b890075f75c4d" }
+clap = { version = "4.6.8", features = ["derive", "wrap_help"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"

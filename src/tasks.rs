@@ -13,60 +13,9 @@ use crate::test_shape::Shape;
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::{Value, json};
+pub use slimfit_core::TaskKind;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
-
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum, agent_help::Help)]
-#[serde(rename_all = "kebab-case")]
-pub enum TaskKind {
-    /// A test fails. Fix it first; nothing else is measured honestly.
-    #[value(verbatim_doc_comment)]
-    FailingTest,
-    /// The change adds source lines or removes tests and no record of its mutants: the gate's `check` fails until it does (see [what the gate holds](help:mutants-scope)). Ask a second agent to pick the listed mutants worth running, as many as the diff calls for, never yourself (see [the picker](help:picker)), run its picks, and ratchet with who picked; or record its why when none is worth one.
-    #[value(verbatim_doc_comment)]
-    PickMutants,
-    /// The change adds more than `growth_allowance` source lines net and no growth record: the gate's `check` fails until it does. Cut what you can, then ask a second agent, never yourself, whether it could be smaller (see [the reviewer](help:reviewer)), do or answer what it names, and ratchet with its verdict.
-    #[value(verbatim_doc_comment)]
-    JustifyGrowth,
-    /// Lines no test runs, in any suite: a line one suite runs is tested for every suite that counts its file, and a span part of which another suite runs is proposed for the rest; lines no suite runs are proposed once, by the first suite (in `slimfit.toml`'s order) that counts them. Each suite's `uncovered_lines` stays its own. No caller: delete them. A user path needs them: test it through its module's interface, with a fast test that asserts what the lines decide; a test that only runs them is no fix. A feature nobody uses: don't delete it, escalate: that is a product decision. Lines that run only against the real host or the real program, where a fast test could only run them: keep them (`slimfit keep <file>:<start>-<end>`). `uncovered_lines` is a trend, not a bound: these tasks, not `check`, are how it falls.
-    #[value(verbatim_doc_comment)]
-    Uncovered,
-    /// Coverage proposes a test whose every source line another test runs too, some past both binaries' shared setup (a test of setup alone, such as one reading a shipped file, gives coverage no evidence), or whose lines mostly overlap another's. Overlap leaves out the lines more than {const:COMMON_LINES} of a test binary's tests run (its shared setup; a package or test file where tests have no binary), so two tests overlap by what they run past it. A task is one test file with every candidate whose test is in it, files with the most CPU seconds to save first: read the file once and decide each candidate as its `class` says: delete it (`asserts-contained`), merge its group into one table-driven test (`same-shape`), or by both tests' assertions delete it, merge the two, or keep it (`slimfit keep`) (`read`). Only where the test run records coverage per test ({const:PER_TEST}); runs no mutant, but a delete or a merge then owes picks over the lines the removed test ran (a `pick-mutants` task).
-    #[value(verbatim_doc_comment)]
-    RedundantTest,
-    /// One test holds a large share of the suite's `test_seconds`, by its CPU time. Make it cheaper without testing less, or merge it into faster ones. A test whose time is what it checks (a real process, a real timeout, a real host program), so that cheaper would test less: keep it (`slimfit keep <test> --kind slow-test`).
-    #[value(verbatim_doc_comment)]
-    SlowTest,
-    /// A trend rose past its noise (first-parent commits that wrote the baseline are its landings): over the suite's last landings (at most {const:TREND_LANDINGS} back, at least {const:TREND_MIN} of them), from the first to the last; or from its reference, the median of the {const:TREND_LANDINGS} landings from {const:TREND_DAYS} days before the last (from the oldest, in a shorter history), to the median of the last ones, so a slow climb no {const:TREND_LANDINGS} landings show is one too. The noise: `uncovered_lines` as measured by more than `coverage_slack`, `test_seconds` by more than {const:TIME_NOISE} (load moves CPU time nearly that far on an unchanged tree). The baseline keeps the lowest, so no `check` sees a run of rises: this task is how it shows, and no bound holds it. `evidence.landings` and `evidence.reference_landings` name them, `evidence.reference` and `evidence.now` the medians; `evidence.spans` the uncovered spans holding a line added since the first landing read, or `evidence.tests` the tests in files changed since, slowest first. Lower it as an `uncovered` or `slow-test` task says, or judge the risen level worth what it bought and accept it (`slimfit keep <suite>:<metric> --kind rising-trend`, `evidence.keep`): the task stays away until the trend rises past that level by its noise.
-    #[value(verbatim_doc_comment)]
-    RisingTrend,
-    /// A mutant no test notices. Assert the behaviour through the interface with a fast test, or simplify the code away. A sampled one that is equivalent (no input tells the mutated code from the original, so no test can kill it): keep it (`slimfit keep --mutant <name>`). Its `evidence.source` says who chose it: `picker`, a second agent's pick of the change, from a `slimfit check --mutants <name>...` of this tree; `sampled`, drawn by `slimfit check --sample` from a promotion's range (see [the sample](help:sample)).
-    #[value(verbatim_doc_comment)]
-    SurvivingMutant,
-    /// A big file that keeps changing: a proposal from size and churn, not a verdict. Load the codebase-design and improve-codebase-architecture skills and decide: design the deeper interface first, then move to it one passing step at a time; or keep it as it is (`slimfit keep <file>`).
-    #[value(verbatim_doc_comment)]
-    Deepen,
-}
-
-impl TaskKind {
-    /// The command that must pass after a task of this kind is done.
-    pub fn accept(self) -> &'static str {
-        // Every kind's: the change it makes then picks its own mutants, as
-        // any change that adds source lines does (a pick-mutants task).
-        "slimfit check"
-    }
-
-    /// Every accept command, each once, in the order of the kinds.
-    pub fn accepts() -> Vec<&'static str> {
-        let mut out: Vec<&'static str> = Vec::new();
-        for k in <TaskKind as clap::ValueEnum>::value_variants() {
-            if !out.contains(&k.accept()) {
-                out.push(k.accept());
-            }
-        }
-        out
-    }
-}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Task {

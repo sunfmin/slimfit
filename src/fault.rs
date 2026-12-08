@@ -2,14 +2,8 @@
 //! command or edit that fixes it. `main` prints them as
 //! `{"error": [{"fault": ..., "fix": ...}, ...]}`.
 
-use serde::Serialize;
+pub use slimfit_core::Fault;
 use std::fmt;
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Fault {
-    pub fault: String,
-    pub fix: String,
-}
 
 /// The faults a command found before it gave up: an error that carries them.
 #[derive(Debug)]

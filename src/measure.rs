@@ -30,7 +30,7 @@ pub const OUT: &str = ".slimfit/out";
 pub fn refusals_help() -> String {
     format!(
         "It refuses with exit {} and `{{\"error\": [{{\"fault\": \"...\", \"fix\": \"...\"}}, ...]}}`: every fault it found at once, each with the `fix` that clears it. Faults: a bad command line; not in a git repository; no `slimfit.toml` (`slimfit init` writes one), or one that is not valid; a `.slimfit/baseline.json` it cannot read; a suite's tool missing, or writing no report: the fault names the report it looked for (`no tests_report at ...`) and ends with the command's log. A failing test is measured, not refused: it counts in `failures`.",
-        crate::EXIT_ERROR
+        slimfit_core::EXIT_ERROR
     )
 }
 

@@ -1,10 +1,10 @@
 //! The command line, read against the manual: its commands and flags, the
-//! manual's pages and topics, and what slimfit exits with.
+//! manual's pages and topics.
 
-use crate::{config, doctor, fault, growth, keep, landing, measure, model, ratchet, report, select, tasks};
-use agent_help::{Help, Topic};
-use anyhow::Result;
+use crate::{config, doctor, growth, keep, landing, measure, model, ratchet, report, select, tasks};
+use agent_help::{All, DryRun, Help, Topic};
 use clap::{FromArgMatches, Parser, Subcommand};
+use slimfit_core::{Answer, Command, EXIT_ERROR, EXIT_OK, EXIT_VIOLATION, GrowthArgs, Request};
 use std::path::PathBuf;
 
 /// Keeps a codebase small and its tests few, fast and strong.
@@ -44,14 +44,14 @@ struct Cli {
 
 /// The repository a command works on; every command but `help` takes it.
 #[derive(clap::Args)]
-pub(crate) struct At {
+struct At {
     /// The repository to work on (default: the one containing the current directory).
     #[arg(long, verbatim_doc_comment)]
     repo: Option<PathBuf>,
 }
 
 #[derive(Subcommand)]
-pub(crate) enum Cmd {
+enum Cmd {
     /// Checks how slimfit is set up here and on this host; changes nothing.
     ///
     /// ## When to run it
@@ -118,7 +118,7 @@ pub(crate) enum Cmd {
         #[command(flatten)]
         at: At,
         #[command(flatten)]
-        dry_run: agent_help::DryRun,
+        dry_run: DryRun,
     },
     /// The next task to do, with its evidence and accept command.
     ///
@@ -166,7 +166,7 @@ pub(crate) enum Cmd {
         #[command(flatten)]
         at: At,
         #[command(flatten)]
-        all: agent_help::All,
+        all: All,
         /// Only tasks of this kind.
         #[arg(long, value_enum, verbatim_doc_comment)]
         kind: Option<tasks::TaskKind>,
@@ -299,7 +299,7 @@ pub(crate) enum Cmd {
         #[arg(long, verbatim_doc_comment)]
         fresh: bool,
         #[command(flatten)]
-        dry_run: agent_help::DryRun,
+        dry_run: DryRun,
         #[command(flatten)]
         against: Against,
     },
@@ -351,7 +351,7 @@ pub(crate) enum Cmd {
         #[arg(long, verbatim_doc_comment)]
         fresh: bool,
         #[command(flatten)]
-        dry_run: agent_help::DryRun,
+        dry_run: DryRun,
         #[command(flatten)]
         against: Against,
     },
@@ -388,7 +388,7 @@ pub(crate) enum Cmd {
         #[command(flatten)]
         growth: GrowthArgs,
         #[command(flatten)]
-        dry_run: agent_help::DryRun,
+        dry_run: DryRun,
     },
     /// Records that a candidate is kept as it is: a redundant test, a slow test, a file a deepen task proposed, an uncovered span, a sampled survivor that is an equivalent mutant, or the level a rising trend reached. It is not proposed again until it changes as below.
     ///
@@ -524,36 +524,10 @@ pub(crate) enum Cmd {
 
 /// The branch a command takes the change against, in place of `[check] target`.
 #[derive(clap::Args)]
-pub(crate) struct Against {
+struct Against {
     /// Take the change against this branch, in place of `[check] target`: all HEAD adds since their merge base. A repo that holds the record of mutants at its base branch (`[check] mutants_target`) lists, runs and records the picks of a promotion with it (see [what the gate holds](help:mutants-scope)).
     #[arg(long, value_name = "REF", verbatim_doc_comment)]
-    pub target: Option<String>,
-}
-
-/// The growth record `record-growth` writes, as its flags give it.
-#[derive(clap::Args, Default)]
-pub(crate) struct GrowthArgs {
-    /// The issue the change's growth serves (one line); kept in the growth record (see [the reviewer](help:reviewer)).
-    #[arg(long, value_name = "ISSUE", required = true, verbatim_doc_comment)]
-    pub serves: String,
-    /// What existing code you weighed reusing or deleting instead of adding (one line); kept in the growth record.
-    #[arg(long, value_name = "WHAT", required = true, verbatim_doc_comment)]
-    pub considered: String,
-    /// The reviewer's verdict that the change cannot be smaller, with its why (one line).
-    #[arg(long, value_name = "WHY", required_unless_present = "cut", conflicts_with = "cut", verbatim_doc_comment)]
-    pub as_is: Option<String>,
-    /// What the reviewer named to cut (one line); needs `--answer`.
-    #[arg(long, value_name = "WHAT", requires = "answer", verbatim_doc_comment)]
-    pub cut: Option<String>,
-    /// What you did about each cut `--cut` names, or why not (one line).
-    #[arg(long, value_name = "WHAT", requires = "cut", verbatim_doc_comment)]
-    pub answer: Option<String>,
-    /// Who judged the growth: the second agent, by an id its caller gives, such as its session id with harness and model; kept in the growth record. It must differ from `--author`.
-    #[arg(long, value_name = "ID", required = true, verbatim_doc_comment)]
-    pub reviewer: String,
-    /// Who made the change, by an id given as `--reviewer`'s is; kept in the growth record.
-    #[arg(long, value_name = "ID", required = true, verbatim_doc_comment)]
-    pub author: String,
+    target: Option<String>,
 }
 
 #[doc = include_str!("help/config.md")]
@@ -594,7 +568,7 @@ struct SampleTopic;
 #[doc = include_str!("help/dry-run.md")]
 #[derive(Topic)]
 #[topic(name = "dry-run")]
-struct DryRun;
+struct DryRunTopic;
 
 #[doc = include_str!("help/factorium.md")]
 #[derive(Topic)]
@@ -612,7 +586,7 @@ fn help() -> Help {
         .topic::<PickerTopic>()
         .topic::<ReviewerTopic>()
         .topic::<SampleTopic>()
-        .topic::<DryRun>()
+        .topic::<DryRunTopic>()
         .topic::<Factorium>()
         .table::<ratchet::Bound>("bound")
         .constant("EXIT_OK", EXIT_OK)
@@ -686,13 +660,6 @@ fn help() -> Help {
         .constant("SUITE_FIELDS", crate::preset::fields())
 }
 
-/// What an answer exits with, nothing left to do included.
-pub(crate) const EXIT_OK: i32 = 0;
-/// What a command that cannot finish exits with.
-pub(crate) const EXIT_ERROR: i32 = 2;
-/// What `check` exits with when a bound is violated.
-pub(crate) const EXIT_VIOLATION: i32 = 1;
-
 /// `items` as prose: `a`, `a and b`, `a, b and c`, with `conjunction` for "and".
 pub(crate) fn prose_list(items: impl IntoIterator<Item = String>, conjunction: &str) -> String {
     let mut items: Vec<String> = items.into_iter().collect();
@@ -711,14 +678,14 @@ fn languages_where(property: impl Fn(&config::Suite) -> bool) -> String {
     prose_list(presets.map(|p| p.language().to_string()), "and")
 }
 
-/// The command line: the repository it names (`--repo`) and its command.
+/// The command line as the `Request` it makes, or its refusal.
 /// `--help`, `-h` and `help [<topic>]` print the manual's answer and exit
 /// here, as clap does; a line clap refuses, or one asking for what is gone,
 /// is a fault with its fix.
-pub(crate) fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(Option<PathBuf>, Cmd)> {
+pub fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Request, Answer> {
     let args: Vec<std::ffi::OsString> = args.into_iter().collect();
     if args.iter().any(|a| a == "--all-mutants") {
-        return Err(fault::fault(
+        return Err(Answer::refused(
             "`--all-mutants` is gone: slimfit never mutates the whole codebase",
             "measure the change's mutants instead: `slimfit check --mutants` (then `slimfit next` for its tasks)",
         ));
@@ -726,7 +693,7 @@ pub(crate) fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
     if let Some(cmd) = args.iter().skip(1).find(|a| *a == "next" || *a == "ratchet" || *a == "record-mutants")
         && args.iter().any(|a| a == "--mutants")
     {
-        return Err(fault::fault(
+        return Err(Answer::refused(
             format!("`{}` takes no `--mutants`: mutants run one way, `slimfit check --mutants`", cmd.display()),
             format!(
                 "run `slimfit check --mutants` on your change at background priority; `slimfit {}` then reuses \
@@ -746,7 +713,7 @@ pub(crate) fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
             let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("For more"));
             let first = lines.next().unwrap_or_default().trim_start_matches("error: ").to_string();
             let hints: Vec<&str> = lines.collect();
-            return Err(fault::fault(
+            return Err(Answer::refused(
                 first,
                 format!(
                     "correct the command line{}; `slimfit --help` is the manual, `slimfit <command> --help` lists a \
@@ -756,19 +723,37 @@ pub(crate) fn read(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result
             ));
         }
     };
-    let at = match &cli.command {
-        Cmd::Doctor { at }
-        | Cmd::Init { at, .. }
-        | Cmd::Next { at, .. }
-        | Cmd::Check { at, .. }
-        | Cmd::Ratchet { at, .. }
-        | Cmd::RecordMutants { at, .. }
-        | Cmd::RecordGrowth { at, .. }
-        | Cmd::Keep { at, .. }
-        | Cmd::Report { at, .. } => at,
-        Cmd::Help { .. } => unreachable!("`parse` answers it"),
-    };
-    Ok((at.repo.clone(), cli.command))
+    Ok(cli.command.request())
+}
+
+impl Cmd {
+    /// The command as data.
+    fn request(self) -> Request {
+        let (at, command) = match self {
+            Cmd::Doctor { at } => (at, Command::Doctor),
+            Cmd::Init { at, dry_run } => (at, Command::Init { dry_run: dry_run.dry_run }),
+            Cmd::Next { at, all, kind, sample, fresh } => (at, Command::Next { all: all.all, kind, sample, fresh }),
+            Cmd::Check { at, mutants, function, why, sample, fresh, against } => {
+                (at, Command::Check { mutants, function, why, sample, fresh, target: against.target })
+            }
+            Cmd::Ratchet { at, loosen, reason, fresh, dry_run, against } => {
+                (at, Command::Ratchet { loosen, reason, fresh, dry_run: dry_run.dry_run, target: against.target })
+            }
+            Cmd::RecordMutants { at, no_mutants, picker, author, fresh, dry_run, against } => {
+                let (dry_run, target) = (dry_run.dry_run, against.target);
+                (at, Command::RecordMutants { no_mutants, picker, author, fresh, dry_run, target })
+            }
+            Cmd::RecordGrowth { at, growth, dry_run } => {
+                (at, Command::RecordGrowth { growth, dry_run: dry_run.dry_run })
+            }
+            Cmd::Keep { at, test, mutant, kind, reason } => (at, Command::Keep { test, mutant, kind, reason }),
+            Cmd::Report { at, commits, points, fresh, by, lines_only } => {
+                (at, Command::Report { commits, points, fresh, by, lines_only })
+            }
+            Cmd::Help { .. } => unreachable!("`parse` answers it"),
+        };
+        Request { repo: at.repo, command }
+    }
 }
 
 /// The command line, read against the manual. What `--help`, `-h` and

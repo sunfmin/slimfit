@@ -31,13 +31,15 @@ mod workspace;
 mod version;
 
 use anyhow::Result;
-use cli::{Cmd, EXIT_ERROR, EXIT_OK, EXIT_VIOLATION};
-use serde_json::json;
+use serde_json::{Value, json};
 use session::Session;
+use slimfit_core::{Answer, Command, Request};
+use std::io::Write;
+use std::process::ExitCode;
 
 agent_help::binary!("slimfit");
 
-fn main() {
+fn main() -> ExitCode {
     // Run as `cargo-nextest`, `moon` or `go` (first on PATH during a mutants run):
     // the shim that judges a mutant's tests (ADR 0007, 0018, 0023).
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
@@ -47,23 +49,25 @@ fn main() {
         Some(select::go::SHIM) => select::go::shim(args),
         _ => {}
     }
-    let (answer, code) = match run(args) {
-        Ok(done) => done,
-        Err(e) => (json!({ "error": fault::of(e) }), EXIT_ERROR),
-    };
-    println!("{}", serde_json::to_string_pretty(&answer).expect("json"));
-    std::process::exit(code);
+    let answer = cli::read(args).map_or_else(|refused| refused, handle);
+    let json = serde_json::to_value(&answer).expect("json");
+    // A reader that closed early is a quiet end.
+    let _ = writeln!(std::io::stdout().lock(), "{json:#}");
+    answer.exit().into()
 }
 
-/// The command line's answer and exit code (help and version print and exit
-/// here, as clap does).
-fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json::Value, i32)> {
-    let (repo, command) = cli::read(args)?;
-    let start = repo.unwrap_or(std::env::current_dir()?);
+/// Answers `request`.
+fn handle(request: Request) -> Answer {
+    let answer = run(request).and_then(|json| Ok(serde_json::from_value(json)?));
+    answer.unwrap_or_else(|e| Answer::Refused { error: fault::of(e) })
+}
+
+fn run(Request { repo, command }: Request) -> Result<Value> {
+    let start = repo.map_or_else(std::env::current_dir, Ok)?;
     let head = git::open(&start)?;
     let repo = head.top.clone();
     match command {
-        Cmd::Init { dry_run: agent_help::DryRun { dry_run }, .. } => {
+        Command::Init { dry_run } => {
             let mut writes = Writes { repo: &repo, dry_run, would: Default::default() };
             let created = !repo.join(config::FILE).exists();
             let cfg = if created {
@@ -92,27 +96,24 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             let suites = m.suites.iter().map(|s| (s.suite.clone(), s.metrics.clone())).collect();
             let base = ratchet::Baseline::next(&s.base, suites, &m);
             writes.put(ratchet::FILE, &ratchet::render(&base)?)?;
-            Ok((
-                writes.answer(json!({
-                    "config": if created { "written" } else { "kept" },
-                    "suites": s.cfg.suites.iter().map(|s| s.resolve()).collect::<Vec<_>>(),
-                    "baseline": base.suites,
-                    "next": "commit slimfit.toml, .slimfit/baseline.json and .gitignore; then `slimfit next`",
-                })),
-                EXIT_OK,
-            ))
+            Ok(writes.answer(json!({
+                "config": if created { "written" } else { "kept" },
+                "suites": s.cfg.suites.iter().map(|s| s.resolve()).collect::<Vec<_>>(),
+                "baseline": base.suites,
+                "next": "commit slimfit.toml, .slimfit/baseline.json and .gitignore; then `slimfit next`",
+            })))
         }
-        Cmd::Next { all: agent_help::All { all }, kind, fresh, sample, .. } => {
+        Command::Next { all, kind, fresh, sample } => {
             let s = Session::open(&head)?;
             let m = s.measure(measure::Options { fresh, ..Default::default() })?;
             let mut list = tasks::next(&repo, &s.tree, &s.cfg, &m, &s.base, kind)?;
             if sample.is_some() {
                 list.sample_moved();
             }
-            Ok((list.answer(all), EXIT_OK))
+            Ok(list.answer(all))
         }
-        Cmd::Check { mutants: Some(names), why, function, against, sample, .. } if names.is_empty() => {
-            let s = Session::open(&head)?.against(against.target);
+        Command::Check { mutants: Some(names), why, function, target, sample, .. } if names.is_empty() => {
+            let s = Session::open(&head)?.against(target);
             if sample.is_some() {
                 return Err(fault::fault(
                     "--sample with a listing (`--mutants` and no name)",
@@ -132,9 +133,9 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             answer["landing"] = serde_json::to_value(landing::hold(&repo, &s.cfg, &s.tree, false)?)?;
             answer["notes"] = measure::left_out(&s.cfg, "listed").into();
             answer["next"] = next.into();
-            Ok((answer, EXIT_OK))
+            Ok(answer)
         }
-        Cmd::Check { mutants, why, fresh, function, against, sample, .. } => {
+        Command::Check { mutants, why, fresh, function, target, sample } => {
             if !function.is_empty() {
                 return Err(fault::fault(
                     "--function with a mutant's name",
@@ -146,9 +147,9 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             }
             let s = Session::open(&head)?;
             if sample.is_some() {
-                measure::sample::refuse_outside_promotion(&repo, &s.cfg.check, against.target.as_deref())?;
+                measure::sample::refuse_outside_promotion(&repo, &s.cfg.check, target.as_deref())?;
             }
-            let s = s.against(against.target);
+            let s = s.against(target);
             let scope = measure::Mutants::of(mutants.unwrap_or_default(), why)?;
             let with_mutants = scope != measure::Mutants::None;
             let m =
@@ -169,14 +170,12 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             } else {
                 "slimfit next"
             };
-            let code = if v.ok { EXIT_OK } else { EXIT_VIOLATION };
-            Ok((
+            Ok(
                 json!({ "verdict": v, "landing": landing, "metrics": metrics_of(&m), "mutated": mutated_of(&m), "sampled": sampled, "next": next }),
-                code,
-            ))
+            )
         }
-        Cmd::Ratchet { loosen, reason, fresh, dry_run: agent_help::DryRun { dry_run }, against, .. } => {
-            let s = Session::open(&head)?.against(against.target);
+        Command::Ratchet { loosen, reason, fresh, dry_run, target } => {
+            let s = Session::open(&head)?.against(target);
             let old = &s.base;
             // Timed as a gate times it: a test run inside `--mutants` takes the
             // time of one of the same files, or runs again (slimfit#74).
@@ -202,27 +201,16 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             } else {
                 "nothing to ratchet: the baseline already holds this measurement; `slimfit next`"
             };
-            Ok((
-                writes.answer(json!({
-                    "changed": changed,
-                    "baseline": new.suites,
-                    "loosened": new.loosened,
-                    "sample": sample.map(|(path, _)| path),
-                    "next": next,
-                })),
-                EXIT_OK,
-            ))
+            Ok(writes.answer(json!({
+                "changed": changed,
+                "baseline": new.suites,
+                "loosened": new.loosened,
+                "sample": sample.map(|(path, _)| path),
+                "next": next,
+            })))
         }
-        Cmd::RecordMutants {
-            no_mutants,
-            picker,
-            author,
-            fresh,
-            dry_run: agent_help::DryRun { dry_run },
-            against,
-            ..
-        } => {
-            let s = Session::open(&head)?.against(against.target);
+        Command::RecordMutants { no_mutants, picker, author, fresh, dry_run, target } => {
+            let s = Session::open(&head)?.against(target);
             // Untimed: the picks' own run is recorded as it is, its tests not run again.
             let m = s.measure(measure::Options { fresh, dry_run, ..Default::default() })?;
             let (path, text) = landing::record_mutants(&s, &m, no_mutants, &picker, &author)?;
@@ -231,42 +219,35 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             if !dry_run && answer["changed"] == true {
                 landing::forget_firsts(&repo)?;
             }
-            Ok((answer, EXIT_OK))
+            Ok(answer)
         }
-        Cmd::RecordGrowth { growth, dry_run: agent_help::DryRun { dry_run }, .. } => {
+        Command::RecordGrowth { growth, dry_run } => {
             let s = Session::open(&head)?;
             let lines = landing::hold(&repo, &s.cfg, &s.tree, false)?.map_or(0, |h| h.growth);
-            let (path, text) = landing::file_in(growth::DIR, &growth.record(&s.tree.wt.key, lines)?)?;
-            Ok((
-                record(&repo, dry_run, &path, &text, "commit .slimfit/growth/ with the change; then `slimfit next`")?,
-                EXIT_OK,
-            ))
+            let (path, text) = landing::file_in(growth::DIR, &growth::Record::of(&growth, &s.tree.wt.key, lines)?)?;
+            Ok(record(&repo, dry_run, &path, &text, "commit .slimfit/growth/ with the change; then `slimfit next`")?)
         }
-        Cmd::Keep { test, mutant, kind, reason, .. } => {
+        Command::Keep { test, mutant, kind, reason } => {
             let mut s = Session::open(&head)?;
             let measurement = keep::record(&mut s, test, mutant, kind, reason)?;
             std::fs::write(repo.join(ratchet::FILE), ratchet::render(&s.base)?)?;
-            Ok((
-                json!({
-                    "kept": s.base.kept,
-                    "kept_files": s.base.kept_files,
-                    "kept_spans": s.base.kept_spans,
-                    "kept_mutants": s.base.kept_mutants,
-                    "kept_levels": s.base.kept_levels,
-                    "measurement": measurement,
-                    "next": "commit .slimfit/baseline.json; then `slimfit next`",
-                }),
-                EXIT_OK,
-            ))
+            Ok(json!({
+                "kept": s.base.kept,
+                "kept_files": s.base.kept_files,
+                "kept_spans": s.base.kept_spans,
+                "kept_mutants": s.base.kept_mutants,
+                "kept_levels": s.base.kept_levels,
+                "measurement": measurement,
+                "next": "commit .slimfit/baseline.json; then `slimfit next`",
+            }))
         }
-        Cmd::Doctor { .. } => {
+        Command::Doctor => {
             let host = doctor::Host::current();
             let findings = doctor::diagnose(&repo, &host);
             let next = findings.first().map_or("slimfit next".to_string(), |f| f.fix.clone());
-            Ok((json!({ "findings": findings, "host": host, "next": next }), EXIT_OK))
+            Ok(json!({ "findings": findings, "host": host, "next": next }))
         }
-        Cmd::Help { .. } => unreachable!("`cli::read` answers it"),
-        Cmd::Report { commits, points, fresh, by, lines_only, .. } => {
+        Command::Report { commits, points, fresh, by, lines_only } => {
             let s = Session::open(&head)?;
             let globs = report::By::new(&by)?;
             let (lines, by_dir) = report::lines(&repo, &s.cfg, &globs)?;
@@ -290,7 +271,7 @@ fn run(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<(serde_json
             if !by.is_empty() {
                 answer["by"] = json!(by_dir);
             }
-            Ok((answer, EXIT_OK))
+            Ok(answer)
         }
     }
 }
@@ -395,22 +376,20 @@ mod gitignore_tests {
 
 #[cfg(test)]
 mod answer_tests {
-    use super::{fault::Fault, run};
+    use super::{fault::Fault, handle};
     use crate::growth;
     use crate::measure::t::{git, sample_repo};
     use crate::model::MutantStatus;
     use serde_json::{Value, json};
+    use slimfit_core::Answer;
     use std::path::Path;
 
-    fn slimfit(repo: &Path, args: &str) -> anyhow::Result<(Value, i32)> {
-        let mut all: Vec<std::ffi::OsString> = vec!["slimfit".into()];
-        all.extend(args.split_whitespace().map(Into::into));
-        all.extend(["--repo".into(), repo.into()]);
-        run(all)
+    fn slimfit(repo: &Path, args: &str) -> Result<(Value, u8), Vec<Fault>> {
+        slimfit_args(repo, &args.split_whitespace().collect::<Vec<_>>())
     }
 
     fn faults(repo: &Path, args: &str) -> Vec<Fault> {
-        crate::fault::of(slimfit(repo, args).unwrap_err())
+        slimfit(repo, args).unwrap_err()
     }
 
     /// Each fault of a command line, a place and a repo carries its fix;
@@ -461,11 +440,14 @@ mod answer_tests {
     }
 
     /// `slimfit` with `args` as given, spaces in them kept.
-    fn slimfit_args(repo: &Path, args: &[&str]) -> anyhow::Result<(Value, i32)> {
+    fn slimfit_args(repo: &Path, args: &[&str]) -> Result<(Value, u8), Vec<Fault>> {
         let mut all: Vec<std::ffi::OsString> = vec!["slimfit".into()];
         all.extend(args.iter().map(Into::into));
         all.extend(["--repo".into(), repo.into()]);
-        run(all)
+        match crate::cli::read(all).map_or_else(|refused| refused, handle) {
+            Answer::Refused { error } => Err(error),
+            answer => Ok((serde_json::to_value(&answer).unwrap(), answer.exit())),
+        }
     }
 
     /// The gate's plain `check` holds a landing that adds source lines to a
@@ -486,7 +468,7 @@ mod answer_tests {
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "adopt"]);
         git(repo, &["branch", "target"]);
-        let held = |want: i32| {
+        let held = |want: u8| {
             let (out, code) = slimfit(repo, "check").unwrap();
             assert_eq!(code, want, "{out:#}");
             out
@@ -508,7 +490,7 @@ mod answer_tests {
         assert_eq!(listed["candidates"]["rust"], serde_json::json!([]), "{listed:#}");
         assert!(listed["next"].as_str().unwrap().starts_with("no mutant of the change to pick"), "{listed:#}");
         add("src/lib.rs", "\npub fn a_one() -> u8 {\n    1\n}\n");
-        let out = held(crate::EXIT_VIOLATION);
+        let out = held(slimfit_core::EXIT_VIOLATION);
         let v = &out["verdict"]["violations"][0];
         assert_eq!((v["metric"].as_str(), v["current"].as_f64()), (Some("unrecorded_mutants"), Some(3.0)), "{out:#}");
         assert!(v["fix"].as_str().unwrap().contains("slimfit check --mutants <name>... --why <why>..."), "{v:#}");
@@ -547,7 +529,7 @@ mod answer_tests {
         assert!(text.contains("\"picker\": \"p\"") && text.contains("\"author\": \"a\""), "{text}");
         // A record with a picker other than its author passes the gate; the change is the branch's, committed.
         commit("a");
-        assert_eq!(held(crate::EXIT_OK)["landing"]["records"], serde_json::json!([record]));
+        assert_eq!(held(slimfit_core::EXIT_OK)["landing"]["records"], serde_json::json!([record]));
 
         // Another branch records that nothing in its change is worth a mutant.
         git(repo, &["checkout", "-qb", "b", "target"]);
@@ -558,7 +540,7 @@ mod answer_tests {
         let unnamed = repo.join(crate::landing::DIR).join("unnamed.json");
         std::fs::write(&unnamed, r#"{"none":"mine","picker":"a","author":"a"}"#).unwrap();
         git(repo, &["add", "-A"]);
-        let fix = held(crate::EXIT_VIOLATION)["verdict"]["violations"][0]["fix"].clone();
+        let fix = held(slimfit_core::EXIT_VIOLATION)["verdict"]["violations"][0]["fix"].clone();
         assert!(fix.as_str().unwrap().contains("no record of its mutants that names a picker other"), "{fix}");
         git(repo, &["rm", "-qf", &unnamed.to_string_lossy()]);
         assert!(faults(repo, "record-mutants --no-mutants")[0].fault.contains("a value is required"));
@@ -572,10 +554,10 @@ mod answer_tests {
         let text = std::fs::read_to_string(repo.join("src/b.rs")).unwrap();
         std::fs::write(repo.join("src/b.rs"), text.replace("    2\n}\n", "    3\n}\n")).unwrap();
         commit("b");
-        held(crate::EXIT_OK);
+        held(slimfit_core::EXIT_OK);
         git(repo, &["checkout", "-q", "a"]);
         git(repo, &["merge", "-q", "--no-edit", "b"]);
-        let out = held(crate::EXIT_OK);
+        let out = held(slimfit_core::EXIT_OK);
         assert_eq!(
             (out["landing"]["lines"].as_u64(), out["landing"]["records"].as_array().unwrap().len()),
             (Some(6), 2)
@@ -626,7 +608,7 @@ mod answer_tests {
         git(repo, &["commit", "-qm", "adopt"]);
         git(repo, &["branch", "base"]);
         git(repo, &["branch", "proving"]);
-        let check = |args: &str, want: i32| {
+        let check = |args: &str, want: u8| {
             let (out, code) = slimfit(repo, args).unwrap();
             assert_eq!(code, want, "{out:#}");
             out
@@ -638,7 +620,7 @@ mod answer_tests {
             std::fs::write(&lib, text + &format!("\npub fn {f}() -> u8 {{\n    1\n}}\n")).unwrap();
             git(repo, &["commit", "-qam", branch]);
             // Its own landing: no record of mutants owed, and its growth (3, of 4 allowed) held.
-            let out = check("check", crate::EXIT_OK);
+            let out = check("check", slimfit_core::EXIT_OK);
             assert_eq!(
                 (out["landing"]["lines"].as_u64(), &out["landing"]["mutants_held_at"]),
                 (Some(3), &json!("base"))
@@ -652,7 +634,7 @@ mod answer_tests {
         assert_eq!(next["tasks"], json!([]), "{next:#}");
 
         // The promotion owes one record for the range: 6 lines, past the growth allowance and not held for it.
-        let out = check("check --target base", crate::EXIT_VIOLATION);
+        let out = check("check --target base", slimfit_core::EXIT_VIOLATION);
         let v = &out["verdict"]["violations"];
         assert_eq!(
             (v.as_array().unwrap().len(), v[0]["metric"].as_str(), v[0]["current"].as_f64()),
@@ -673,8 +655,8 @@ mod answer_tests {
         assert!(out["record"].as_str().unwrap().starts_with(".slimfit/mutants/"), "{out:#}");
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "the promotion's record"]);
-        check("check --target base", crate::EXIT_OK);
-        check("check", crate::EXIT_OK);
+        check("check --target base", slimfit_core::EXIT_OK);
+        check("check", slimfit_core::EXIT_OK);
     }
 
     /// A change that removes tests owes a record of picks over the lines
@@ -741,7 +723,7 @@ mod answer_tests {
         let (out, code) = slimfit(repo, "check").unwrap();
         assert_eq!(
             (code, violations(&out)),
-            (crate::EXIT_VIOLATION, vec!["unrecorded_mutants".to_string()]),
+            (slimfit_core::EXIT_VIOLATION, vec!["unrecorded_mutants".to_string()]),
             "{out:#}"
         );
         let v = &out["verdict"]["violations"][0];
@@ -765,7 +747,11 @@ mod answer_tests {
         // The pick runs against the tests left, which miss it: a test removed too many.
         let missed = "src/lib.rs:12:9: replace >= with < in is_adult";
         let (out, code) = slimfit_args(repo, &["check", "--mutants", missed, "--why", "the age bound"]).unwrap();
-        assert_eq!((code, violations(&out)), (crate::EXIT_VIOLATION, vec!["survived_mutants".to_string()]), "{out:#}");
+        assert_eq!(
+            (code, violations(&out)),
+            (slimfit_core::EXIT_VIOLATION, vec!["survived_mutants".to_string()]),
+            "{out:#}"
+        );
         let f = faults(repo, "record-mutants --picker p --author a");
         assert!(f.iter().any(|f| f.fault.contains("survived_mutants")), "{f:?}");
         assert!(!repo.join(crate::landing::DIR).exists(), "a refused record-mutants writes no record");
@@ -776,7 +762,7 @@ mod answer_tests {
         let (out, code) = slimfit(repo, "check").unwrap();
         assert_eq!(
             (code, violations(&out)),
-            (crate::EXIT_VIOLATION, vec!["unrecorded_mutants".to_string()]),
+            (slimfit_core::EXIT_VIOLATION, vec!["unrecorded_mutants".to_string()]),
             "{out:#}"
         );
         let killed = "src/lib.rs:2:7: replace + with - in add";
@@ -791,7 +777,7 @@ mod answer_tests {
         assert!(one.iter().all(|c| c["function"] == "add") && one.iter().any(|c| c["name"] == killed), "{one:#?}");
         assert!(listed["next"].as_str().unwrap().starts_with("ask a second agent"), "{listed:#}");
         let (out, code) = slimfit_args(repo, &["check", "--mutants", killed, "--why", "the sum"]).unwrap();
-        assert_eq!(code, crate::EXIT_OK, "{out:#}");
+        assert_eq!(code, slimfit_core::EXIT_OK, "{out:#}");
         slimfit(repo, "ratchet").unwrap();
         let (out, _) = slimfit(repo, "record-mutants --picker p --author a").unwrap();
         let record = std::fs::read_to_string(repo.join(out["record"].as_str().unwrap())).unwrap();
@@ -801,7 +787,7 @@ mod answer_tests {
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "b"]);
         let (out, code) = slimfit(repo, "check").unwrap();
-        assert_eq!(code, crate::EXIT_OK, "{out:#}");
+        assert_eq!(code, slimfit_core::EXIT_OK, "{out:#}");
     }
 
     /// The no-name listing answers the landing as `check` does, from git
@@ -825,7 +811,7 @@ mod answer_tests {
         let listed = |text: String| {
             std::fs::write(&lib, text).unwrap();
             let (out, code) = slimfit(repo, "check --mutants").unwrap();
-            assert_eq!((code, &out["candidates"]["rust"]), (crate::EXIT_OK, &json!([])), "{out:#}");
+            assert_eq!((code, &out["candidates"]["rust"]), (slimfit_core::EXIT_OK, &json!([])), "{out:#}");
             out["landing"].clone()
         };
         let tests_only = listed(original.replacen("mod tests {\n", "mod tests {\n    #[test]\n    fn more() {}\n", 1));
@@ -896,8 +882,7 @@ mod answer_tests {
         );
         // The author does not judge its own growth, and a record says what it serves and what was weighed.
         let full = ["--serves", "#75", "--considered", "add() does not do it", "--reviewer", "r", "--author", "a"];
-        let refused =
-            |args: &[&str]| crate::fault::of(slimfit_args(repo, &[&["record-growth"][..], args].concat()).unwrap_err());
+        let refused = |args: &[&str]| slimfit_args(repo, &[&["record-growth"][..], args].concat()).unwrap_err();
         let f = refused(&["--as-is", "x", "--author", "a"]);
         assert!(f[0].fix.contains("--serves <ISSUE>") && f[0].fix.contains("--reviewer <ID>"), "{f:?}");
         assert!(refused(&[&full[..], &["--cut", "two()"]].concat())[0].fix.contains("--answer <WHAT>"));
@@ -1013,7 +998,7 @@ mod answer_tests {
                 .unwrap();
             String::from_utf8(o.stdout).unwrap().trim().to_string()
         };
-        let held = |want: i32| {
+        let held = |want: u8| {
             let (out, code) = slimfit(repo, "check").unwrap();
             assert_eq!(code, want, "{out:#}");
             (out["landing"]["from"].as_str().unwrap().to_string(), out["landing"]["lines"].as_u64().unwrap())
@@ -1023,19 +1008,19 @@ mod answer_tests {
         git(repo, &["commit", "-qam", "before the rule"]);
         let before = out(&["rev-parse", "HEAD"]);
         cut(&before);
-        let (from, n) = held(crate::EXIT_OK);
+        let (from, n) = held(slimfit_core::EXIT_OK);
         assert_eq!((from.as_str(), n), (before.as_str(), 0));
         // A ratchet keeps the cut.
         slimfit(repo, "ratchet").unwrap();
         assert_eq!(crate::ratchet::load(repo).unwrap().mutants_from.as_deref(), Some(before.as_str()));
         // A line added after the cut is the change's, with no record: check fails.
         add("src/lib.rs", "\npub fn after_the_rule() -> u8 {\n    2\n}\n");
-        assert_eq!(held(crate::EXIT_VIOLATION), (before.clone(), 3));
+        assert_eq!(held(slimfit_core::EXIT_VIOLATION), (before.clone(), 3));
         // A cut not on HEAD's history (or no commit at all) moves nothing.
         let target = out(&["rev-parse", "target"]);
         for elsewhere in [out(&["commit-tree", "-m", "x", "-p", "target", "target^{tree}"]), "0".repeat(40)] {
             cut(&elsewhere);
-            assert_eq!(held(crate::EXIT_VIOLATION), (target.clone(), 6));
+            assert_eq!(held(slimfit_core::EXIT_VIOLATION), (target.clone(), 6));
         }
     }
 
@@ -1068,7 +1053,7 @@ mod answer_tests {
         b["suites"]["rust"]["uncovered_lines"] = 0.into();
         std::fs::write(&p, b.to_string()).unwrap();
         let (out, code) = slimfit(repo, "check").unwrap();
-        assert_eq!((code, &out["verdict"]["violations"]), (crate::EXIT_OK, &serde_json::json!([])), "{out:#}");
+        assert_eq!((code, &out["verdict"]["violations"]), (slimfit_core::EXIT_OK, &serde_json::json!([])), "{out:#}");
         let t = &out["verdict"]["uncovered_lines"][0];
         assert_eq!((t["baseline"].as_f64(), t["current"].as_f64()), (Some(0.0), Some(measured as f64)), "{t:#}");
         let hash = crate::test_shape::fnv(&text.lines().skip(4).take(5).collect::<Vec<_>>().join("\n"));
@@ -1291,7 +1276,7 @@ mod answer_tests {
         assert!(f[0].fault.starts_with("--sample with a listing"), "{f:?}");
 
         let (out, code) = slimfit(repo, "check --sample 5 --target base").unwrap();
-        assert_eq!(code, crate::EXIT_VIOLATION, "the range still owes its record: {out:#}");
+        assert_eq!(code, slimfit_core::EXIT_VIOLATION, "the range still owes its record: {out:#}");
         let note = "mutants not sampled in suite unpicked: its mutation tool cannot run a mutant by name";
         assert_eq!(out["sampled"]["notes"], json!([note]), "{out:#}");
         let sample: crate::measure::sample::Sample = serde_json::from_value(out["sampled"]["record"].clone()).unwrap();
@@ -1324,7 +1309,7 @@ mod answer_tests {
             &[
                 ("Cargo.toml", "[workspace]\nmembers = [\"app\", \"probe\"]\n"),
                 ("app/Cargo.toml", "[package]\nname = \"app\"\n"),
-                ("app/src/main.rs", "fn main() {}\n"),
+                ("app/src/main.rs", "fn main() -> ExitCode {}\n"),
                 ("probe/Cargo.toml", probe),
             ],
         );
@@ -1432,7 +1417,7 @@ mod answer_tests {
         // The levels accepted, each its own: the task stays away while it holds, and `report` shows it.
         let keep = |at: &str| slimfit_args(repo, &["keep", at, "--kind", "rising-trend", "--reason", "host-only"]);
         for at in ["rust:nope", "other:uncovered_lines"] {
-            let f = crate::fault::of(keep(at).unwrap_err());
+            let f = keep(at).unwrap_err();
             assert!(f[0].fault.contains("names none of one suite") && f[0].fix.contains("evidence.keep"), "{f:?}");
         }
         for at in ["test_seconds", "rust:uncovered_lines", "rust:uncovered_lines"] {
@@ -1449,7 +1434,7 @@ mod answer_tests {
         assert_eq!((accepted("uncovered_lines"), accepted("test_seconds")), (Some(last as f64), seconds), "{report:#}");
         // A task, never a bound.
         let (held, code) = slimfit(repo, "check").unwrap();
-        assert_eq!((code, held["verdict"]["ok"].as_bool()), (crate::EXIT_OK, Some(true)), "{held:#}");
+        assert_eq!((code, held["verdict"]["ok"].as_bool()), (slimfit_core::EXIT_OK, Some(true)), "{held:#}");
     }
 
     /// `report --lines-only` runs no test, and answers `by` only when asked;
@@ -1519,7 +1504,7 @@ mod answer_tests {
             // a ratchet timing the tests again would.
             set("9.000");
             let (out, code) = slimfit_args(repo, &["check", "--mutants", killed, "--why", "the age bound"]).unwrap();
-            assert_eq!(code, crate::EXIT_OK, "{out:#}");
+            assert_eq!(code, slimfit_core::EXIT_OK, "{out:#}");
             if !gated {
                 set(secs);
             }
@@ -1578,7 +1563,7 @@ mod answer_tests {
         let (out, code) = slimfit_args(repo, &["check", "--mutants", pick, "--why", "the age bound"]).unwrap();
         assert_eq!(
             (code, out["mutated"]["rust"]["picks"][0]["outcome"].as_str()),
-            (crate::EXIT_VIOLATION, Some("survived"))
+            (slimfit_core::EXIT_VIOLATION, Some("survived"))
         );
         // The author's test kills it: the tree and the tool's outcome change.
         let mut caught: Value = serde_json::from_str(&real).unwrap();
@@ -1592,7 +1577,7 @@ mod answer_tests {
         let (out, code) = slimfit_args(repo, &["check", "--mutants", pick, "--why", "the age bound"]).unwrap();
         assert_eq!(
             (code, out["mutated"]["rust"]["picks"][0]["outcome"].as_str()),
-            (crate::EXIT_OK, Some("killed")),
+            (slimfit_core::EXIT_OK, Some("killed")),
             "{out:#}"
         );
         let (out, _) = slimfit(repo, "record-mutants --picker p --author a").unwrap();
