@@ -354,6 +354,14 @@
       "commits_90d": 39,
       "commits_total": 39,
       "reason": "Where the mutants run is now measure::place. What is left is one path, list, pick, run, read, behind Change::pick, Picked::run and what the sample shares of them."
+    },
+    {
+      "suite": "rust",
+      "file": "src/config.rs",
+      "prod_lines": 250,
+      "commits_90d": 43,
+      "commits_total": 43,
+      "reason": "A suite's overridable fields are now one list. What is left is slimfit.toml's shape, its defaults and its faults, behind load, parse, detect and resolve; its churn is settings added."
     }
   ],
   "kept_spans": [
