@@ -1,0 +1,10 @@
+{
+  "tree": "37a8bd051760e99e254b212c83bb78f2f5e4214a+d1fba762150c532c",
+  "lines": 173,
+  "serves": "slimfit#282",
+  "considered": "Reused the Rust shim's plan, its finding of the mutant applied, and its judge of failed tests; weighed asking in the Python driver after turtles ends (its copy is gone by then) and a second copy of the rule in the turtles fork.",
+  "reviewer": "codex:01a25412-a2f5-7cf3-b272-dc7c4d8b17b4:default",
+  "author": "claude-code:09f6a848-be5a-53cc-af14-5484d5298f0d:opus",
+  "cut": "In src/measure/mutants.rs, select the shim name and environment variable by preset, then resolve the real tool once and keep the missing-tool diagnostic for Rust. In src/select/moon.rs, have both wait paths return the numeric exit code directly so the timeout can return 124 without constructing an ExitStatus. In src/select.rs and src/select/moon.rs, return the final Known state from judged so MoonBit can filter its output without reopening the cache. In examples/standin/main.rs, apply each replacement to a copy of the source using its span offsets instead of splitting and rejoining the whole file or parsing the old token from the mutant’s display name.",
+  "answer": "Made the first three. Not the fourth: turtles' listing, as the driver shapes it, gives a span's start and its end line but no end column or offset, so the stand-in needs the old text from the mutant's name."
+}

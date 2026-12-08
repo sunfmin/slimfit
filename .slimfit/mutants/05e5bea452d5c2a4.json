@@ -1,0 +1,28 @@
+{
+  "tree": "37a8bd051760e99e254b212c83bb78f2f5e4214a+d1fba762150c532c",
+  "picker": "codex:01a25411-f239-74b1-9234-ee55610d7d03:default",
+  "author": "claude-code:09f6a848-be5a-53cc-af14-5484d5298f0d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/select/moon.rs:181:50: replace && with || in tested",
+        "why": "A completed mutant run could set the cache used to skip unmutated crash checks, so a later crash could count as a kill without a same-copy comparison.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure/mutants.rs:448:17: replace match guard shim.is_none() with true in selecting",
+        "why": "With a real moon available but no selection plan, this would skip installing the shim and let copy-only failures count as kills.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/measure/mutants.rs:265:9: replace && with || in stops",
+        "why": "An installed cargo-nextest could enable early stopping for a MoonBit suite, a cross-tool configuration the shown tests do not exercise.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 207
+}
