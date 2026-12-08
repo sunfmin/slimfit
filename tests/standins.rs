@@ -399,6 +399,7 @@ fn every_preset_through_its_standins() {
     }
     a_suite_that_cannot_pick_is_left_out();
     moonbit_kills_no_mutant_by_a_test_that_fails_unmutated();
+    go_kills_no_mutant_by_a_test_that_fails_unmutated();
     moonbit_test_args();
     moonbit_toolchain_off_path();
 }
@@ -1030,6 +1031,24 @@ fn moonbit_kills_no_mutant_by_a_test_that_fails_unmutated() {
     assert_eq!((code, outcomes), (1, vec![&"survived".into(), &"killed".into()]), "{check:#}\n{stderr}");
     let failing = serde_json::json!(["example/calc/calc::calc_test.mbt::adult"]);
     assert_eq!(mutated["failing_unmutated"], failing, "{check:#}");
+}
+
+/// The same of a Go mutant, whose tests run in the tree through an overlay.
+fn go_kills_no_mutant_by_a_test_that_fails_unmutated() {
+    let s = Sample::new(&GO);
+    s.ok(&["init"]);
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "slimfit"]);
+    let calc = s.repo.join("calc.go");
+    let text = std::fs::read_to_string(&calc).unwrap();
+    std::fs::write(&calc, text.replacen("a + b", "a + b // c", 1).replacen(">= 18", ">= 18 // c", 1)).unwrap();
+    s.copy_fails(&[("TestAdult", ""), ("TestAdds", "a - ")]);
+    let (code, check, stderr) =
+        s.slimfit(&["check", "--mutants", GO_PICK, GO_SURVIVOR, "--why", "the sum", "the bound"]);
+    let mutated = &check["mutated"]["go"];
+    let outcomes: Vec<&Value> = mutated["picks"].as_array().unwrap().iter().map(|p| &p["outcome"]).collect();
+    assert_eq!((code, outcomes), (1, vec![&"killed".into(), &"survived".into()]), "{check:#}\n{stderr}");
+    assert_eq!(mutated["failing_unmutated"], serde_json::json!(["example.com/calc::TestAdult"]), "{check:#}");
 }
 
 /// A crate whose `[lib] path` is `../src/core.rs` (`testdata/rust-climbs`):

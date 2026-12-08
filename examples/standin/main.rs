@@ -132,9 +132,9 @@ fn main() {
         "llvm-profdata" => llvm_profdata(&sub, args),
         "llvm-cov" => llvm_cov(&sub, args, &state.reports),
         "cargo-nextest" => nextest(args, &dir, &state.reports, fault.first_test_fails, &state.copy_fails),
-        "go" => go(&sub, args, &dir, &state.reports),
+        "go" => go(&sub, args, &dir, &state.reports, &state.copy_fails),
         t if t.ends_with(".test") => go_test_binary(args, &state.reports),
-        "go-mutants" => mutator(args, &dir, &state.reports, GO_MUTANTS_OUTCOMES),
+        "go-mutants" => go_mutants(args, &dir, &state.reports, !state.copy_fails.is_empty()),
         "swift" => swift(&sub, args, &dir),
         "swiftc" => swiftc(args),
         "swift-mutants" => mutator(args, &dir, &state.reports, SWIFT_MUTANTS_OUTCOMES),
@@ -776,8 +776,20 @@ fn llvm_cov(sub: &str, args: &[String], reports: &Path) -> Result<Work, Refusal>
 /// -cover -o <binary>`: the package's test binary, this stand-in under it.
 /// `go list -f <template> ./...`: the sample's one package, by the import
 /// path the real per-test report gives it, and its directory.
-fn go(sub: &str, args: &[String], dir: &Path, reports: &Path) -> Result<Work, Refusal> {
+/// `go list -find .` prints that path alone. With `-vet=off`, a
+/// mutant's test run ([`go_failures`]).
+fn go(
+    sub: &str,
+    args: &[String],
+    dir: &Path,
+    reports: &Path,
+    copy_fails: &BTreeMap<String, String>,
+) -> Result<Work, Refusal> {
     let package = || go_tests(reports)[0].0.clone();
+    if sub == "list" && args.iter().any(|a| a == "-find") {
+        println!("{}", package());
+        return Ok(Work::default());
+    }
     if sub == "list" {
         need(args, "-f")?;
         println!("{}\t{}", package(), dir.display());
@@ -801,8 +813,96 @@ fn go(sub: &str, args: &[String], dir: &Path, reports: &Path) -> Result<Work, Re
         return Ok(Work::default());
     }
     has(args, "-json")?;
+    if args.iter().any(|a| a == "-vet=off") {
+        return go_failures(args, dir, reports, copy_fails);
+    }
     let cover = need(args, "-coverprofile")?;
     Ok(Work { copies: vec![("cover.out".into(), cover.into())], stdout: Some("test.json".into()), ..Work::default() })
+}
+
+/// `go test -json -vet=off [-overlay <file>] [-run <re>] [-skip <re>]
+/// [-failfast] ./.`, the mutator's run or slimfit's shim's: the sample's tests
+/// asked run, one of `copy_fails` failing while the source, the overlay's
+/// when one is given, holds its text; their events as go 1.27.1 prints them.
+fn go_failures(
+    args: &[String],
+    dir: &Path,
+    reports: &Path,
+    copy_fails: &BTreeMap<String, String>,
+) -> Result<Work, Refusal> {
+    let source = dir.join("calc.go");
+    let source = match value(args, "-overlay") {
+        Some(o) => {
+            let overlay: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(o).unwrap()).unwrap();
+            PathBuf::from(overlay["Replace"][source.to_str().unwrap()].as_str().ok_or("the overlay has no calc.go")?)
+        }
+        None => source,
+    };
+    let code = std::fs::read_to_string(source).unwrap();
+    let names = |flag: &str| -> Result<Option<Vec<String>>, Refusal> {
+        let Some(re) = value(args, flag) else { return Ok(None) };
+        let names =
+            re.strip_prefix("^(").and_then(|r| r.strip_suffix(")$")).ok_or(format!("{flag} {re}: not names"))?;
+        Ok(Some(names.split('|').map(String::from).collect()))
+    };
+    let (asked, skipped) = (names("-run")?, names("-skip")?.unwrap_or_default());
+    let mut exit = 0;
+    for (package, test) in go_tests(reports) {
+        if asked.as_ref().is_some_and(|a| !a.contains(&test)) || skipped.contains(&test) {
+            continue;
+        }
+        let fails = copy_fails.get(&test).is_some_and(|text| code.contains(text.as_str()));
+        for action in ["run", if fails { "fail" } else { "pass" }] {
+            println!("{}", serde_json::json!({"Action": action, "Package": package, "Test": test}));
+        }
+        if fails {
+            exit = 1;
+            if args.iter().any(|a| a == "-failfast") {
+                break;
+            }
+        }
+    }
+    Ok(Work { exit, ..Work::default() })
+}
+
+/// The Go preset's mutator. With `own_outcomes`, each mutant's is that of
+/// its tests, every one run by the `go` on PATH through an overlay.
+fn go_mutants(args: &[String], dir: &Path, reports: &Path, own_outcomes: bool) -> Result<Work, Refusal> {
+    let mut work = mutator(args, dir, reports, GO_MUTANTS_OUTCOMES)?;
+    if let Some(kept) = work.named.as_mut().filter(|_| own_outcomes && work.stdout.is_none()) {
+        let out = PathBuf::from(need(args, "--output")?).with_file_name("standin-go-mutants");
+        kept.phases = Some(out.join("phases"));
+        let (dir, kept) = (dir.to_path_buf(), kept.clone());
+        work.prepare.push(Box::new(move || {
+            std::fs::create_dir_all(&out).unwrap();
+            let (mutated, overlay, source) = (out.join("0.go"), out.join("0.json"), dir.join("calc.go"));
+            let replace = serde_json::json!({"Replace": {source.to_str().unwrap(): mutated}});
+            std::fs::write(&overlay, replace.to_string()).unwrap();
+            swapped(&std::fs::read_to_string(&source).unwrap(), &kept, |text| {
+                std::fs::write(&mutated, text).unwrap();
+                let mut go = std::process::Command::new("go");
+                go.args(["test", "-overlay"]).arg(&overlay).args(["-count=1", "-vet=off", "-failfast", "./."]);
+                !go.current_dir(&dir).stdout(std::io::stderr()).status().unwrap().success()
+            });
+        }));
+    }
+    Ok(work)
+}
+
+/// Writes to `kept.phases` the outcome of each mutant `kept` keeps: whether
+/// `caught`, given `own` with the mutant's text in place.
+fn swapped(own: &str, kept: &Kept, caught: impl Fn(&str) -> bool) {
+    let mut phases = String::new();
+    for m in kept.list.iter().filter(|m| kept.keeps(m)) {
+        let (name, put) = (m["name"].as_str().unwrap(), m["replacement"].as_str().unwrap());
+        let at = |k: &str| m["span"]["start"][k].as_u64().unwrap() as usize - 1;
+        let old = name.split_once(": replace ").and_then(|(_, n)| n.split_once(" with ")).unwrap().0;
+        let mut lines: Vec<String> = own.lines().map(String::from).collect();
+        lines[at("line")].replace_range(at("column")..at("column") + old.len(), put);
+        let caught = caught(&(lines.join("\n") + "\n"));
+        phases += &format!("{} {name}\n", if caught { "CaughtMutant" } else { "MissedMutant" });
+    }
+    std::fs::write(kept.phases.as_ref().unwrap(), phases).unwrap();
 }
 
 /// The (package, name) of each test of the sample's real per-test report.
@@ -1115,17 +1215,7 @@ fn turtles(dir: &Path, out: &Path, kept: &Kept) {
         !moon.unwrap().success()
     };
     assert!(!fails("baseline", &own) && !fails("baseline", &own), "the unmutated tests fail");
-    let mut phases = String::new();
-    for m in kept.list.iter().filter(|m| kept.keeps(m)) {
-        let (name, put) = (m["name"].as_str().unwrap(), m["replacement"].as_str().unwrap());
-        let at = |k: &str| m["span"]["start"][k].as_u64().unwrap() as usize - 1;
-        let old = name.split_once(": replace ").and_then(|(_, n)| n.split_once(" with ")).unwrap().0;
-        let mut lines: Vec<String> = own.lines().map(String::from).collect();
-        lines[at("line")].replace_range(at("column")..at("column") + old.len(), put);
-        let caught = fails(TURTLES_WORKER, &(lines.join("\n") + "\n"));
-        phases += &format!("{} {name}\n", if caught { "CaughtMutant" } else { "MissedMutant" });
-    }
-    std::fs::write(kept.phases.as_ref().unwrap(), phases).unwrap();
+    swapped(&own, kept, |text| fails(TURTLES_WORKER, text));
 }
 
 /// What `uv run [--with <req>]... [--no-project] <program> <args>...` runs: the program,

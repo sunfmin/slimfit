@@ -35,6 +35,13 @@
 #                               `failing_unmutated` names the first test alone
 # A language whose toolchain for this run is incomplete (cargo-mutants too
 # under E2E_MUTANTS=1) is skipped, and the skip names what is missing.
+# For go, after an edit of `add`'s line, with a test of both functions that
+# fails only where `$SLIMFIT_MUTANT` is set, run before the others:
+#   check --mutants <2 picks> → `add`'s is killed, `untested`'s survives, and
+#                               `failing_unmutated` names that test alone
+# For python, after an edit of `add`'s line, with such a test of `add`:
+#   check --mutants <a pick>  → fails, naming the unmutated tests, not a pass
+#                               with the pick unviable
 # For moonbit, whose injection also adds `positive`, a binding under `&&`,
 # and after an edit of `add`'s line:
 #   check --mutants <2 picks> → `add`'s `+`→`-` killed, `positive`'s
@@ -167,6 +174,26 @@ for lang in $langs; do
       fi
       "$bin" next --all 2>/dev/null | json '[t["files"] for t in d["tasks"] if t["kind"] == "surviving-mutant"]' \
         | grep -qF "$(source_of "$lang")" || { echo "no surviving-mutant task in $(source_of "$lang")" >&2; exit 1; }
+    fi
+    if [ "$lang" = go ]; then
+      perl -pi -e 's/^\treturn a \+ b$/\treturn a + b \/\/ a change/' calc.go
+      printf 'package calc\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestNotOnAMutant(t *testing.T) {\n\tUntested(Add(1, 1))\n\tif os.Getenv("SLIMFIT_MUTANT") != "" {\n\t\tt.Fatal("a mutant")\n\t}\n}\n' > a_test.go
+      "$bin" check --mutants >"$out/list2.json" 2>"$out/list2.log" || { tail -20 "$out/list2.log"; exit 1; }
+      add=$(json "[c['name'] for c in d['candidates']['go'] if c['function'] == 'Add'][0]" <"$out/list2.json")
+      untested=$(json "[c['name'] for c in d['candidates']['go'] if c['function'] == 'Untested'][0]" <"$out/list2.json")
+      "$bin" check --mutants "$add" "$untested" --why "its sum" "its result" >"$out/fails.json" 2>"$out/fails.log" || :
+      json "[p['outcome'] for p in d['mutated']['go']['picks']], d['mutated']['go'].get('failing_unmutated')" <"$out/fails.json" \
+        | grep -qxF "['killed', 'survived'] ['example.com/calc::TestNotOnAMutant']" \
+        || { echo "e2e go: a test that fails with no mutant killed one, or is not named" >&2; cat "$out/fails.json"; tail -20 "$out/fails.log"; exit 1; }
+    fi
+    if [ "$lang" = python ]; then
+      perl -pi -e 's/^    return a \+ b$/    return a + b  # a change/' src/calc.py
+      printf 'import os\n\nfrom calc import add\n\n\ndef test_not_on_a_mutant():\n    add(1, 1)\n    assert "SLIMFIT_MUTANT" not in os.environ\n' > tests/test_a.py
+      "$bin" check --mutants >"$out/list2.json" 2>"$out/list2.log" || { tail -20 "$out/list2.log"; exit 1; }
+      add=$(json "[c['name'] for c in d['candidates']['python'] if c['function'] == 'add'][0]" <"$out/list2.json")
+      "$bin" check --mutants "$add" --why "its sum" >"$out/fails.json" 2>"$out/fails.log" || :
+      grep -q "the tests fail on the unmutated tree" "$out/fails.json" \
+        || { echo "e2e python: tests that fail with no mutant did not fail the run" >&2; cat "$out/fails.json"; tail -20 "$out/fails.log"; exit 1; }
     fi
     if [ "$lang" = moonbit ]; then
       perl -pi -e 's/^  a \+ b$/  a + b \/\/ a change/' calc/calc.mbt

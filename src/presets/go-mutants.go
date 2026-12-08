@@ -11,14 +11,15 @@
 // package (one that fails is unviable), then its tests, only those the
 // plan slimfit names in `$SLIMFIT_SELECT` gives the mutant's function
 // (ADR 0007), under the sum of their timeouts; every test of the package
-// where the plan does not know. Their outcomes go to `--output` in
+// where the plan does not know. slimfit stands before `go` on PATH, so
+// that run fails only for a test that passes without the overlay
+// (src/select/go.rs). Their outcomes go to `--output` in
 // cargo-mutants' outcomes.json shape.
 // Usage: go-mutants --output <file> --in-diff <diff> [--list --json] [-F <re>]...
 package main
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"fmt"
 	"go/ast"
@@ -31,7 +32,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 type pos struct {
@@ -272,24 +272,17 @@ func run(m mutant, p *plan, work string, n int) string {
 			timeout += t.Timeout
 		}
 	}
-	limit := 10 * time.Minute
+	// `go test` ends itself at its -timeout (10m unless given). `go` is
+	// slimfit's shim under `slimfit check`: one run here may be several.
 	if timeout > 0 {
 		args = append(args, "-timeout", fmt.Sprintf("%ds", timeout))
-		limit = time.Duration(timeout)*time.Second + time.Minute
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
-	test := exec.CommandContext(ctx, "go", append(args, pkg)...)
+	test := exec.Command("go", append(args, pkg)...)
 	test.Stdout, test.Stderr = os.Stderr, os.Stderr
-	err = test.Run()
-	switch {
-	case ctx.Err() != nil:
-		return "Timeout"
-	case err != nil:
+	if test.Run() != nil {
 		return "CaughtMutant"
-	default:
-		return "MissedMutant"
 	}
+	return "MissedMutant"
 }
 
 func main() {

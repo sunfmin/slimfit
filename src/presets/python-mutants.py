@@ -170,6 +170,9 @@ def main(args):
     for meta in (work / "mutants").rglob("*.meta"):
         exits.update(json.loads(meta.read_text()).get("exit_code_by_key", {}))
     outcomes = []
+    if rc and not any(exits.get(k) is not None for k in keys):
+        # mutmut first runs the picks' tests with no mutant: when they fail, it runs none.
+        outcomes.append({"scenario": "Baseline", "summary": "Failure", "log_path": str(output.with_name("mutants.log"))})
     for m in kept:
         code = exits.get(m["key"])
         summary = "CaughtMutant" if code in CAUGHT else "MissedMutant" if code in MISSED else "Unviable"

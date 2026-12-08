@@ -471,13 +471,12 @@ fn anchored(name: &str) -> String {
 
 /// The environment in which the tool's `command` runs each mutant's tests
 /// only (ADR 0007): the plan, from the mutants it lists and the tests that
-/// ran each function. cargo-mutants (the Rust preset) runs it through the
-/// shim, first on PATH; any other tool reads the plan itself (the Go
-/// preset's mutator). Every test runs when the suite says so, the test run
-/// recorded no reach, the real nextest is not found, or the mutants cannot
-/// be listed; stderr says which. cargo-mutants still runs through the shim
-/// then, which alone tells a test that fails with no mutant, unless there
-/// is no real nextest; for any other tool the environment is empty.
+/// ran each function, and first on PATH the preset's shim, which alone tells
+/// a test that fails with no mutant. cargo-mutants' shim chooses the tests;
+/// Go's mutator reads the plan itself. Every test runs when the suite says
+/// so, the test run recorded no reach, or the mutants cannot be listed;
+/// stderr says which. The shim still stands then. With no real tool for it
+/// to stand before, or a preset with neither, the environment is empty.
 fn selecting(
     run: &Run,
     tested: &SuiteMeasurement,
@@ -493,13 +492,14 @@ fn selecting(
     let shim = match suite.preset {
         Preset::Rust => Some((crate::select::SHIM, crate::select::NEXTEST_ENV)),
         Preset::Moonbit => Some((crate::select::moon::SHIM, crate::select::moon::MOON_ENV)),
+        Preset::Go => Some((crate::select::go::SHIM, crate::select::go::GO_ENV)),
         // Its driver chooses its tests, if any are left out.
         _ if suite.mutants_tests == MutantTests::All => return Ok(Vec::new()),
         _ => None,
     };
     let real = shim.and_then(|(shim, _)| crate::select::real_tool(shim, suite.preset, &shims));
     if let (Some((shim, _)), None) = (shim, &real) {
-        // With no moon, its driver says so.
+        // With no moon or go, its driver says so.
         if suite.preset == Preset::Rust {
             every::<()>(suite, &format!("no {shim} on PATH or in cargo's bin directory"));
         }

@@ -19,4 +19,6 @@ takes a diff itself.
 
 - mutmut runs each mutant only with the tests that ran its function, as
   cargo-mutants does here (ADR 0007).
+- mutmut runs the picks' tests unmutated first; when they fail, the driver
+  reports a failed baseline, and no pick has an outcome.
 - The driver tracks mutmut's internals; its version is pinned (`MUTMUT` in `src/tools.rs`).
