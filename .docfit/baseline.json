@@ -1,9 +1,4 @@
 {
-  "docs/adr/0010-test-seconds-is-cpu-time.md": {
-    "bytes": 4814,
-    "local_refs": 7,
-    "paragraph": 991
-  },
   "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md": {
     "bytes": 3280,
     "local_refs": 3
@@ -13,7 +8,7 @@
     "local_refs": 3
   },
   "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md": {
-    "bytes": 3374,
+    "bytes": 3347,
     "local_refs": 1,
     "pointers": [
       ".github/workflows/README.md",
