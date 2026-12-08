@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="3" skipped="0" failures="0" errors="0" uuid="79afa6ae-1bbd-4600-8927-f72d28086ff1" timestamp="2026-12-08T13:38:09.346+09:00" time="0.026">
+    <testsuite name="other" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="work::tests::doubles" classname="other" timestamp="2026-12-08T13:38:09.346+09:00" time="0.025"/>
+    </testsuite>
+    <testsuite name="server-core" tests="2" skipped="0" errors="0" failures="0">
+        <testcase name="work::tests::is_late" classname="server-core" timestamp="2026-12-08T13:38:09.346+09:00" time="0.026"/>
+        <testcase name="work::tests::adds" classname="server-core" timestamp="2026-12-08T13:38:09.346+09:00" time="0.026"/>
+    </testsuite>
+</testsuites>

@@ -110,9 +110,9 @@ fn outside(root: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// `path` with each `x/..` folded away, as cargo reads a dependency's path:
+/// `path` with each `x/..` and `.` folded away, as cargo reads a dependency's path:
 /// by its text, not by the links it passes.
-fn fold(path: &Path) -> PathBuf {
+pub fn fold(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in path.components() {
         match c {
@@ -133,7 +133,7 @@ fn paths_in(deps: &Table) -> Vec<PathBuf> {
 
 /// Whether `path`, relative to a directory, is absolute or climbs out of
 /// it on the way: `../x` and `a/../../x` do, `a/../x` does not.
-fn leaves(path: &Path) -> bool {
+pub fn leaves(path: &Path) -> bool {
     let mut depth = 0u32;
     for c in path.components() {
         match c {
@@ -226,7 +226,7 @@ fn dep_path(member: &Path, name: &str, dep: &Value, shared: Option<&Table>) -> O
 }
 
 /// `path` without `.` and with each `x/..` folded away.
-fn normal(path: &str) -> String {
+pub fn normal(path: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     for c in Path::new(path).components() {
         match c {

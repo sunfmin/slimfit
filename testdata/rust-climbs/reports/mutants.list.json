@@ -1,0 +1,482 @@
+[
+  {
+    "diff": "--- crates/other/src/work.rs\n+++ replace twice -> i64 with 0\n@@ -1,10 +1,10 @@\n pub fn twice(x: i64) -> i64 {\n-    x * 2\n+    0 /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn doubles() {\n         assert_eq!(super::twice(3), 6);\n     }\n",
+    "file": "crates/other/src/work.rs",
+    "function": {
+      "function_name": "twice",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/other/src/work.rs:2:5: replace twice -> i64 with 0",
+    "package": "other",
+    "replacement": "0",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 2
+      },
+      "start": {
+        "column": 5,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/other/src/work.rs\n+++ replace twice -> i64 with 1\n@@ -1,10 +1,10 @@\n pub fn twice(x: i64) -> i64 {\n-    x * 2\n+    1 /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn doubles() {\n         assert_eq!(super::twice(3), 6);\n     }\n",
+    "file": "crates/other/src/work.rs",
+    "function": {
+      "function_name": "twice",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/other/src/work.rs:2:5: replace twice -> i64 with 1",
+    "package": "other",
+    "replacement": "1",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 2
+      },
+      "start": {
+        "column": 5,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/other/src/work.rs\n+++ replace twice -> i64 with -1\n@@ -1,10 +1,10 @@\n pub fn twice(x: i64) -> i64 {\n-    x * 2\n+    -1 /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn doubles() {\n         assert_eq!(super::twice(3), 6);\n     }\n",
+    "file": "crates/other/src/work.rs",
+    "function": {
+      "function_name": "twice",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/other/src/work.rs:2:5: replace twice -> i64 with -1",
+    "package": "other",
+    "replacement": "-1",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 2
+      },
+      "start": {
+        "column": 5,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/other/src/work.rs\n+++ replace * with + in twice\n@@ -1,10 +1,10 @@\n pub fn twice(x: i64) -> i64 {\n-    x * 2\n+    x + /* ~ changed by cargo-mutants ~ */ 2\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn doubles() {\n         assert_eq!(super::twice(3), 6);\n     }\n",
+    "file": "crates/other/src/work.rs",
+    "function": {
+      "function_name": "twice",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/other/src/work.rs:2:7: replace * with + in twice",
+    "package": "other",
+    "replacement": "+",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 2
+      },
+      "start": {
+        "column": 7,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/other/src/work.rs\n+++ replace * with / in twice\n@@ -1,10 +1,10 @@\n pub fn twice(x: i64) -> i64 {\n-    x * 2\n+    x / /* ~ changed by cargo-mutants ~ */ 2\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn doubles() {\n         assert_eq!(super::twice(3), 6);\n     }\n",
+    "file": "crates/other/src/work.rs",
+    "function": {
+      "function_name": "twice",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/other/src/work.rs:2:7: replace * with / in twice",
+    "package": "other",
+    "replacement": "/",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 2
+      },
+      "start": {
+        "column": 7,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace add -> i64 with 0\n@@ -1,10 +1,10 @@\n pub fn add(x: i64, y: i64) -> i64 {\n-    x + y\n+    0 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn late(age: i64) -> bool {\n     age > 7\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "add",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/server/core/../src/work.rs:2:5: replace add -> i64 with 0",
+    "package": "server-core",
+    "replacement": "0",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 2
+      },
+      "start": {
+        "column": 5,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace add -> i64 with 1\n@@ -1,10 +1,10 @@\n pub fn add(x: i64, y: i64) -> i64 {\n-    x + y\n+    1 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn late(age: i64) -> bool {\n     age > 7\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "add",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/server/core/../src/work.rs:2:5: replace add -> i64 with 1",
+    "package": "server-core",
+    "replacement": "1",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 2
+      },
+      "start": {
+        "column": 5,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace add -> i64 with -1\n@@ -1,10 +1,10 @@\n pub fn add(x: i64, y: i64) -> i64 {\n-    x + y\n+    -1 /* ~ changed by cargo-mutants ~ */\n }\n \n pub fn late(age: i64) -> bool {\n     age > 7\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "add",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/server/core/../src/work.rs:2:5: replace add -> i64 with -1",
+    "package": "server-core",
+    "replacement": "-1",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 2
+      },
+      "start": {
+        "column": 5,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace + with - in add\n@@ -1,10 +1,10 @@\n pub fn add(x: i64, y: i64) -> i64 {\n-    x + y\n+    x - /* ~ changed by cargo-mutants ~ */ y\n }\n \n pub fn late(age: i64) -> bool {\n     age > 7\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "add",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/server/core/../src/work.rs:2:7: replace + with - in add",
+    "package": "server-core",
+    "replacement": "-",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 2
+      },
+      "start": {
+        "column": 7,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace + with * in add\n@@ -1,10 +1,10 @@\n pub fn add(x: i64, y: i64) -> i64 {\n-    x + y\n+    x * /* ~ changed by cargo-mutants ~ */ y\n }\n \n pub fn late(age: i64) -> bool {\n     age > 7\n }\n \n #[cfg(test)]\n mod tests {\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "add",
+      "return_type": "-> i64",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 3
+        },
+        "start": {
+          "column": 1,
+          "line": 1
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/server/core/../src/work.rs:2:7: replace + with * in add",
+    "package": "server-core",
+    "replacement": "*",
+    "span": {
+      "end": {
+        "column": 8,
+        "line": 2
+      },
+      "start": {
+        "column": 7,
+        "line": 2
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace late -> bool with true\n@@ -1,14 +1,14 @@\n pub fn add(x: i64, y: i64) -> i64 {\n     x + y\n }\n \n pub fn late(age: i64) -> bool {\n-    age > 7\n+    true /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn adds() {\n         assert_eq!(super::add(2, 3), 5);\n     }\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "late",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 5
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/server/core/../src/work.rs:6:5: replace late -> bool with true",
+    "package": "server-core",
+    "replacement": "true",
+    "span": {
+      "end": {
+        "column": 12,
+        "line": 6
+      },
+      "start": {
+        "column": 5,
+        "line": 6
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace late -> bool with false\n@@ -1,14 +1,14 @@\n pub fn add(x: i64, y: i64) -> i64 {\n     x + y\n }\n \n pub fn late(age: i64) -> bool {\n-    age > 7\n+    false /* ~ changed by cargo-mutants ~ */\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn adds() {\n         assert_eq!(super::add(2, 3), 5);\n     }\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "late",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 5
+        }
+      }
+    },
+    "genre": "FnValue",
+    "name": "crates/server/core/../src/work.rs:6:5: replace late -> bool with false",
+    "package": "server-core",
+    "replacement": "false",
+    "span": {
+      "end": {
+        "column": 12,
+        "line": 6
+      },
+      "start": {
+        "column": 5,
+        "line": 6
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace > with == in late\n@@ -1,14 +1,14 @@\n pub fn add(x: i64, y: i64) -> i64 {\n     x + y\n }\n \n pub fn late(age: i64) -> bool {\n-    age > 7\n+    age == /* ~ changed by cargo-mutants ~ */ 7\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn adds() {\n         assert_eq!(super::add(2, 3), 5);\n     }\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "late",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 5
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/server/core/../src/work.rs:6:9: replace > with == in late",
+    "package": "server-core",
+    "replacement": "==",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 6
+      },
+      "start": {
+        "column": 9,
+        "line": 6
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace > with < in late\n@@ -1,14 +1,14 @@\n pub fn add(x: i64, y: i64) -> i64 {\n     x + y\n }\n \n pub fn late(age: i64) -> bool {\n-    age > 7\n+    age < /* ~ changed by cargo-mutants ~ */ 7\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn adds() {\n         assert_eq!(super::add(2, 3), 5);\n     }\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "late",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 5
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/server/core/../src/work.rs:6:9: replace > with < in late",
+    "package": "server-core",
+    "replacement": "<",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 6
+      },
+      "start": {
+        "column": 9,
+        "line": 6
+      }
+    }
+  },
+  {
+    "diff": "--- crates/server/core/../src/work.rs\n+++ replace > with >= in late\n@@ -1,14 +1,14 @@\n pub fn add(x: i64, y: i64) -> i64 {\n     x + y\n }\n \n pub fn late(age: i64) -> bool {\n-    age > 7\n+    age >= /* ~ changed by cargo-mutants ~ */ 7\n }\n \n #[cfg(test)]\n mod tests {\n     #[test]\n     fn adds() {\n         assert_eq!(super::add(2, 3), 5);\n     }\n",
+    "file": "crates/server/core/../src/work.rs",
+    "function": {
+      "function_name": "late",
+      "return_type": "-> bool",
+      "span": {
+        "end": {
+          "column": 2,
+          "line": 7
+        },
+        "start": {
+          "column": 1,
+          "line": 5
+        }
+      }
+    },
+    "genre": "BinaryOperator",
+    "name": "crates/server/core/../src/work.rs:6:9: replace > with >= in late",
+    "package": "server-core",
+    "replacement": ">=",
+    "span": {
+      "end": {
+        "column": 10,
+        "line": 6
+      },
+      "start": {
+        "column": 9,
+        "line": 6
+      }
+    }
+  }
+]

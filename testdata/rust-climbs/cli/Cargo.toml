@@ -1,0 +1,6 @@
+# The suite's root: its member server-core keeps its sources outside its own
+# directory (`[lib] path = "../src/core.rs"`), so cargo-mutants names them
+# crates/server/core/../src/*.rs. The member other has a src/work.rs too.
+[workspace]
+members = ["crates/other", "crates/server/core"]
+resolver = "3"
