@@ -1,0 +1,40 @@
+{
+  "tree": "5a9fcf2c8dd863ffc9bec17dac0dfcc29d808248+d1fba762150c532c",
+  "picker": "codex:01a25472-fde2-7990-aa26-97fa93fe7424:default",
+  "author": "claude-code:a690c2f6-0faa-5bf1-9f2a-7a26e6802cbd:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/select/go.rs:133:22: delete field exit from struct Ran expression in ran",
+        "why": "The new Go assertion checks that no test is named but leaves exit 137 unchecked, so the unmutated rerun could misread a memory kill as success.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/select/memory.rs:43:74: replace > with == in wait_under",
+        "why": "Polling can skip the exact deadline, and the MoonBit test supplies a timeout exit directly without exercising the deadline check.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/select/memory.rs:50:25: replace > with >= in wait_under",
+        "why": "The fixtures stay well below or grow well above the cap, leaving a sample equal to the configured MiB limit unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/select/memory.rs:85:27: delete - in end",
+        "why": "The PID checks cover descendants still visible in the tree, while an orphan still in a test leader's process group needs the group signal.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/select/memory.rs:98:18: replace < with <= in system::children",
+        "why": "The fixtures use small process trees, so they would miss accepting a full 256-entry macOS child buffer before enumerating the remaining children.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 137
+}
