@@ -34,11 +34,11 @@ no signing secret and no release workflow.
   archive, `slimfit-<X.Y.Z>-macos-universal.tar.gz`) and `Formula/slimfit.rb`
   with its own `GITHUB_TOKEN`. A bare binary cannot be stapled: Gatekeeper
   checks its ticket online.
-- **The cut waits.** `cut` builds here first, pushes the tag, runs
-  `gh workflow run release.yml -R sunfmin/homebrew-tap -f repo=slimfit -f
-  tag=<tag>`, finds that run (the newest named `slimfit <tag>`, newer than any
-  before the dispatch) and waits for it, bounded by `RELEASE_WAIT_LIMIT`
-  (2400 s from the cut's start); a failed run fails the cut and prints its `--log-failed`.
+- **The cut waits, then checks.** `cut` builds here first, pushes the tag,
+  dispatches the tap's workflow and waits for that run, bounded; a failed run
+  fails the cut. So does a published formula that is not the version, an
+  archive not at its sha256, or a binary in it not universal and Developer ID
+  signed. How is in `packaging/release.sh`'s header.
 - **factorium's tag.** factorium tags HEAD after the cut's steps with
   `git tag -a` and pushes it, and that push fails on a tag origin already
   holds. So the cut takes away the tag it pushed when it ends, however it
