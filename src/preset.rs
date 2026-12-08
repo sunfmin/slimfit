@@ -256,9 +256,36 @@ const MARKERS: &[(&str, Preset)] = &[
     ("moon.mod.json", Preset::Moonbit),
 ];
 
+/// The presets as help lists them: each one's name, marker files and
+/// globs, then the `excludes` they share.
+pub(crate) fn table() -> String {
+    let row = |p: &Preset| {
+        let markers: Vec<String> = MARKERS.iter().filter(|(_, q)| q == p).map(|(m, _)| m.to_string()).collect();
+        let (s, name) = (p.suite(), p.language().to_lowercase());
+        format!("\n| `{name}` | {} | {} | {} |", quoted(&markers), quoted(&s.sources), quoted(&s.tests))
+    };
+    let rows: String = Preset::all().iter().map(row).collect();
+    let excludes = quoted(&Preset::Rust.suite().excludes);
+    format!(
+        "| `preset` | Marker files | `sources` | `tests` |\n|---|---|---|---|{rows}\n\n\
+         Every preset's `excludes`, vendored and built files: {excludes}"
+    )
+}
+
+/// A suite's fields, by name, as `slimfit init` answers them.
+pub(crate) fn fields() -> String {
+    let suite = serde_json::to_value(Preset::Rust.suite()).expect("a suite is plain data");
+    quoted(&suite.as_object().into_iter().flat_map(|o| o.keys().cloned()).collect::<Vec<_>>())
+}
+
+/// `names` as help writes them, each in backticks.
+fn quoted(names: &[String]) -> String {
+    names.iter().map(|g| format!("`{g}`")).collect::<Vec<_>>().join(", ")
+}
+
 /// The Rust preset's test globs: tests, benches and examples, at the root and
 /// in any crate under it.
-pub(crate) const RUST_TESTS: &[&str] =
+const RUST_TESTS: &[&str] =
     &["tests/**", "**/tests/**", "benches/**", "**/benches/**", "examples/**", "**/examples/**"];
 /// The Rust preset's test command: a profile per test beside the merged
 /// coverage, and which functions each test ran (ADR 0007).

@@ -1,0 +1,34 @@
+{
+  "tree": "b5f7fb89fb6c7c0505e3db64be371977c955dd8e+599aa61d59fbd218",
+  "picker": "codex:01a255af-ae9e-7460-8c56-ae5af35186f1:default",
+  "author": "claude-code:9c21c486-9733-5bfa-849e-5cd4a0cb0e32:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/preset.rs:263:69: replace == with != in table",
+        "why": "Every preset row would list the other languages’ marker files, and the visible tests do not check which markers belong to each row.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/preset.rs:262:5: replace table -> String with String::new()",
+        "why": "The entire preset reference would disappear while the config field checks and the manual’s repository-path check could still pass.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "src/preset.rs:277:5: replace fields -> String with \"xyzzy\".into()",
+        "why": "The field inventory check now reads the config topic, so init help could print a placeholder in place of the suite fields.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "src/preset.rs:283:5: replace quoted -> String with String::new()",
+        "why": "The preset table would retain its shape with blank marker and glob cells, and init help would lose its field names through the same formatter.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 29
+}

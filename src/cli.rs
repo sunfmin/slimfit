@@ -93,12 +93,12 @@ pub(crate) enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It detects {const:LANGUAGES} projects in the repo's files, one suite per project found, each from its language's preset, and writes them to `slimfit.toml` when the repo has none; an existing `slimfit.toml` is kept and used as it is (edit it to override any preset field). A Rust suite's `tests` globs are, by default, {const:RUST_TESTS}: tests, benches and examples in any crate. It counts as test code, besides its `tests` globs and its `#[cfg(test)]` code (with the file of each module declared under `cfg(test)`, its own or an inline module's around it: in `#[cfg(test)] mod t { mod x; }`, the file of `x` is test code), every file of a workspace crate that other members of the workspace at the suite's root reach only through `[dev-dependencies]` (none through `[dependencies]` or `[build-dependencies]`) and that builds no binary (a binary target, such as a server its tests start, is code they run): read from the Cargo manifests, never declared again in `slimfit.toml`; for a layout this misses, add globs to the suite's `tests`. It measures every suite once, never from the cache (one instrumented test run, and no mutant), and writes `.slimfit/baseline.json` from that measurement, keeping the verdicts already recorded there: its loosenings, `mutants_from`, the files kept, and each test kept while it is there (kept as redundant, while its text is unchanged). Code already on the branch changes land on is never charged to a mutants run: only the source lines a change adds after it are (see [what the gate holds](help:mutants-scope)). It adds `.slimfit/out` to `.gitignore`, and keeps the measurement and each suite's reports and logs in `.slimfit/out/`. With `--dry-run` it writes none of these (see [dry runs](help:dry-run)).
+    /// It detects {const:LANGUAGES} projects in the repo's files, one suite per project found, each from its language's preset, and writes them to `slimfit.toml` when the repo has none; an existing `slimfit.toml` is kept and used as it is (edit it to override any preset field). What each field sets, each preset's globs and commands, and which code counts as test code: [config](help:config). It measures every suite once, never from the cache (one instrumented test run, and no mutant), and writes `.slimfit/baseline.json` from that measurement, keeping the verdicts already recorded there: its loosenings, `mutants_from`, the files kept, and each test kept while it is there (kept as redundant, while its text is unchanged). Code already on the branch changes land on is never charged to a mutants run: only the source lines a change adds after it are (see [what the gate holds](help:mutants-scope)). It adds `.slimfit/out` to `.gitignore`, and keeps the measurement and each suite's reports and logs in `.slimfit/out/`. With `--dry-run` it writes none of these (see [dry runs](help:dry-run)).
     ///
     /// ## What it answers
     ///
     /// - `config`: `"written"` or `"kept"`.
-    /// - `suites`: each suite's settings, the preset filled in: `name`, `preset`, `root` (its directory in the repo), `sources`, `tests` and `excludes` (globs of source, test and ignored files), `inline_tests` (whether tests sit inside source files), `build_command` (run first, so the tests' CPU time leaves the build out; empty when the test command builds for itself), `test_command`, `test_args` (arguments the Rust preset appends to nextest's test run and to each mutant's, such as a profile and a filterset, and cargo's build flags, such as a feature, which it gives to every build of the tests instead; empty when there are none: see below), `tests_report` and `coverage_report` (each a `format` and a `path`), `reach_report` (where the test run records which functions and lines each test ran; an empty `path` when it does not), `mutants_command`, `mutants_report`, `mutants_diff_flag` (the flag that limits the mutation tool to the lines of a diff; empty when it has none), `mutants_pick_flag` (the flag that runs one mutant by name; empty when it has none), `mutants_tests` ("reached": a mutant runs only the tests that ran its function, see [mutants scope](help:mutants-scope); "all": every test; that page also says how to keep a test that touches a shared resource out of mutant runs only) and `mutants_memory` (the MiB a mutant's tests may hold together, {const:MUTANTS_MEMORY} unless set: see [costs](help:costs)).
+    /// - `suites`: each suite's settings, the preset filled in: {const:SUITE_FIELDS} (a report is a `format` and a `path`); [config](help:config) says what each sets.
     /// - `baseline`: per suite, {const:METRICS}.
     /// - `next`: commit `slimfit.toml`, `.slimfit/baseline.json` and `.gitignore`, then `slimfit next`.
     /// - `would_write`: with `--dry-run` only, each file it would change, with its whole new text.
@@ -112,9 +112,7 @@ pub(crate) enum Cmd {
     ///
     /// - A test that fails now is recorded as it is: `failures` above 0 in the baseline. Fix it first, then run `init` again.
     /// - Run again, it keeps `.slimfit/mutants/`: the records there stay.
-    /// - A Rust suite's tests run as the repo's own gate runs them only with its `test_args`: in the shell's syntax, expanded each time a command runs, so a list kept in a file is read from it then and lives nowhere else, e.g. `test_args = '--profile fast -E "not ($(cat .config/slow-tests))"'`. The JUnit report is then read from that profile's directory (`target/nextest/fast/`). Only the {const:TEST_ARGS_READERS} presets read them (as `$SLIMFIT_TEST_ARGS`, which a suite's own `test_command` may read too); no `test_command` of the repo's own is needed for this. cargo's build flags among them (`--features <list>` or `-F <list>`, `--all-features`, `--no-default-features`, before any `--`) go instead to every build of the tests: the archive's build (`cargo llvm-cov nextest-archive`), and each mutant's build and test run (as cargo-mutants' own flags), never to nextest's run of the archive, which refuses them; so a suite whose tests build only with a feature says e.g. `test_args = "--features serve"`. The test run runs every test whatever fails (`--no-fail-fast`), as coverage and which tests run each function must be of every test; `test_args` that say when a failure stops the run (`--fail-fast`, `--max-fail`) are passed instead, and a run they leave tests out of is refused, naming them. Each mutant's test run still stops at its first failure.
-    /// - A MoonBit suite's commands look for `moon` and `turtles` {const:MOON_PLACES}, in that order: a daemon's PATH need not name where their installers put them.
-    /// - A MoonBit suite tests the target `moon` picks (the module's `preferred_target`, else wasm-gc) unless its `test_args` name one, e.g. `test_args = "--target native"`; they go to both `moon test` runs, the build's and the tests', and to each mutant's (its `--target` also to turtles and `moon check`). moon writes no JUnit, so its tests are read from `moon test -v`'s line per test (the `moon-test` format), which gives no test's time: each test's `seconds` is 0, and the run's CPU time is shared evenly among its tests, so a slow-test task there names no test slower than another. Its mutants are turtles' (`turtles`, at the version the preset pins: `slimfit doctor` names the `moon install` for it), listed and run by slimfit's driver through `uv`: each named `<file>:<line>:<column>: replace <old> with <new> in <function> [<turtles' id>]`, run in a copy of the module kept under `$SLIMFIT_OUT` with every test; one that fails `moon check` is unviable.
+    /// - A Rust suite's tests run as the repo's own gate runs them (a nextest profile, a filter, a feature) only with its `test_args`: set them before you time it (see [config](help:config)).
     #[command(next_help_heading = "Run once, to adopt slimfit on a repo", verbatim_doc_comment)]
     Init {
         #[command(flatten)]
@@ -435,7 +433,7 @@ pub(crate) enum Cmd {
     /// - A span no suite's coverage leaves uncovered, as named (its lines are an uncovered task's, `start` to `end`), with its lines' hash (a measurement from before spans were hashed has none: measure afresh).
     /// - No suite's test run recorded the test (name it exactly as the task's `test` does; a test renamed or deleted since has nothing left to keep), and no suite counts it as a source file.
     /// - A redundant-test verdict on a test of a suite whose run records no coverage per test: there is no text to hold it to, and no such suite proposes redundant-test tasks (for a slow-test task, give `--kind slow-test`).
-    /// - For a redundant-test verdict, its own function was not found, so there is no text to hold it to (delete or merge it, as the task says).
+    /// - For a redundant-test verdict, its own function was not found, so there is no text to hold it to (delete or merge it, as the task says). In a Rust suite it is the one `fn` named as the last part of the test's name (`queue::drains` is `fn drains`), of several the one whose file's path names the most of its modules: a test a macro names (an `rstest` case), or two of one name in files no module tells apart, have none. Give each of those two a name of its own to keep it.
     /// - {const:MEASURE_REFUSALS}
     ///
     /// ## What trips you up
@@ -558,6 +556,11 @@ pub(crate) struct GrowthArgs {
     pub author: String,
 }
 
+#[doc = include_str!("help/config.md")]
+#[derive(Topic)]
+#[topic(name = "config")]
+struct ConfigTopic;
+
 #[doc = include_str!("help/costs.md")]
 #[derive(Topic)]
 #[topic(name = "costs")]
@@ -602,6 +605,7 @@ struct Factorium;
 fn help() -> Help {
     let check = config::CheckConfig::default();
     Help::new(<Cli as clap::CommandFactory>::command())
+        .topic::<ConfigTopic>()
         .topic::<Costs>()
         .topic::<HostLoad>()
         .topic::<MutantsScope>()
@@ -678,7 +682,8 @@ fn help() -> Help {
         .constant("KEPT_CHURN", keep::KEPT_CHURN)
         .constant("MEASURE_REFUSALS", measure::refusals_help())
         .constant("CACHE_PITFALL", measure::CACHE_HELP)
-        .constant("RUST_TESTS", prose_list(crate::preset::RUST_TESTS.iter().map(|g| format!("`{g}`")), "and"))
+        .constant("PRESETS", crate::preset::table())
+        .constant("SUITE_FIELDS", crate::preset::fields())
 }
 
 /// What an answer exits with, nothing left to do included.
@@ -862,11 +867,22 @@ mod tests {
         let next = help.command_help(&["next"]).unwrap();
         let task = line(&next, "A task has ");
         assert_eq!(named(&task[..task.find("Its `evidence`").unwrap()]), keys(&tasks::Task::example()));
-        let init = help.command_help(&["init"]).unwrap();
-        let mut suite = named(line(&init, "- `suites`:"));
-        suite.remove(0);
-        suite.retain(|k| k != "format" && k != "path");
-        assert_eq!(suite, keys(&crate::preset::Preset::Rust.suite()));
+        let config = help.topic_help("config").unwrap();
+        let fields = |heading: &str| {
+            let section = config.split("\n## ").find(|s| s.starts_with(heading)).unwrap();
+            let rows = section.lines().filter(|l| l.starts_with("| `"));
+            rows.map(|l| named(l)[0].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(fields("`[[suite]]`"), keys(&crate::preset::Preset::Rust.suite()));
+        let set = || Some(String::new());
+        let check = crate::config::CheckConfig {
+            target: set(),
+            mutants_target: set(),
+            before_make: set(),
+            before_remove: set(),
+            ..Default::default()
+        };
+        assert_eq!(fields("`[check]`"), keys(&check));
         let check = help.command_help(&["check"]).unwrap();
         let improved = line(&check, "- `verdict`:");
         let improved = &improved[improved.find("`improved`").unwrap()..improved.find("; `new_suites`").unwrap()];
@@ -910,6 +926,15 @@ mod tests {
         assert!(super::parse(&help, ["slimfit", "check"].map(Into::into)).is_ok());
     }
 
+    /// The config topic lists each preset with its own marker files and globs.
+    #[test]
+    fn the_config_topic_lists_each_presets_markers_and_globs() {
+        let config = super::help().topic_help("config").unwrap();
+        assert_eq!(line(&config, "| `go`"), "| `go` | `go.mod` | `**/*.go` | `**/*_test.go`, `**/testdata/**` |");
+        assert!(line(&config, "| `moonbit`").starts_with("| `moonbit` | `moon.mod`, `moon.mod.json` | `**/*.mbt` |"));
+        assert!(line(&config, "Every preset's `excludes`").contains("`**/node_modules/**`"));
+    }
+
     /// What matters most stays on the index's first screen, ahead of the
     /// loop and the commands: an agent that reads only that far still keeps
     /// its tests fast.
@@ -926,10 +951,11 @@ mod tests {
     }
 
     /// The reader has the binary and its help, nothing else: help names no
-    /// design record and no file of slimfit's own repository.
+    /// design record and no file of slimfit's own repository (the presets'
+    /// globs are of the reader's: Kotlin's sources are under `src/main`).
     #[test]
     fn the_manual_names_nothing_the_reader_cannot_open() {
-        let manual = super::help().manual().unwrap();
+        let manual = super::help().manual().unwrap().replace(&crate::preset::table(), "");
         for unopenable in ["ADR", "docs/", "src/", "testdata/", ".rs`", ".md`"] {
             assert!(!manual.contains(unopenable), "the manual names {unopenable:?}");
         }
