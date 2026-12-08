@@ -201,7 +201,7 @@ pub(super) fn list_suite(
         for (f, ls) in &reached.lines {
             lines.entry(f.clone()).or_default().extend(ls.clone());
         }
-        let prefix = run.prefix();
+        let prefix = run.suite.prefix();
         let name = |f| climbing.name(str::strip_prefix(f, &prefix).unwrap_or(f));
         let at = lines.iter().map(|(f, ls)| (name(f), ls.keys().copied().collect()));
         adding(&run.root, at)?
@@ -227,9 +227,8 @@ pub(super) fn list_suite(
     let Some(mut candidates) = read else {
         return Err(failed(&log));
     };
-    let prefix = run.prefix();
     for c in &mut candidates {
-        c.file = format!("{prefix}{}", workspace::normal(&c.file));
+        c.file = suite.mutated_file(&c.file);
         c.removed_tests = reached.tests(&c.file, c.line..=c.end.max(c.line));
     }
     Ok(Listed { lines, candidates, climbing })
@@ -343,14 +342,14 @@ pub(super) fn mutate_picks(
     }
     let suite = run.suite;
     let diff = run.out.join("change.diff");
-    std::fs::write(&diff, run_diff(&run.root, &run.prefix(), listed, picks)?)?;
+    std::fs::write(&diff, run_diff(&run.root, &run.suite.prefix(), listed, picks)?)?;
     eprintln!("slimfit: {}: running the {} picked mutant(s) of the change", suite.name, picks.len());
     let mut command =
         format!("{} {} {}", suite.mutants_command, suite.mutants_diff_flag, quoted(&diff.to_string_lossy()));
     for p in picks {
         command.push_str(&format!(" {} {}", suite.mutants_pick_flag, quoted(&anchored(&p.name))));
     }
-    let prefix = run.prefix();
+    let prefix = run.suite.prefix();
     let files: BTreeSet<&str> = listed.candidates.iter().map(|c| c.file.as_str()).collect();
     let files = files.into_iter().map(|f| f.strip_prefix(&prefix).unwrap_or(f).to_string()).collect();
     let env = selecting(run, tested, &command, files, picks, stop)?;
@@ -543,7 +542,7 @@ fn planned(run: &Run, tested: &SuiteMeasurement, command: &str) -> Result<Option
     let listing = format!("{command} --list --json > {}", quoted(&list.to_string_lossy()));
     let (log, ok) = run.shell(&listing, "mutants-list", &[])?;
     let listed = std::fs::read_to_string(&list).unwrap_or_default();
-    let prefix = run.prefix();
+    let prefix = run.suite.prefix();
     let plan = match crate::select::plan(&run.root, &listed, |f| format!("{prefix}{f}"), reach, &tested.tests) {
         Ok(p) if ok => p,
         _ => return Ok(every(suite, &format!("its mutation tool listed no mutants (log {})", log.display()))),

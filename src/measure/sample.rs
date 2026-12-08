@@ -256,6 +256,14 @@ pub fn sample(
     Ok(Sampled { sample, candidates, equivalent })
 }
 
+/// Whether the last sample taken in `repo` drew mutant `name`, wherever it
+/// is now, in `suite`: two suites' tools may each name a file alike.
+pub fn drew(repo: &Path, suite: &str, name: &str) -> bool {
+    let text = std::fs::read_to_string(repo.join(OUT).join(CACHE)).unwrap_or_default();
+    let Ok((_, sample)) = serde_json::from_str::<(usize, Sample)>(&text) else { return false };
+    sample.drawn.get(suite).is_some_and(|ds| ds.iter().any(|d| unplaced(&d.name) == unplaced(name)))
+}
+
 /// Whether a mutant's outcome says it built.
 fn built(outcome: &Option<MutantStatus>) -> bool {
     matches!(outcome, Some(MutantStatus::Killed | MutantStatus::Survived))

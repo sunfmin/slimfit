@@ -1082,10 +1082,45 @@ fn rust_mutates_a_file_its_crate_climbs_to() {
     let runs: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("standin nextest: runs server-core ")).collect();
     assert_eq!(runs, ["work::tests::adds", "work::tests::is_late"], "{log}");
     git(&s.repo, &["commit", "-qam", "a change"]);
-    let (_, check, stderr) = s.slimfit(&["check", "--sample", "1", "--target", "base"]);
-    let drawn = &check["sampled"]["record"]["drawn"]["cli"][0];
-    assert!(drawn["name"].as_str().is_some_and(|n| n.starts_with("crates/server/core/../src/work.rs:")), "{stderr}");
-    assert!(drawn["outcome"] == "killed" || drawn["outcome"] == "survived", "{check:#}");
+    keeps_a_survivor_by_the_name_it_was_sampled_by(&s);
+}
+
+/// Every sampled mutant's `name` is the tool's, from its suite's root and
+/// through a `..`: `keep --mutant` takes it, and the next sample and `report`
+/// count the survivor `equivalent`. Where another suite has a file at the
+/// same path from its own root, the suite is the one the sample drew it in;
+/// with no sample to say, it is refused.
+fn keeps_a_survivor_by_the_name_it_was_sampled_by(s: &Sample) {
+    let sample = || s.slimfit(&["check", "--sample", "10", "--target", "base"]).1["sampled"].clone();
+    let before = sample();
+    let drawn = before["record"]["drawn"]["cli"].as_array().unwrap_or_else(|| panic!("{before:#}"));
+    assert!(drawn.iter().all(|d| d["outcome"] == "killed" || d["outcome"] == "survived"), "{before:#}");
+    let name = before["tasks"][0]["evidence"]["survivors"][0]["name"].as_str().unwrap_or_else(|| panic!("{before:#}"));
+    assert!(name.starts_with("crates/server/core/../src/work.rs:"), "{name}");
+    let keep = ["keep", "--mutant", name, "--reason", "no age is 7"];
+    let kept = s.ok(&keep)["kept_mutants"].clone();
+    assert_eq!((kept.as_array().unwrap().len(), &kept[0]["suite"]), (1, &"cli".into()), "{kept:#}");
+    let after = sample();
+    let count = |sampled: &Value, of: &str| sampled["counts"][of].as_u64().unwrap_or(0);
+    assert_eq!((count(&before, "equivalent"), count(&after, "equivalent")), (0, 1), "{after:#}");
+    assert_eq!(count(&after, "survived") + 1, count(&before, "survived"), "{after:#}");
+    let path = s.repo.join(after["path"].as_str().unwrap());
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, after["record"].to_string()).unwrap();
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "a sample"]);
+    let report = s.ok(&["report", "--lines-only"]);
+    let last = report["history"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["mutants_survival"]["sampled"]["equivalent"], 1, "{report:#}");
+
+    let twin = s.repo.join("a/crates/server/src");
+    std::fs::create_dir_all(&twin).unwrap();
+    std::fs::write(twin.join("work.rs"), "pub fn late() {}\n").unwrap();
+    let cfg = format!("[[suite]]\nname = \"a\"\npreset = \"rust\"\nroot = \"a\"\n\n{}", s.read("slimfit.toml"));
+    std::fs::write(s.repo.join("slimfit.toml"), cfg).unwrap();
+    assert_eq!(s.ok(&keep)["kept_mutants"], kept);
+    std::fs::remove_file(s.repo.join(".slimfit/out/sample.json")).unwrap();
+    s.error(&keep, &["suites a, cli each count"]);
 }
 
 /// A MoonBit suite's `test_args` reach every `moon test`: the build's, the
