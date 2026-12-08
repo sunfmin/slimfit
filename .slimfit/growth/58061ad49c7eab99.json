@@ -1,0 +1,10 @@
+{
+  "tree": "791c48108489733df222e02f1abf80131baf3d1b+d1fba762150c532c",
+  "lines": 110,
+  "serves": "slimfit#283",
+  "considered": "the moon shim (its fallback, real-tool call and PATH handling are now shared as stand_in and real_without_shims), judged (now split so Go uses it without a copy), and the tests report's go test -json reader, which keeps neither running tests nor output",
+  "reviewer": "codex:01a2543e-db12-7383-b201-121248a83f2c:default",
+  "author": "claude-code:c33a7f8e-4ed3-5741-a7d6-73533c7799a6:opus",
+  "cut": "In src/select/go.rs, replace the fake Go runner’s flag parser and test simulator with scripted JSON event responses using the same event builder as the parser tests. Keep assertions for the retry arguments, verdicts, and package-scoped exclusions. In src/select.rs, simplify stand_in by exiting immediately when judging succeeds and routing both remaining paths through one real-tool call.",
+  "answer": "made both cuts in ac010c5"
+}
