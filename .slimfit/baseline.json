@@ -326,6 +326,24 @@
       "test": "slimfit-service::manual_tests::the_config_topic_lists_each_presets_markers_and_globs",
       "hash": "ab3db3ffaf590b90",
       "reason": "It asserts the config topic's preset rows (go's and moonbit's markers and globs, the excludes line); a_failure_names_every_fault_with_its_fix checks command-line faults, a setup that shares nothing with it, so nothing maps"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::loc::t::a_file_declared_in_an_inline_cfg_test_module_is_test_code",
+      "hash": "f382fb6b8349f9c2",
+      "reason": "It asserts files declared inside an inline cfg(test) module (nested, pub, with and without their own cfg) are test code; a_cfg_test_module_file_is_test_code asserts file-level #[cfg(test)] mod x; on another tree, so nothing maps, and a merge pays both trees' setup anyway"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::loc::t::a_cfg_test_module_file_is_test_code",
+      "hash": "acc2c7b3929e735f",
+      "reason": "It asserts the classifier's kinds and a count asked alone of the test module's file; a_test_module_file_owes_no_mutants asserts only the mutants a landing owes in a git tree, so the kinds, src/a/t.rs and the count do not map"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::loc::t::classifies_by_globs_and_root",
+      "hash": "7a6ed4eeb2269fd7",
+      "reason": "It asserts a suite root, vendor, files outside the root and moon's _build are classified as written; every_preset_through_its_standins runs the presets but asserts none of these cases"
     }
   ],
   "kept_files": [
