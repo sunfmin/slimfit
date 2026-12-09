@@ -344,6 +344,12 @@
       "test": "slimfit-service::loc::t::classifies_by_globs_and_root",
       "hash": "7a6ed4eeb2269fd7",
       "reason": "It asserts a suite root, vendor, files outside the root and moon's _build are classified as written; every_preset_through_its_standins runs the presets but asserts none of these cases"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::memory::tests::a_run_within_its_memory_ends_by_itself",
+      "hash": "c69f9e2dc786a1c7",
+      "reason": "It asserts a run under its memory keeps its exit, the tool's build (cargo) is not counted as the tests' memory, and a zero bound holds nothing; a_run_past_its_limit_is_killed_whole asserts a time limit, so none of these map"
     }
   ],
   "kept_files": [
