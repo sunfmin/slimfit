@@ -162,12 +162,20 @@ pub fn test_fns(text: &str) -> Vec<(u32, &str)> {
     out
 }
 
-/// Where test `name` (nextest's: `module::path::function`) is: the one `fn`
-/// of its last segment; of several, the one whose file's path names the
-/// most of its modules (`queue::x` in `tests/scenarios/queue.rs`).
-pub fn test_function<'a>(fns: &'a BTreeMap<String, Vec<(String, u32)>>, name: &str) -> Option<(&'a str, u32)> {
+/// Where test `name` (nextest's: `module::path::function`) of test binary
+/// `binary` (nextest's id: `crate`, `crate::target`, `crate::bin/name`) is:
+/// the one `fn` of its last segment; of several, the one whose file's path
+/// names the most of its modules and its binary's parts (`queue::x` in
+/// `tests/scenarios/queue.rs`; `tests::x` of crate `loyalty` in
+/// `modules/loyalty/src/lib.rs`).
+pub fn test_function<'a>(
+    fns: &'a BTreeMap<String, Vec<(String, u32)>>,
+    binary: &str,
+    name: &str,
+) -> Option<(&'a str, u32)> {
     let mut segments: Vec<&str> = name.split("::").collect();
     let found = fns.get(segments.pop()?)?;
+    segments.extend(binary.split("::").flat_map(|p| p.split('/')));
     let named = |file: &str| {
         let parts: Vec<&str> = file.trim_end_matches(".rs").split('/').collect();
         segments.iter().filter(|m| parts.contains(m)).count()
@@ -296,7 +304,8 @@ mod t {
     }
 
     /// A test is found by its function's name; of two of that name, by the
-    /// modules its path names; when that does not tell them apart, not at all.
+    /// modules and test binary (its crate) its path names; when that does
+    /// not tell them apart, not at all.
     #[test]
     fn a_test_is_found_by_its_name_and_modules() {
         assert_eq!(fn_name("    pub(crate) async fn x<T>(t: T) {"), Some("x"));
@@ -305,12 +314,19 @@ mod t {
         let fns: BTreeMap<String, Vec<(String, u32)>> = [
             ("a".to_string(), vec![at("src/lib.rs", 3)]),
             ("b".to_string(), vec![at("tests/s/queue.rs", 5), at("tests/s/line.rs", 9)]),
+            ("d".to_string(), vec![at("modules/loyalty/src/lib.rs", 7), at("modules/questions/src/lib.rs", 8)]),
         ]
         .into();
-        assert_eq!(test_function(&fns, "tests::a"), Some(("src/lib.rs", 3)));
-        assert_eq!(test_function(&fns, "line::b"), Some(("tests/s/line.rs", 9)));
-        assert_eq!(test_function(&fns, "b"), None);
-        assert_eq!(test_function(&fns, "c"), None);
+        assert_eq!(test_function(&fns, "calc", "tests::a"), Some(("src/lib.rs", 3)));
+        assert_eq!(test_function(&fns, "calc", "line::b"), Some(("tests/s/line.rs", 9)));
+        assert_eq!(test_function(&fns, "calc::s", "b"), None);
+        assert_eq!(test_function(&fns, "calc", "c"), None);
+        assert_eq!(test_function(&fns, "questions", "tests::d"), Some(("modules/questions/src/lib.rs", 8)));
+        assert_eq!(
+            test_function(&fns, "calc::queue", "b"),
+            Some(("tests/s/queue.rs", 5)),
+            "an integration test's target"
+        );
     }
 
     /// A test is a `fn` under `#[test]`, a path ending in `test`, or
