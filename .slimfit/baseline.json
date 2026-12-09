@@ -296,6 +296,24 @@
       "seconds": 1.677,
       "suite_seconds": 53.06,
       "reason": "its time is ~11 runs of the real slimfit against a real git repo (about 120 git processes) and a real worktree of the tree the change starts from; each run checks a step of the removed-tests flow end to end, so fewer would test less"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::moon::tests::a_moon_run_that_names_no_test_is_compared_unmutated",
+      "hash": "84824a29fc5abf3c",
+      "reason": "It checks a run that names no test (a crash, TIMED_OUT, OVER) is compared unmutated, its runs and the failing list; a_moon_test_that_fails_unmutated_kills_no_mutant only has moon name failed tests, so none of its assertions map, and a merge would hide which of the two behaviours failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::moon::tests::a_moon_test_that_fails_unmutated_kills_no_mutant",
+      "hash": "270f2db1b4cbda48",
+      "reason": "It checks a test failing unmutated kills nothing, is asked once alone, and sets the limits; the_cheapest_failed_test_is_asked_first only checks which of several failed tests is asked first and the doc test, so none of these assertions map, and a merge would hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::moon::tests::every_other_moon_is_the_real_one",
+      "hash": "22f46f6ea2bb6da1",
+      "reason": "It asserts runs_tests' verdict on each argument list and without_shims' PATH; every_preset_through_its_standins runs neither decision with these arguments, so its assertions map to none there; it is a pure millisecond test"
     }
   ],
   "kept_files": [
