@@ -1,0 +1,16 @@
+{
+  "tree": "8613ce109c9e2ac8682385999f276994db2a3662+d1fba762150c532c",
+  "picker": "codex:01a25b9c-e5a7-7680-8dd5-43dfeec65263:default",
+  "author": "claude-code:1033ddcf-52b9-5e37-b655-be84d3b5707d:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/measure.rs:660:9: delete match arm Preset::Rust in reached",
+        "why": "The lookup tests pass the binary ID directly and can still pass if reach measurement skips the Rust lookup.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 8
+}
