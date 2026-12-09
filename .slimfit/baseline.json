@@ -438,6 +438,15 @@
       "function": "tool",
       "hash": "ce948dca22fb34a4",
       "reason": "`const fn tool` runs only while the compiler evaluates TOOLS, so no test run can reach it; what it builds is held by a_missing_tool_is_named_with_its_install."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/select.rs",
+      "start": 556,
+      "end": 558,
+      "function": "stand_in (closure)",
+      "hash": "fd688799d5e08501",
+      "reason": "stand_in's fallback when the real moon or go cannot be started: it runs only inside the shim process the mutation tool spawns, which exits there; no in-process test can reach it without spawning the binary, and a fast test could only run it"
     }
   ],
   "kept_levels": [
