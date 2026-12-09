@@ -25,7 +25,7 @@ Redundant-test tasks need the lines each test ran. Rust's test run records them 
 | cobra 1.8.0 | 259 | 0.33-0.36s | 4.17-4.60s | 0.58 → 1.52s |
 | excelize 2.10.1 | 424 | 23.3-32.3s | 84.2-94.6s | 25.5 → 46.8s |
 
-Excelize's tests are all in one package, so its runs of each test are one after another. Python's test run records them as it runs: coverage.py keeps each line with the tests that ran it (`--cov-context=test`), read once after pytest exits; on slimfit's Python sample (4 tests, at host load 8-11) the preset's test command took 0.89-1.12s against a plain `uv run pytest`'s 0.71-0.97s. Time `slimfit init` on the repo before placing `slimfit check` in a gate.
+Excelize's tests are all in one package, so its runs of each test are one after another. Each test's binary is built with coverage of every package of the suite (`-coverpkg=./...`), so a test's lines include those it runs in other packages. Against binaries that counted their own package only, at host load 23-32 on 18 cores, the preset's whole test command took on cobra (2 packages) 8.58-9.37s against 6.40-7.95s, the tests' own runs 2.56-2.96 CPU seconds against 2.16-2.72s; on slimfit's Go sample 1.83-2.17s against 1.97-2.27s; on excelize (one package: nothing more to count) 99.5s against 127.6s, one run each. Python's test run records them as it runs: coverage.py keeps each line with the tests that ran it (`--cov-context=test`), read once after pytest exits; on slimfit's Python sample (4 tests, at host load 8-11) the preset's test command took 0.89-1.12s against a plain `uv run pytest`'s 0.71-0.97s. Time `slimfit init` on the repo before placing `slimfit check` in a gate.
 
 ## The first build
 

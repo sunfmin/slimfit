@@ -785,7 +785,7 @@ fn llvm_cov(sub: &str, args: &[String], reports: &Path) -> Result<Work, Refusal>
 /// `go test -json -coverpkg=./... -coverprofile=<file>`: the JSON on
 /// stdout. With `-run '^$'` (the build, `-coverpkg=./...` too): no test
 /// runs, and nothing is written. With `-c
-/// -cover -o <binary>`: the package's test binary, this stand-in under it.
+/// -cover -coverpkg=./... -o <binary>`: the package's test binary, this stand-in under it.
 /// `go list -f <template> ./...`: the sample's one package, by the import
 /// path the real per-test report gives it, and its directory.
 /// `go list -find .` prints that path alone. With `-vet=off`, a
@@ -813,6 +813,7 @@ fn go(
     sub_is(sub, "test")?;
     if args.iter().any(|a| a == "-c") {
         has(args, "-cover")?;
+        has(args, "-coverpkg=./...")?;
         let binary = PathBuf::from(need(args, "-o")?);
         if args.last() != Some(&package()) {
             return Err(format!("no package {} last", package()));
