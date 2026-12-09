@@ -1,0 +1,27 @@
+{
+  "tree": "028457b0765444d88b550c00e948a3adf433a570+d1fba762150c532c",
+  "picker": "codex:01a25b73-294b-7542-bb7a-0276e462c567:default",
+  "author": "claude-code:701375c4-1622-55ce-a219-44c1c27a9407:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/ratchet.rs:339:43: replace - with / in <impl Rule for Bound>::gain",
+        "why": "An uncovered-line decrease can still qualify when computed as a ratio, so the remaining gain test may miss the changed behavior at the slack threshold.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/ratchet.rs:342:17: replace < with <= in <impl Rule for Bound>::gain",
+        "why": "The removed test used a clear time regression, and the remaining time-trend test may never land exactly on the gain threshold.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/ratchet.rs:982: ratchet_keeps_the_better_time"
+    ]
+  },
+  "added_lines": 0
+}
