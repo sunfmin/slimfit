@@ -17,7 +17,7 @@ No command mutates the whole codebase or every mutant of a change: what a mutant
 
 ## Each test's own run
 
-Redundant-test tasks need the lines each test ran. Rust's test run records them as it runs (nextest runs each test in a process of its own). Go's runs every package once, as `go test` does, then each top-level test again on its own, from its package's test binary built with coverage, packages in parallel at background priority: its coverprofile is the test's lines, and its CPU time the test's own (so a package's setup, `TestMain` and `init`, counts in each of its tests). Measured at host load 20-25 on 18 cores, wall seconds of the plain run (`go test -count=1 -json -coverprofile ./...`) against the preset's whole test command:
+Redundant-test tasks need the lines each test ran. Rust's test run records them as it runs (nextest runs each test in a process of its own). Go's runs every package once, as `go test` does, then each top-level test again on its own, from its package's test binary built with coverage, packages in parallel at background priority: its coverprofile is the test's lines, and its CPU time the test's own (so a package's setup, `TestMain` and `init`, counts in each of its tests). Measured at host load 20-25 on 18 cores, wall seconds of the plain run (`go test -count=1 -json -coverprofile ./...`, before the preset counted every package's lines with `-coverpkg=./...`) against the preset's whole test command:
 
 | Repo | Tests | Plain | Plain and each test | CPU: the plain run's `go test` → the tests' own runs, summed |
 |---|---|---|---|---|
