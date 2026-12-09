@@ -979,14 +979,6 @@ mod t {
     }
 
     #[test]
-    fn ratchet_keeps_the_better_time() {
-        let cfg = CheckConfig::default();
-        let next = ratchet(&base(m(10, 10.0)), &measurement(m(8, 11.0), None), &cfg, &[], None).unwrap();
-        let s = &next.suites["s"];
-        assert_eq!((s.uncovered_lines, s.test_seconds), (8, 10.0));
-    }
-
-    #[test]
     fn loosening_needs_a_reason_and_is_recorded() {
         let cfg = CheckConfig::default();
         let (b, cur) = (base(m(10, 10.0)), measurement(m(10, 10.0), Some(2)));

@@ -350,6 +350,36 @@
       "test": "slimfit-service::select::memory::tests::a_run_within_its_memory_ends_by_itself",
       "hash": "c69f9e2dc786a1c7",
       "reason": "It asserts a run under its memory keeps its exit, the tool's build (cargo) is not counted as the tests' memory, and a zero bound holds nothing; a_run_past_its_limit_is_killed_whole asserts a time limit, so none of these map"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::old_files_with_removed_fields_still_load",
+      "hash": "b6d8241a0dc43c5b",
+      "reason": "It asserts old baselines and cached measurements with removed fields load and render without them; a_load_above_half_the_cores_is_a_busy_host asserts host load, nothing of this"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::uncovered_lines_is_a_trend_that_names_the_changes_spans",
+      "hash": "01d296dd4048456a",
+      "reason": "It asserts uncovered_lines is a trend: new spans named only with a landing, the slack, the ratchet's lower count, measured, the refused loosening; every_preset_through_its_standins asserts none of these"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::loosening_needs_a_reason_and_is_recorded",
+      "hash": "c0271edf14e2f46b",
+      "reason": "It asserts the refusals' fix texts, every refusal at once, a missing --reason, and a loosening that did not rise not recorded; the_changes_own_survivors_fail_until_loosened asserts only that survivors fail and recordable, so most do not map, and a merge would hide whether loosening's messages or survivors' verdict failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::test_seconds_is_a_trend_not_a_bound",
+      "hash": "e4fafb590882549a",
+      "reason": "It asserts test_seconds is a trend (check green, ratchet keeps the lower time, loosening refused with the slow-test fix); failures_are_held_to_none_and_their_fix_is_a_gain asserts failures only, so nothing maps, and a merge would hide which bound failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::failures_are_held_to_none_and_their_fix_is_a_gain",
+      "hash": "0f1e2e657c623e83",
+      "reason": "It asserts failing tests fail the check, the fix names them, their fix is a locked-in gain, never loosened; a_test_run_inside_mutants_neither_checks_nor_moves_test_seconds asserts untimed runs only, so nothing maps"
     }
   ],
   "kept_files": [
