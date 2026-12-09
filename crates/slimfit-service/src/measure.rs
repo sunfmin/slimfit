@@ -1279,6 +1279,13 @@ pub(crate) mod t {
         let h = |t: &str| Some(crate::test_shape::fnv(t));
         assert_eq!(at(&s[0]), [(4, 5, 2, Some("h".into())), (8, 9, 2, Some("h".into()))]);
         assert_eq!(at(&s[1]), [(1, 2, 2, h("1\n2"))]);
+        // A suite with no record of the file's lines keeps its span whole,
+        // though another suite runs every line of it.
+        let mut blind = suite("c", &[(1, 0), (2, 0)]);
+        blind.lines.clear();
+        let mut s = [blind, suite("a", &[(1, 1), (2, 1)])];
+        cut(&mut s, |_| Some("1\n2\n".into()));
+        assert_eq!(at(&s[0]), [(1, 2, 2, Some("h".into()))]);
     }
 
     #[test]

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "A run GitHub never gave a runner is dispatched again within that bound; any other failed run fails the cut.",
+  "source": "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md:15",
+  "why": "The cut's behaviour on a lost runner, which a run can break; packaging/release-test.sh checks it"
+}

@@ -333,6 +333,9 @@ pub mod t {
             ("Cargo.toml", "[workspace]\nmembers = [\"app\"]\n[workspace.dependencies]\nx = { path = \"../x\" }\n"),
             ("Cargo.toml", "[workspace]\nmembers = [\"app\"]\n[patch.crates-io]\nx = { path = \"../x\" }\n"),
             ("Cargo.toml", "[package]\nname = \"a\"\n[target.'cfg(unix)'.dependencies]\nx = { path = \"../x\" }\n"),
+            // A path that starts at `.` and climbs, and an absolute one.
+            ("Cargo.toml", "[package]\nname = \"a\"\n[dependencies]\nx = { path = \"./../x\" }\n"),
+            ("Cargo.toml", "[package]\nname = \"a\"\n[dependencies]\nx = { path = \"/x\" }\n"),
         ];
         for (f, text) in outside {
             let d = tempfile::tempdir().unwrap();

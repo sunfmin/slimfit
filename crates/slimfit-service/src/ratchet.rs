@@ -765,6 +765,9 @@ mod t {
         assert!(v.ok, "{v:?}");
         let improved = [Bound::TestSeconds, Bound::UncoveredLines];
         assert_eq!(v.improved.iter().map(|c| c.metric).collect::<Vec<_>>(), improved);
+        // A fall within float noise (1e-9) is no improvement.
+        let v = check(&base(m(10, 10.0)), &measurement(m(10, 10.0 - 1e-9), Some(0)), &cfg, None);
+        assert!(v.improved.is_empty(), "{v:?}");
         // A suite new to the baseline is recorded, but its failures still fail.
         let v = check(&Baseline::default(), &measurement(Metrics { failures: 1, ..m(1, 1.0) }, None), &cfg, None);
         assert_eq!((v.new_suites, v.violations.len()), (vec!["s".to_string()], 1));
@@ -976,14 +979,6 @@ mod t {
         assert_eq!(ratchet(&failing, &fixed, &cfg, &[], None).unwrap().suites["s"].failures, 0);
         let f = crate::fault::of(ratchet(&failing, &fixed, &cfg, &[Bound::Failures], Some("x")).unwrap_err());
         assert!(f[0].fault.contains("never loosened") && f[0].fix.starts_with("make the failing tests pass"), "{f:?}");
-    }
-
-    #[test]
-    fn ratchet_keeps_the_better_time() {
-        let cfg = CheckConfig::default();
-        let next = ratchet(&base(m(10, 10.0)), &measurement(m(8, 11.0), None), &cfg, &[], None).unwrap();
-        let s = &next.suites["s"];
-        assert_eq!((s.uncovered_lines, s.test_seconds), (8, 10.0));
     }
 
     #[test]

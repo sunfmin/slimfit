@@ -104,6 +104,13 @@ kept = "Where the identity and the notary key live is how the repos and their se
 kept_forever = true
 
 [[promise]]
+name = "a-lost-runner-is-dispatched-again"
+says = "A run GitHub never gave a runner is dispatched again within that bound; any other failed run fails the cut."
+source = "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md:15"
+kept = "packaging/release-test.sh checks it (runs never given a runner dispatched again, any other failure failing the cut), run by ./gate.sh; it is a shell test, which the cargo listing `[promises] tests` reads does not list, so no `test` check can name it"
+kept_until = "2027-03-01"
+
+[[promise]]
 name = "one-record-at-the-base"
 says = "Set, only a change taken against it owes a record"
 source = "docs/adr/0015-a-repo-may-hold-the-record-of-mutants-at-its-base-branch.md:19"

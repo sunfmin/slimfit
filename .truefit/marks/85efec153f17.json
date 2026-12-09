@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The Swift preset's mutants tool is slimfit's own, `crates/slimfit-service/src/presets/swift-mutants.swift`, Foundation only, compiled with `swiftc` on each run.",
+  "source": "docs/adr/0020-swift-mutants-are-slimfits-own-token-swaps-in-a-copy.md:13",
+  "why": "A rule of where code lives, or a description of a design decision (which tool, which standard library): no run of the system can break it"
+}
