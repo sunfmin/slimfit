@@ -447,6 +447,15 @@
       "function": "stand_in (closure)",
       "hash": "fd688799d5e08501",
       "reason": "stand_in's fallback when the real moon or go cannot be started: it runs only inside the shim process the mutation tool spawns, which exits there; no in-process test can reach it without spawning the binary, and a fast test could only run it"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/select.rs",
+      "start": 368,
+      "end": 369,
+      "function": "shim (closure)",
+      "hash": "12415ae18d5d0f30",
+      "reason": "shim's build branch (nextest --no-run under a drawn sample's budget) runs only inside the shim process cargo-mutants spawns, which exits there; no in-process test reaches it, and a fast test could only run it"
     }
   ],
   "kept_levels": [
