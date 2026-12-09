@@ -102,7 +102,7 @@ How each mutant is built, and where, is in [costs](help:costs); what a test or a
 
 ## Go
 
-The test run is `go test -count=1 -json -coverprofile=… ./...`, then each top-level test again on its own, for its own lines and time (see [costs](help:costs)). It reads no `test_args`.
+The test run is `go test -count=1 -json -coverpkg=./... -coverprofile=… ./...`, then each top-level test again on its own, for its own lines and time (see [costs](help:costs)). It reads no `test_args`. A line is covered when any test of the suite runs it, in whatever package: code asserted only through another package's tests (an API's handlers, a shared test helper) is not uncovered. Each test's own run counts the lines of its own package only, as [mutants scope](help:mutants-scope) says.
 
 ## MoonBit
 

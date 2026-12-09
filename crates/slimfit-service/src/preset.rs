@@ -125,9 +125,9 @@ impl Preset {
                 ..base(&["**/*.rs"], RUST_TESTS)
             },
             Preset::Go => Suite {
-                // Builds the test binaries as the test run does (coverage on), and
-                // runs none of their tests.
-                build_command: "go test -cover -run '^$' ./... > /dev/null".into(),
+                // Builds the test binaries as the test run does (coverage on, of
+                // every package), and runs none of their tests.
+                build_command: "go test -cover -coverpkg=./... -run '^$' ./... > /dev/null".into(),
                 test_command: GO_TEST.replace("{REACH}", REACH).replace("{TEST_CPU}", TEST_CPU),
                 tests_report: report(TestsFormat::GoTestJson, "$SLIMFIT_OUT/test.json"),
                 coverage_report: report(CoverageFormat::GoCover, "$SLIMFIT_OUT/cover.out"),

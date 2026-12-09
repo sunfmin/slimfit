@@ -1,13 +1,15 @@
 # The Go preset's test command. One plain run of every package gives the
 # tests report and the merged coverage (`-count=1`: a cached result spent
-# no CPU). Then each top-level test runs again on its own, from its
-# package's test binary built with coverage, in the package's directory as
+# no CPU), each package's tests counting the lines they run in every
+# package of the suite (`-coverpkg=./...`), not their own alone. Then
+# each top-level test runs again on its own, from its package's test
+# binary built with coverage, in the package's directory as
 # `go test` runs it: its coverprofile is the lines it ran ({REACH}, `test
 # <package>\t<name>` then the profile's blocks that ran, or `unreadable`),
 # and the shell's `times` after it is its CPU time ({TEST_CPU}, ADR 0010),
 # so the plain run's CPU is not the tests' twice. Packages run in parallel,
 # each one's tests one after another, at background priority.
-go test -count=1 -json -coverprofile="$SLIMFIT_OUT/cover.out" ./... > "$SLIMFIT_OUT/test.json"
+go test -count=1 -json -coverpkg=./... -coverprofile="$SLIMFIT_OUT/cover.out" ./... > "$SLIMFIT_OUT/test.json"
 rc=$?
 go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}	{{.Dir}}{{end}}' ./... > "$SLIMFIT_OUT/packages.txt" || exit $rc
 mkdir -p "$SLIMFIT_OUT/each" || exit

@@ -782,8 +782,9 @@ fn llvm_cov(sub: &str, args: &[String], reports: &Path) -> Result<Work, Refusal>
     Ok(Work::default())
 }
 
-/// `go test -json -coverprofile=<file>`: the JSON on stdout. With
-/// `-run '^$'` (the build): no test runs, and nothing is written. With `-c
+/// `go test -json -coverpkg=./... -coverprofile=<file>`: the JSON on
+/// stdout. With `-run '^$'` (the build, `-coverpkg=./...` too): no test
+/// runs, and nothing is written. With `-c
 /// -cover -o <binary>`: the package's test binary, this stand-in under it.
 /// `go list -f <template> ./...`: the sample's one package, by the import
 /// path the real per-test report gives it, and its directory.
@@ -821,12 +822,14 @@ fn go(
         return Ok(Work { prepare: vec![prepare], ..Work::default() });
     }
     if value(args, "-run").as_deref() == Some("^$") {
+        has(args, "-coverpkg=./...")?;
         return Ok(Work::default());
     }
     has(args, "-json")?;
     if args.iter().any(|a| a == "-vet=off") {
         return go_failures(args, dir, reports, copy_fails);
     }
+    has(args, "-coverpkg=./...")?;
     let cover = need(args, "-coverprofile")?;
     Ok(Work { copies: vec![("cover.out".into(), cover.into())], stdout: Some("test.json".into()), ..Work::default() })
 }
