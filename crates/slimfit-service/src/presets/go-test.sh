@@ -3,8 +3,9 @@
 # no CPU), each package's tests counting the lines they run in every
 # package of the suite (`-coverpkg=./...`), not their own alone. Then
 # each top-level test runs again on its own, from its package's test
-# binary built with coverage, in the package's directory as
-# `go test` runs it: its coverprofile is the lines it ran ({REACH}, `test
+# binary built with coverage of every package too, in the package's
+# directory as `go test` runs it: its coverprofile is the lines it ran,
+# in whatever package ({REACH}, `test
 # <package>\t<name>` then the profile's blocks that ran, or `unreadable`),
 # and the shell's `times` after it is its CPU time ({TEST_CPU}, ADR 0010),
 # so the plain run's CPU is not the tests' twice. Packages run in parallel,
@@ -20,7 +21,7 @@ IFS='	' read -r pkg dir <<EOF
 $(sed -n "${i}p" "$SLIMFIT_OUT/packages.txt")
 EOF
 bin="$SLIMFIT_OUT/each/$i.test"
-if ! go test -c -cover -o "$bin" "$pkg" > "$SLIMFIT_OUT/each/$i.log" 2>&1 || [ ! -x "$bin" ]; then
+if ! go test -c -cover -coverpkg=./... -o "$bin" "$pkg" > "$SLIMFIT_OUT/each/$i.log" 2>&1 || [ ! -x "$bin" ]; then
   exit
 fi
 cd "$dir" || exit

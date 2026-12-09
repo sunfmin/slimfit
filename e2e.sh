@@ -47,6 +47,9 @@
 # loop, and `mutants_memory = 256`:
 #   check --mutants <a pick>  → the pick, whose loop never ends, is killed, its
 #                               tests ended past 256 MiB, none of them left
+# For go, then with `untested` asserted only by a test of another package:
+#   check --mutants <a pick>  → killed: the test's own run counted the lines
+#                               it ran there, and the pick ran it in its package
 # For python, after an edit of `add`'s line, with such a test of `add`:
 #   check --mutants <a pick>  → fails, naming the unmutated tests, not a pass
 #                               with the pick unviable
@@ -241,6 +244,14 @@ func TestGrows(t *testing.T) {
 }
 GO
       grows go "replace ++ with -- in Grow"
+      rm a_test.go && mkdir api
+      printf 'package api\n\nimport (\n\t"testing"\n\n\t"example.com/calc"\n)\n\nfunc TestUntested(t *testing.T) {\n\tif calc.Untested(2) != 5 {\n\t\tt.Fatal("not 5")\n\t}\n}\n' > api/api_test.go
+      "$bin" check --mutants >"$out/list3.json" 2>"$out/list3.log" || { tail -20 "$out/list3.log"; exit 1; }
+      untested=$(json "[c['name'] for c in d['candidates']['go'] if c['function'] == 'Untested'][0]" <"$out/list3.json")
+      "$bin" check --mutants "$untested" --why "its result" >"$out/across.json" 2>"$out/across.log" || :
+      json "[p['outcome'] for p in d['mutated']['go']['picks']]" <"$out/across.json" | grep -qx "\['killed'\]" \
+        && grep -q "^go-mutants: calc.go:[0-9]*:[0-9]*: .* in Untested: 1 of [0-9]* tests run its function" .slimfit/out/go/mutants.log \
+        || { echo "e2e go: a test of another package did not kill the mutant it asserts" >&2; cat "$out/across.json"; tail -20 "$out/across.log"; exit 1; }
     fi
     if [ "$lang" = python ]; then
       perl -pi -e 's/^    return a \+ b$/    return a + b  # a change/' src/calc.py

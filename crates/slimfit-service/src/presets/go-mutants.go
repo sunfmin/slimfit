@@ -10,8 +10,9 @@
 // -overlay`, so the tree is never written: first a build of the mutant's
 // package (one that fails is unviable), then its tests, only those the
 // plan slimfit names in `$SLIMFIT_SELECT` gives the mutant's function
-// (ADR 0007), under the sum of their timeouts; every test of the package
-// where the plan does not know. slimfit stands before `go` on PATH, so
+// (ADR 0007), in one `go test` of each package they are in, under the sum
+// of their timeouts; every test of the mutant's package where the plan
+// does not know. slimfit stands before `go` on PATH, so
 // that run fails only for a test that passes without the overlay
 // (src/select/go.rs). Their outcomes go to `--output` in
 // cargo-mutants' outcomes.json shape.
@@ -192,6 +193,7 @@ func name(f *ast.FuncDecl) string {
 // slimfit's plan (`$SLIMFIT_SELECT`): each listed function's tests.
 type plan struct {
 	Tests []struct {
+		Binary  string `json:"binary"`
 		Name    string `json:"name"`
 		Timeout int    `json:"timeout"`
 	} `json:"tests"`
@@ -255,34 +257,64 @@ func run(m mutant, p *plan, work string, n int) string {
 	}
 	tests, why := chosen(p, m)
 	fmt.Fprintf(os.Stderr, "go-mutants: %s: %s\n", m.Name, why)
-	args := []string{"test", "-overlay", overlay, "-count=1", "-vet=off", "-failfast"}
-	timeout := 0
-	if tests != nil {
-		if len(tests) == 0 {
-			return "MissedMutant"
+	for _, r := range runs(p, tests, pkg) {
+		args := []string{"test", "-overlay", overlay, "-count=1", "-vet=off", "-failfast"}
+		if r.names != nil {
+			args = append(args, "-run", "^("+strings.Join(r.names, "|")+")$")
 		}
-		names := make([]string, len(tests))
-		for i, t := range tests {
-			names[i] = regexp.QuoteMeta(p.Tests[t].Name)
-			timeout += p.Tests[t].Timeout
+		// `go test` ends itself at its -timeout (10m unless given). `go` is
+		// slimfit's shim under `slimfit check`: one run here may be several.
+		if r.timeout > 0 {
+			args = append(args, "-timeout", fmt.Sprintf("%ds", r.timeout))
 		}
-		args = append(args, "-run", "^("+strings.Join(names, "|")+")$")
-	} else if p != nil {
-		for _, t := range p.Tests {
-			timeout += t.Timeout
+		test := exec.Command("go", append(args, r.pkg)...)
+		test.Stdout, test.Stderr = os.Stderr, os.Stderr
+		if test.Run() != nil {
+			return "CaughtMutant"
 		}
-	}
-	// `go test` ends itself at its -timeout (10m unless given). `go` is
-	// slimfit's shim under `slimfit check`: one run here may be several.
-	if timeout > 0 {
-		args = append(args, "-timeout", fmt.Sprintf("%ds", timeout))
-	}
-	test := exec.Command("go", append(args, pkg)...)
-	test.Stdout, test.Stderr = os.Stderr, os.Stderr
-	if test.Run() != nil {
-		return "CaughtMutant"
 	}
 	return "MissedMutant"
+}
+
+// One `go test` of a mutant: a package, the tests of it to run (nil:
+// every one), under the sum of their timeouts.
+type testRun struct {
+	pkg     string
+	names   []string
+	timeout int
+}
+
+// The `go test`s of the plan's `tests`, each test in the package the test
+// run named it by, since a test of another package may run the mutated
+// function too; nil `tests`: one, of every test of `pkg`, the mutant's.
+func runs(p *plan, tests []int, pkg string) []testRun {
+	if tests == nil {
+		every := testRun{pkg: pkg}
+		if p != nil {
+			for _, t := range p.Tests {
+				every.timeout += t.Timeout
+			}
+		}
+		return []testRun{every}
+	}
+	by := map[string]*testRun{}
+	for _, t := range tests {
+		in := p.Tests[t].Binary
+		if in == "" {
+			in = pkg
+		}
+		if by[in] == nil {
+			by[in] = &testRun{pkg: in, names: []string{}}
+		}
+		by[in].names = append(by[in].names, regexp.QuoteMeta(p.Tests[t].Name))
+		by[in].timeout += p.Tests[t].Timeout
+	}
+	out := make([]testRun, 0, len(by))
+	for _, r := range by {
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].pkg < out[j].pkg })
+	return out
 }
 
 func main() {
