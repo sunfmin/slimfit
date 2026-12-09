@@ -314,6 +314,18 @@
       "test": "slimfit-service::select::moon::tests::every_other_moon_is_the_real_one",
       "hash": "22f46f6ea2bb6da1",
       "reason": "It asserts runs_tests' verdict on each argument list and without_shims' PATH; every_preset_through_its_standins runs neither decision with these arguments, so its assertions map to none there; it is a pure millisecond test"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::manual_tests::the_manual_names_the_accept_command_and_the_diff_limited_languages",
+      "hash": "f26613f1050fef3c",
+      "reason": "It asserts the index names the accept command and mutants-scope names the diff-limited languages; help_names_every_output_key_in_order asserts output keys only, so neither assertion maps, and folding these into the key-list test would hide which fact of the manual failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::manual_tests::the_config_topic_lists_each_presets_markers_and_globs",
+      "hash": "ab3db3ffaf590b90",
+      "reason": "It asserts the config topic's preset rows (go's and moonbit's markers and globs, the excludes line); a_failure_names_every_fault_with_its_fix checks command-line faults, a setup that shares nothing with it, so nothing maps"
     }
   ],
   "kept_files": [
