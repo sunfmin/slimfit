@@ -1,0 +1,16 @@
+{
+  "tree": "591a4bf7ebcc25fe634d44fb81efb5028a19f8d1+d1fba762150c532c",
+  "picker": "codex:01a25b69-8873-7652-94db-730ac20c6de7:default",
+  "author": "claude-code:d2dfb013-2768-5a2a-983c-6e5b704be7c9:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/preset.rs:130:17: delete field build_command from struct Suite expression in Preset::suite",
+        "why": "The Go test command still enables cross-package coverage, so tests that only inspect coverage reports could miss the loss of the coverage-enabled build step.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 1
+}
