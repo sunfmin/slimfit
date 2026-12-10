@@ -96,6 +96,8 @@ mod tests {
         assert_eq!(test_function(&files, read, "x.org/svc", "TestA"), Some(("svc/a_test.go".into(), 3)));
         assert_eq!(test_function(&files, read, "lib", "TestA"), Some(("lib/a_test.go".into(), 3)));
         assert_eq!(test_function(&files, read, "m/p", "TestC"), None);
+        let no_module = |f: &str| (!f.ends_with("go.mod")).then(|| text.to_string());
+        assert_eq!(test_function(&files, no_module, "m", "TestA"), None);
         assert_eq!(func_text(text, 3).unwrap(), "func TestA(t *testing.T) {\n\tif x {\n\t}\n}");
         assert_eq!(func_text(text, 8).unwrap(), "func TestB(t *testing.T) {}");
         assert_eq!(func_text("func TestA() {\n", 1), None);
