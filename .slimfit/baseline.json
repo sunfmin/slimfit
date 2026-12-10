@@ -434,6 +434,24 @@
       "test": "slimfit-service::landing::t::a_record_counts_only_when_it_names_a_picker_other_than_its_author",
       "hash": "0506bedd175a3b2f",
       "reason": "Pins Record::counts on inline texts: a picker equal to its author once trimmed, no picker, and unreadable JSON do not count; the answer test writes one record with a distinct picker and asserts none of the refusals."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::unmutated::tests::a_name_that_no_run_leaves_out_ends_the_rounds",
+      "hash": "0f5c5c8c4dc45ea0",
+      "reason": "Pins that judge stops after 4 rounds when the tool names a failed test that is none of the suite's; the moon test drives moon's driver through crashes and hangs and never names a ghost test."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::unmutated::tests::a_test_that_fails_unmutated_kills_no_mutant",
+      "hash": "a742f9a1b12d089d",
+      "reason": "Pins judge's exact sequence of mutated and unmutated runs over a mock suite (which tests each run asks, Known carried across mutants, a catch behind a test that fails anyway); the moon test asserts moon's command lines, a different setup."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::unmutated::tests::a_run_that_names_no_failed_test_is_compared_unmutated",
+      "hash": "86e8b9a1495f566f",
+      "reason": "Pins that a run failing with no test named kills only when it does not fail so unmutated, and is then named as the test run itself; tests_barred_unmutated_judge_nothing checks a barred run, a separate rule a merged test would hide."
     }
   ],
   "kept_files": [
