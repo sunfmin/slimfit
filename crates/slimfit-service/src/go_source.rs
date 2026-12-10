@@ -71,7 +71,7 @@ mod tests {
     /// directory read from the nearest go.mod (the module's root package
     /// among them, though another package's file has the same name; and
     /// not another package's test of the same name, in a file of a name
-    /// no other has: slimfit#314), and its text runs to the `}` that ends it, not to one inside it.
+    /// no other has), and its text runs to the `}` that ends it, not to one inside it.
     #[test]
     fn finds_a_test_and_its_text() {
         let text = "package p\n\nfunc TestA(t *testing.T) {\n\tif x {\n\t}\n}\n\nfunc TestB(t *testing.T) {}\n";
