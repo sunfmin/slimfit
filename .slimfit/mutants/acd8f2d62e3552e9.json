@@ -1,0 +1,7 @@
+{
+  "tree": "7d06f6d81c4b7727f3878b37bbd780be3100be71+d1fba762150c532c",
+  "picker": "codex:01a2609b-10e6-7df3-97f3-b725007aa30d:default",
+  "author": "claude-code:d39469b1-6c30-529c-b8ee-512e8dbe009b:opus",
+  "none": "The lookup assertions cover the listed changes to package resolution, and the diff records that removing the Go reach arm was killed. The Rust reach arm is unchanged.",
+  "added_lines": 0
+}
