@@ -74,17 +74,27 @@ mod tests {
     #[test]
     fn finds_a_test_and_its_text() {
         let text = "package p\n\nfunc TestA(t *testing.T) {\n\tif x {\n\t}\n}\n\nfunc TestB(t *testing.T) {}\n";
-        let files = ["internal/p/a_test.go", "p/a_test.go", "q/a_test.go", "p/a.go", "a_test.go", "svc/a_test.go"]
-            .map(String::from);
+        let files = [
+            "internal/p/a_test.go",
+            "p/a_test.go",
+            "q/a_test.go",
+            "p/a.go",
+            "a_test.go",
+            "svc/a_test.go",
+            "lib/a_test.go",
+        ]
+        .map(String::from);
         let read = |f: &str| match f {
             "go.mod" => Some("module m\n\ngo 1.22\n".to_string()),
             "svc/go.mod" => Some("module \"x.org/svc\"\n".to_string()),
+            "lib/go.mod" => Some("module lib\n".to_string()),
             f if f.ends_with("go.mod") => None,
             _ => Some(text.to_string()),
         };
         assert_eq!(test_function(&files, read, "m/p", "TestA"), Some(("p/a_test.go".into(), 3)));
         assert_eq!(test_function(&files, read, "m", "TestA"), Some(("a_test.go".into(), 3)));
         assert_eq!(test_function(&files, read, "x.org/svc", "TestA"), Some(("svc/a_test.go".into(), 3)));
+        assert_eq!(test_function(&files, read, "lib", "TestA"), Some(("lib/a_test.go".into(), 3)));
         assert_eq!(test_function(&files, read, "m/p", "TestC"), None);
         assert_eq!(func_text(text, 3).unwrap(), "func TestA(t *testing.T) {\n\tif x {\n\t}\n}");
         assert_eq!(func_text(text, 8).unwrap(), "func TestB(t *testing.T) {}");
