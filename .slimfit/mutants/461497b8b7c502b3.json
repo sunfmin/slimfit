@@ -1,0 +1,13 @@
+{
+  "tree": "56800c06e5f1736e6a75e3a7d87c6a283dc420a0+338c4001e41898cb",
+  "picker": "codex:01a260a2-3db2-7d93-8f81-874fe2446307:default",
+  "author": "claude-code:0051720e-b926-55f0-ac2e-e1ed1ce18e3a:opus",
+  "none": "Both merged tests retain the exact dev-only crate assertion and every field-deletion assertion, including running each listed mutant alone.",
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/measure/mutants.rs:781: the_listing_holds_only_what_runs_picked_alone",
+      "crates/slimfit-service/src/workspace.rs:293: a_member_reached_only_through_dev_dependencies_is_a_test_crate"
+    ]
+  },
+  "added_lines": 0
+}

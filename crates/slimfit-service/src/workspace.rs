@@ -289,20 +289,15 @@ pub mod t {
         );
     }
 
-    #[test]
-    fn a_member_reached_only_through_dev_dependencies_is_a_test_crate() {
-        let d = tempfile::tempdir().unwrap();
-        workspace(d.path());
-        assert_eq!(test_crates(d.path()), ["crates/support"]);
-    }
-
-    /// A program (a `[[bin]]`, `src/main.rs` or `src/bin/`) is the code a
-    /// test runs, not test code, though members reach it only through
-    /// `[dev-dependencies]`: a server the tests start.
+    /// A member reached only through `[dev-dependencies]` is a test crate,
+    /// but a program (a `[[bin]]`, `src/main.rs` or `src/bin/`) is the code
+    /// a test runs, not test code, though members reach it only so: a
+    /// server the tests start.
     #[test]
     fn a_program_reached_only_through_dev_dependencies_is_no_test_crate() {
         let d = tempfile::tempdir().unwrap();
         workspace(d.path());
+        assert_eq!(test_crates(d.path()), ["crates/support"], "a dev-only member");
         let probe = "[package]\nname = \"probe\"\n[dev-dependencies]\nserver = { path = \"../server\" }\n\
                      tool = { path = \"../tool\" }\nrunner = { path = \"../runner\" }\n";
         let runner = "[package]\nname = \"runner\"\n[[bin]]\nname = \"r\"\npath = \"run.rs\"\n";

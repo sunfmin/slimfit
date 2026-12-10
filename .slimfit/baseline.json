@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 8836,
-      "test_lines": 8225,
-      "tests": 190,
+      "test_lines": 8220,
+      "tests": 189,
       "failures": 0,
       "test_seconds": 8.816,
       "covered_lines": 6003,
@@ -410,6 +410,12 @@
       "test": "slimfit-service::measure::mutants::t::a_diff_names_each_file_as_the_tool_does",
       "hash": "fff30bf2c941ac0e",
       "reason": "Pins Climbing's edge cases on inline text: two climbing names of one file keep the first, a file also named plainly keeps its plain path, one climbing outside the root is dropped, and only a diff's headers are renamed; the standin run climbs one file and asserts none of these."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::workspace::t::a_single_crate_has_no_test_crates",
+      "hash": "6e840ad84aa23bba",
+      "reason": "Pins that a lone package (no [workspace]) and a missing directory have no test crates; every other test builds a workspace, so folding this setup into one would change the root it reads."
     }
   ],
   "kept_files": [
@@ -590,7 +596,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 55,
-      "test_seconds": 54.413
+      "test_seconds": 74.958
     }
   }
 }
