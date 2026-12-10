@@ -416,6 +416,24 @@
       "test": "slimfit-service::workspace::t::a_single_crate_has_no_test_crates",
       "hash": "6e840ad84aa23bba",
       "reason": "Pins that a lone package (no [workspace]) and a missing directory have no test crates; every other test builds a workspace, so folding this setup into one would change the root it reads."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::landing::t::added_lines_follow_the_hunks",
+      "hash": "2b114d52398f1d73",
+      "reason": "Pins added_lines' edge cases on one inline patch: a removed line that looks like a header, a '\\ No newline' marker, a deleted file, a new file, and the prefix; the removed-test check reads a diff of whole tests and asserts none of these."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::landing::t::a_text_hashes_as_fnv_1a",
+      "hash": "c2d2598663b41a58",
+      "reason": "Pins the published FNV-1a 64 vectors that name a record file; the sample test asserts only that draws are stable and differ by seed, which any hash would pass."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::landing::t::a_record_counts_only_when_it_names_a_picker_other_than_its_author",
+      "hash": "0506bedd175a3b2f",
+      "reason": "Pins Record::counts on inline texts: a picker equal to its author once trimmed, no picker, and unreadable JSON do not count; the answer test writes one record with a distinct picker and asserts none of the refusals."
     }
   ],
   "kept_files": [
