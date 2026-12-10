@@ -659,14 +659,8 @@ fn reached(
     let source_of = |t: &formats::TestReach| match preset {
         Preset::Rust => rust_source::test_function(&fns, &t.binary, &t.name)
             .and_then(|(file, line)| test_source(file, line, resolver, preset)),
-        Preset::Go => go_source::test_function(
-            totals.files.keys(),
-            |f| resolver.read(f),
-            |p| resolver.resolve(p),
-            &t.binary,
-            &t.name,
-        )
-        .and_then(|(file, line)| test_source(&file, line, resolver, preset)),
+        Preset::Go => go_source::test_function(totals.files.keys(), |f| resolver.read(f), &t.binary, &t.name)
+            .and_then(|(file, line)| test_source(&file, line, resolver, preset)),
         Preset::Python => python_source::test_function(totals.files.keys(), |f| resolver.read(f), &t.binary, &t.name)
             .and_then(|(file, line)| test_source(&file, line, resolver, preset)),
         _ => None,
