@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 8832,
-      "test_lines": 8220,
-      "tests": 192,
+      "prod_lines": 8836,
+      "test_lines": 8225,
+      "tests": 190,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 5993,
+      "covered_lines": 6003,
       "uncovered_lines": 39
     }
   },
@@ -398,6 +398,18 @@
       "test": "slimfit-service::formats::coverage::t::go_cover_takes_max_over_blocks",
       "hash": "0e9e071b40b6a192",
       "reason": "Pins that a Go line's hits are the most of any block over it (line 5: 1 not 0); go_sample asserts the five situations and redundant tasks, not this max, and its setup is a real coverprofile whose blocks do not overlap so."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::mutants::t::picks_are_as_many_as_named_each_with_its_why",
+      "hash": "2b91f12cefd28948",
+      "reason": "Pins Mutants::of with no cap on picks (12 named, 12 kept in order) and none for no names; the landing test names 2 picks through the CLI and runs each as a real mutant, so folding 12 picks into it would run 12 mutants to check a count."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::mutants::t::a_diff_names_each_file_as_the_tool_does",
+      "hash": "fff30bf2c941ac0e",
+      "reason": "Pins Climbing's edge cases on inline text: two climbing names of one file keep the first, a file also named plainly keeps its plain path, one climbing outside the root is dropped, and only a diff's headers are renamed; the standin run climbs one file and asserts none of these."
     }
   ],
   "kept_files": [
@@ -577,8 +589,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 59,
-      "test_seconds": 52.188
+      "uncovered_lines": 55,
+      "test_seconds": 54.413
     }
   }
 }

@@ -1,0 +1,12 @@
+{
+  "tree": "c685db00bf684f6d80005428b703a5b563beda13+e43cb40096456cc9",
+  "picker": "codex:01a2608a-f34d-7e03-986e-2db484d31fb8:default",
+  "author": "claude-code:0051720e-b926-55f0-ac2e-e1ed1ce18e3a:opus",
+  "none": "The merged test still checks both field deletions on the shared line, excludes every shifted candidate, and verifies that each listed candidate runs alone.",
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/measure/mutants.rs:781: the_listing_holds_only_what_runs_picked_alone"
+    ]
+  },
+  "added_lines": 0
+}
