@@ -1,0 +1,22 @@
+{
+  "tree": "62f173b49a7e6e968397b1fa6965c638ab6bf9a8+d1fba762150c532c",
+  "picker": "codex:01a26085-1908-7fd1-8092-48072dd8d96a:default",
+  "author": "claude-code:077d38ae-f03c-5cef-8207-c70bde02a065:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/go_source.rs:21:36: replace == with != in test_function",
+        "why": "The fixture covers the empty directory and suffix matches, leaving a nested module whose import path equals its repository directory untested.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure.rs:662:9: delete match arm Preset::Go in reached",
+        "why": "The lookup unit test calls test_function directly, so it still passes if reach reporting omits Go test source locations.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 22
+}
