@@ -757,7 +757,9 @@ mod t {
     /// picked touches: `corner`'s body is 13-17, and 13 is free; a pick on
     /// a field deletion's line runs only with it picked too, else is refused
     /// naming it. A mutant no line of which is free of another's field
-    /// deletion is not drawn.
+    /// deletion is not drawn: `shifted` sets two fields on one line, so
+    /// neither field deletion runs without the other, and neither is listed,
+    /// nor what else is on that line; every candidate listed runs alone.
     #[test]
     fn a_run_holds_no_field_deletion_not_picked() {
         let (root, listed) = fields();
@@ -770,21 +772,13 @@ mod t {
         let refused = crate::fault::of(run_diff(&root, "", &listed, &picks(&[TIMES])).unwrap_err());
         assert!(refused[0].fault.starts_with(&format!("`{TIMES}` cannot run alone")), "{refused:?}");
         assert!(refused[0].fault.ends_with(&format!(": `{X}`")) && refused.len() == 1, "{refused:?}");
-        let alone: Vec<String> = listed.alone().into_iter().map(|c| c.name).collect();
-        assert_eq!(alone, [CORNER, X, Y]);
-    }
-
-    /// `shifted` sets two fields on one line: neither field deletion runs
-    /// without the other, so neither is listed, nor what else is on that
-    /// line; every candidate listed runs when picked alone.
-    #[test]
-    fn the_listing_holds_only_what_runs_picked_alone() {
-        let (root, listed) = fields();
         let alone = listed.alone();
-        assert!(listed.candidates.iter().filter(|c| c.field && c.line == 9).count() == 2);
+        let shifted = listed.candidates.iter().filter(|c| c.field && c.line == 9).count();
+        assert_eq!(shifted, 2, "`shifted`'s two field deletions on line 9");
         assert!(alone.iter().all(|c| c.function != "shifted"), "{alone:?}");
         for c in &alone {
-            run_diff(&root, "", &listed, &picks(&[&c.name])).unwrap();
+            run_diff(&root, "", &listed, &picks(&[&c.name])).unwrap_or_else(|e| panic!("{} alone: {e:#}", c.name));
         }
+        assert_eq!(alone.into_iter().map(|c| c.name).collect::<Vec<_>>(), [CORNER, X, Y]);
     }
 }
