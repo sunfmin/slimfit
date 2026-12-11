@@ -470,6 +470,24 @@
       "test": "slimfit-service::rust_source::t::a_const_fn_is_known_by_its_signature",
       "hash": "ee8cb0330d250da7",
       "reason": "Asserts both sides of is_const: a const fn through doc and attribute lines is const, a fn holding a nested const fn is not; the select test only plans a const fn as unknown and never the negative case"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::keep::t::a_kept_file_holds_below_its_thresholds_only",
+      "hash": "af80eda943a6b2c4",
+      "reason": "Pins KeptFile::holds at its exact thresholds (149 holds, 150 and one more commit do not); the deepen test, over a git repo, crosses the line growth only from 2 lines short and so does not tell < from <="
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::keep::t::a_kept_span_holds_for_its_lines_as_kept_only",
+      "hash": "0f8881be89745bd4",
+      "reason": "Pins KeptSpan::holds on another suite, a grown span, a renamed function and an unhashed span; the ratchet test only carries spans over by hash and an unseen suite, none of these"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::keep::t::a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text",
+      "hash": "28fc009bab74d3b0",
+      "reason": "Pins Kept::holds and keeps on another test's name, another suite, an unhashed verdict and an untexted test, and the redundant verdict against an edit; the tasks test reads only the task kinds of_measurement proposes, none of these cases"
     }
   ],
   "kept_files": [
