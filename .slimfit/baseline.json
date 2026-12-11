@@ -488,6 +488,18 @@
       "test": "slimfit-service::keep::t::a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text",
       "hash": "28fc009bab74d3b0",
       "reason": "Pins Kept::holds and keeps on another test's name, another suite, an unhashed verdict and an untexted test, and the redundant verdict against an edit; the tasks test reads only the task kinds of_measurement proposes, none of these cases"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::go::tests::a_test_that_ends_the_program_unmutated_hides_no_other",
+      "hash": "1ded4da5c319458c",
+      "reason": "Asserts the each-alone loop goes on past a failing test and one that ends the program, naming both; the other test's alone runs end after one test, and folding this case in would fail one test for two behaviours"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::go::tests::every_other_go_is_the_real_one",
+      "hash": "9517d8dd487f7b55",
+      "reason": "Pins runs_tests: go test with -overlay is the mutator's run, go build with it or go test without it is not; the standins run the shim end to end and assert none of these routings"
     }
   ],
   "kept_files": [
