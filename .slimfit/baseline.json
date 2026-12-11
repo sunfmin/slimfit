@@ -500,6 +500,18 @@
       "test": "slimfit-service::select::go::tests::every_other_go_is_the_real_one",
       "hash": "9517d8dd487f7b55",
       "reason": "Pins runs_tests: go test with -overlay is the mutator's run, go build with it or go test without it is not; the standins run the shim end to end and assert none of these routings"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::sample::t::the_tip_seeds_the_draw_and_picked_names_are_never_drawn",
+      "hash": "d1cf5877956807b9",
+      "reason": "Asserts the draw is the same whatever the listed order, differs by tip, and drops picked names moved by an edit; the promotion test only counts what a sample ran and drew"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::sample::t::a_name_unplaced_keeps_its_file_and_change",
+      "hash": "204c150e3a12dbd9",
+      "reason": "Pins unplaced and placed on a path holding a colon and on names with no place; the standins assert none of these"
     }
   ],
   "kept_files": [
