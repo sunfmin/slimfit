@@ -1,0 +1,46 @@
+{
+  "after": ".slimfit/rethink/e6a021ac89043ac2.json",
+  "reviewer": "afa544c3304319899",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "tasks::next (crates/slimfit-service/src/tasks.rs:84-133) called only from handle's Command::Next arm (crates/slimfit-service/src/lib.rs:194-205); order comes from all() sorting by TaskKind's derived Ord (tasks.rs:174), with FailingTest declared first in crates/slimfit-core/src/request.rs:135-165",
+      "cost": "Each task's steps are long hand-written prose strings inside tasks.rs, and the order has two meanings at once: the enum's declaration order is also the priority order. Reordering the variants in request.rs therefore silently changes what agents are told to do first.",
+      "value": "It meets every requirement in the brief. Failures come first, ahead of pick-mutants and justify-growth, the two kinds that make the gate's check fail. Each task carries evidence (the measurement that makes it a task), steps and accept. The list is built only from the cached measurement, the baseline and git; it runs no mutants and no models (cli.rs:158). Unlike my blind design it has no gain-per-cost ranking, and it does not need one: ordering by kind (cheapest and safest kinds first) needs no extra measurement, and inside some kinds it already ranks by measured cost (redundant-test by CPU seconds, slow-test by share).",
+      "alternative": "My blind design matches this in outline: a read-only view over existing records, failures first, a why and a verify per item. Its numeric gain-per-cost score across kinds would add a weighting concept that nobody can check, and accept is always the same 'slimfit check' (request.rs:170-174), so a per-item verify field would carry nothing the kind's help does not already say. What exists is simpler on both points.",
+      "impact": "None. This recommends no change.",
+      "verify": "Read tasks.rs:166-176 and the TaskKind declaration order in request.rs:135-165. Run 'slimfit next --help' and check that it says 'Tasks come cheapest and safest first, in the order of --kind's values'.",
+      "counterexample": "next calls s.measure() (lib.rs:196), which runs the test suite when the tree has changed since the cached measurement. That seems to break 'do not run extra tests'. It does not: it is the one measurement every other command reuses (CACHE_HELP, measure.rs:40), not a run made in order to rank. With auto_rethink set, measure::scenarios also runs, and with --more-scenarios it collects more evidence. That is the one place next does extra work purely to produce tasks, and it is opt-in."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Command::Next { sample } (request.rs:30) -> lib.rs:201-203 -> TaskList::sample_moved (tasks.rs:136-139) -> SAMPLE_MOVED (tasks.rs:878); cli.rs help: 'Taken and ignored'",
+      "cost": "One flag, one method on TaskList, one constant and one help pitfall all exist only to say that the flag does nothing. Every reader of the Request type and of TaskList pays for a concept that has no behaviour.",
+      "value": "Compatibility: an idle tasks line in some repo's config that still passes 'next --sample N' keeps working and gets a note explaining why, instead of a clap error.",
+      "alternative": "My blind design has no sample at all. The proposal is to remove --sample from Next, along with sample_moved and the SAMPLE_MOVED note. The lib.rs:1521 test then goes too.",
+      "impact": "USER-VISIBLE COMPATIBILITY BREAK: any caller that still passes 'slimfit next --sample N' would fail with an unknown-argument error. It needs a migration step: search every factorium-managed repo's factorium.toml and idle lines for 'next --sample' first, and remove the flag only when there are none, or after one release that warns on stderr.",
+      "verify": "Run 'grep -rn \"next --sample\"' across the repos factorium checks out. Run 'slimfit next --help' and confirm the flag is documented as ignored.",
+      "counterexample": "If any idle line still passes the flag, removing it turns a working no-op into a failure in an unattended loop. That is worse than the cost of the flag. I could not see the factorium configs from this worktree, so this stays a question for the user."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "TaskList::answer(all) (tasks.rs:142-149): without --all the answer is {task, remaining, ...}; with --all it is {tasks, counts, ...}",
+      "cost": "The same fact, the per-kind count of every outstanding task, has two names depending on a flag. Callers must branch on the flag to read it. 'remaining' also counts the task being shown, so it is not literally 'what remains'. The top-level 'candidates' total belongs to redundant-test alone, so one kind's evidence leaks into the list's schema.",
+      "value": "It already separates all outstanding work (counts, taken before cap(); tasks.rs:98-101, 132) from the part shown, which the brief requires. The single-task form keeps one agent's turn focused on one job.",
+      "alternative": "My blind design used one shape with a count: always 'tasks', 'total' and 'shown', where --count 1 is the single-task case. Here that would mean always answering 'tasks' and 'counts', with the default form being a list of one. 'candidates' would stay only inside the redundant-test evidence, or be added up by the caller. This removes one branch and one name, though help and tests would need a few added lines.",
+      "impact": "USER-VISIBLE OUTPUT CHANGE: agents and scripts that read .task or .remaining from 'slimfit next' would break, and the manual's loop step 1 (cli.rs:20) and the 'What it answers' help would change. It needs a coordinated update of every consumer, or a transition period that emits both forms.",
+      "verify": "Find consumers of '.task', '.remaining' and '.candidates' in callers and skills (e.g. grep across the factorium source and the rolesmith skills). Check the lib.rs tests that assert on next's JSON.",
+      "counterexample": "'task: null' is a very cheap way for an agent to see 'nothing left', and the singular name pushes it toward doing exactly one task. A list of one is slightly easier to misread as permission to batch. That benefit may be worth more than the duplicated name, which is why this goes to the user rather than being applied."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Batch for idle workers: 'slimfit next --all' -> cap() (tasks.rs:58-72), LISTED_PER_KIND=5 per kind per suite, LISTED_DEEPEN=3; each Task carries 'files'",
+      "cost": "The batch bound is fixed by constants rather than set by the caller. Nothing stops two listed tasks from naming the same file, for example an uncovered span and a slow test in one module, so two idle workers could collide.",
+      "value": "The bound is spread over kinds and suites, so one noisy kind cannot fill the whole batch. 'files' lets the dispatcher, which knows which workers are busy, decide what is disjoint. That keeps the dispatch policy out of slimfit.",
+      "alternative": "My blind design had --count N with a greedy filter that drops any item sharing a target. That would move a scheduling decision, how many workers and what counts as a conflict, into the measurement tool, which knows neither. Exposing files and letting the caller choose is the deeper split: slimfit says what is wrong, the dispatcher says who does it.",
+      "impact": "None. This recommends no change.",
+      "verify": "Read cap() and the Task struct (tasks.rs:20-29, 58-72). Check that the help for --all states the per-kind cap and that counts are taken past it (cli.rs:134-135).",
+      "counterexample": "If the dispatcher ignores 'files' and hands out the batch as it comes, two workers can edit the same file and one landing conflicts. I looked for a disjointness check in tasks.rs and found none. Whether the dispatcher deduplicates is outside this scope and I did not verify it; if it does not, a fix belongs in the dispatcher, not in this module."
+    }
+  ]
+}
