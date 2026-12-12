@@ -31,15 +31,7 @@ pub fn open(dir: &Path) -> Result<Head> {
     if !dir.is_dir() {
         return Err(fault(format!("{} is not a directory", dir.display()), fix));
     }
-    const PATHS: [&str; 7] = [
-        "rev-parse",
-        "--show-toplevel",
-        "--path-format=absolute",
-        "--git-path",
-        "index",
-        "--git-path",
-        "slimfit-index",
-    ];
+    const PATHS: [&str; 5] = ["rev-parse", "--show-toplevel", "--path-format=absolute", "--git-path", "index"];
     let with_head = [&PATHS[..], &["--verify", "HEAD"]].concat();
     // Before the first commit `--verify HEAD` fails the whole call.
     let (out, born) = match run(dir, &with_head) {
@@ -52,9 +44,8 @@ pub fn open(dir: &Path) -> Result<Head> {
     let mut lines = out.lines().map(str::trim);
     let top = lines.next().context("the repository's top level")?.into();
     let index = lines.next().context("git's index path")?.into();
-    let scratch = lines.next().context("a scratch index path")?.into();
     let commit = if born { Some(lines.next().context("HEAD")?.to_string()) } else { None };
-    Ok(Head { top, commit, index, scratch })
+    Ok(Head { top, commit, index })
 }
 
 /// Tracked files plus untracked ones git does not ignore, relative to
@@ -123,7 +114,7 @@ impl Worktree {
     /// The tree of `files` under `top`, with no repository: a test's sample
     /// directory.
     pub fn of(top: &Path, files: Vec<String>) -> Self {
-        let head = Head { top: top.into(), commit: None, index: Default::default(), scratch: Default::default() };
+        let head = Head { top: top.into(), commit: None, index: Default::default() };
         Self { files, head, key: String::new(), content: String::new() }
     }
 }
@@ -139,31 +130,21 @@ fn differing(repo: &Path, commit: &str, untracked: &[String]) -> Result<Vec<Stri
     Ok(out)
 }
 
-/// The working tree (untracked files git does not ignore included) written
-/// as a tree object, through a copy of the index kept in the git directory:
-/// the real index is not touched.
+/// Write through a private index so concurrent commands never share a
+/// scratch index or its lock. Before the first add, start without an index.
 pub fn write_tree(repo: &Path, head: &Head) -> Result<String> {
-    fresh_scratch(head)?;
-    // slimfit's own files are not the code: writing the baseline moves no tree.
-    run_with_index(repo, Some(&head.scratch), &["add", "-A", "--", ".", ":(exclude).slimfit"])?;
-    Ok(run_with_index(repo, Some(&head.scratch), &["write-tree"])?.trim().to_string())
-}
-
-/// The scratch index made a copy of the real one; with no real index (before
-/// the first `git add`), no scratch either, so a stale one adds nothing.
-fn fresh_scratch(head: &Head) -> std::io::Result<()> {
-    match std::fs::copy(&head.index, &head.scratch) {
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            _ = std::fs::remove_file(&head.scratch);
-            Ok(())
-        }
-        Err(e) => Err(e),
+    let dir = tempfile::tempdir()?;
+    let scratch = dir.path().join("index");
+    if let Err(e) = std::fs::copy(&head.index, &scratch)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(e.into());
     }
+    run_with_index(repo, Some(&scratch), &["add", "-A", "--", ".", ":(exclude).slimfit"])?;
+    Ok(run_with_index(repo, Some(&scratch), &["write-tree"])?.trim().to_string())
 }
 
-/// A repository by its HEAD, and where git keeps the index and slimfit its
-/// copy of it.
+/// A repository by its HEAD and index.
 #[derive(Clone)]
 pub struct Head {
     /// The repository's top level.
@@ -171,7 +152,6 @@ pub struct Head {
     /// `None` before the first commit.
     pub commit: Option<String>,
     index: std::path::PathBuf,
-    scratch: std::path::PathBuf,
 }
 
 /// Where HEAD forks from `target`: `None` when the repository has no such
@@ -268,18 +248,20 @@ fn cat_file(repo: &Path, specs: Vec<String>) -> Result<Vec<Option<String>>> {
 mod tests {
     use super::*;
 
-    fn head(dir: &Path) -> Head {
-        Head { top: dir.into(), commit: None, index: dir.join("index"), scratch: dir.join("scratch") }
-    }
-
     #[test]
-    fn fresh_scratch_drops_a_stale_copy_when_there_is_no_index_and_fails_when_it_cannot_read_one() {
+    fn concurrent_snapshots_leave_the_real_index_alone() {
         let dir = tempfile::tempdir().unwrap();
-        let head = head(dir.path());
-        std::fs::write(&head.scratch, "stale").unwrap();
-        fresh_scratch(&head).unwrap();
-        assert!(!head.scratch.exists());
+        let repo = dir.path();
+        run(repo, &["init", "-q"]).unwrap();
+        let head = open(repo).unwrap();
+        std::fs::write(repo.join("new"), "content").unwrap();
+        std::thread::scope(|scope| {
+            let snapshot = || write_tree(repo, &head).unwrap();
+            let other = scope.spawn(snapshot);
+            assert_eq!(snapshot(), other.join().unwrap());
+        });
+        assert!(!head.index.exists());
         std::fs::create_dir(&head.index).unwrap();
-        assert!(fresh_scratch(&head).is_err());
+        assert!(write_tree(repo, &head).is_err());
     }
 }

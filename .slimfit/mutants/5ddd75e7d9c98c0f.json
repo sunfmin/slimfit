@@ -1,0 +1,33 @@
+{
+  "tree": "a8b31993064bc52a4cf2146375e112e92fb26d3d+d2d1380b434eaa57",
+  "picker": "agy:cce268a8-dd0c-430e-9d74-8d8016c06065:default",
+  "author": "codex:de9dab0d-1e8a-56f0-ba2e-fb2773811e9c:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/records.rs:25:34: replace match guard !create with false in directory",
+        "why": "Causes read-only and --dry-run directory lookups to create missing parent directories on disk while still returning the same NotFound or empty would_write result.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/records.rs:44:53: replace | with & in contents",
+        "why": "Due to Rust & precedence, preserves OFlags::NOFOLLOW (passing symlink tests) while clearing OFlags::NONBLOCK and OFlags::CLOEXEC, which no test exercises with a FIFO or child process.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/rethink.rs:192:44: replace == with != in record",
+        "why": "Matches another scope's task instead of the requested facts, surviving if tests pair design and comparison with matching facts across two scopes and do not check rejected stale facts or per-scope evidence.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/git.rs:276: fresh_scratch_drops_a_stale_copy_when_there_is_no_index_and_fails_when_it_cannot_read_one"
+    ]
+  },
+  "added_lines": 124
+}

@@ -1,0 +1,9 @@
+{
+  "tree": "fa068e0b4f9fa80933ccd65ee5a75cf8c9824ff6+d1fba762150c532c",
+  "lines": 80,
+  "serves": "Preserve immutable review evidence and samples on retries and concurrent writes",
+  "considered": "Reuse Writes for dry runs and mutable files, landing::file_in for names, and rethink scope validation. Direct writes cannot publish complete records exclusively.",
+  "reviewer": "agy:472c51d7-751d-4ac2-bceb-a97c2c018417:default",
+  "author": "codex:de9dab0d-1e8a-56f0-ba2e-fb2773811e9c:default",
+  "as_is": "The diff already trims git.rs via tempfile::tempdir and reuses records::read and Writes::record across callers; the remaining growth is the minimal descriptor-relative openat/mkdirat traversal, non-blocking regular-file read, and atomic NOREPLACE publish with race resolution in records.rs, the measure::OUT directory check in lib.rs, and shared scope lookup in rethink.rs to accept exact retries on completed scopes."
+}

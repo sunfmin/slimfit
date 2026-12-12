@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9225,
-      "test_lines": 8541,
-      "tests": 194,
+      "prod_lines": 9305,
+      "test_lines": 8650,
+      "tests": 197,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6235,
+      "covered_lines": 6305,
       "uncovered_lines": 39
     }
   },
@@ -152,12 +152,6 @@
       "test": "slimfit-service::answer_tests::a_landing_recorded_after_mutants_keeps_its_time",
       "hash": "666efa255e53d3f2",
       "reason": "no assertion maps: it checks the test_seconds a landing's ratchet keeps after a --mutants run and their rising-trend; a_record_held_at_the_base checks mutants_target ranges. Setups conflict: this one fakes the test command's CPU clock and owes a record per landing, which [check] mutants_target=base removes"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::answer_tests::a_promotion_samples_its_range_and_records_it_with_its_picks",
-      "hash": "f0057590a486d14d",
-      "reason": "no assertion maps: it checks a promotion's --sample draw, its record and report's sampled tally; a_pick_killed_after_it_survived checks first_outcome kept across reruns. Setups conflict: that test swaps the mutation tool's outcomes file, which changes the sample's survivors, and runs without mutants_target, which the sample needs"
     },
     {
       "suite": "rust",
@@ -703,8 +697,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 66,
-      "test_seconds": 39.423
+      "uncovered_lines": 69,
+      "test_seconds": 38.38
     }
   }
 }

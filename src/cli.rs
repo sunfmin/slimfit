@@ -263,7 +263,7 @@ enum Cmd {
     ///
     /// ## What it answers
     ///
-    /// - `changed`: whether the baseline moved. `false` is nothing to ratchet: an answer (exit {const:EXIT_OK}), and the baseline is not rewritten.
+    /// - `changed`: whether the baseline moved or a sample was added. `false` is nothing to ratchet: an answer (exit {const:EXIT_OK}), and the baseline is not rewritten.
     /// - `baseline`: per suite, {const:METRICS}.
     /// - `loosened`: every loosening kept in the baseline, {const:LOOSENING}.
     /// - `sample`: after `slimfit check --sample <N> --target <mutants_target>` of this HEAD, the sample's record, `.slimfit/samples/<tip>.json`, written with `--target` naming the same branch or base; `null` when there is none, as after a sample whose draw was empty (see [the sample](help:sample)).
@@ -274,6 +274,7 @@ enum Cmd {
     ///
     /// It writes nothing when it refuses.
     ///
+    /// - An existing sample must match byte for byte. Preserve any conflict outside the repo and restore the correct sample or retry with its path clear.
     /// - A bound got worse: `failures` and `unrecorded_mutants` always; any other unless `--loosen` names it.
     /// - `--loosen` without `--reason`; `--loosen failures` (make them pass instead), `--loosen unrecorded_mutants` (pick and record the mutants instead) and `--loosen unrecorded_growth` (record the review instead).
     /// - A flag of a change's record: those belong to `slimfit record-mutants` and `slimfit record-growth`.
@@ -316,9 +317,9 @@ enum Cmd {
     /// ## What it answers
     ///
     /// - `record`: the record's path, `.slimfit/mutants/<hash>.json`.
-    /// - `changed`: whether it was written now; `false` when the same record is already there.
+    /// - `changed`: whether it was written now; `false` only for an identical file. A different, unreadable or unsafe record is refused and preserved.
     /// - `next`: commit `.slimfit/mutants/` with the change, then `slimfit next`.
-    /// - `would_write`: with `--dry-run` only, the record, with its whole text.
+    /// - `would_write`: with `--dry-run` only, the whole record if new, otherwise an empty object.
     ///
     /// ## What it may refuse
     ///
@@ -368,9 +369,9 @@ enum Cmd {
     /// ## What it answers
     ///
     /// - `record`: the record's path, `.slimfit/growth/<hash>.json`.
-    /// - `changed`: whether it was written now; `false` when the same record is already there.
+    /// - `changed`: whether it was written now; `false` only for an identical file. A different, unreadable or unsafe record is refused and preserved.
     /// - `next`: commit `.slimfit/growth/` with the change, then `slimfit next`.
-    /// - `would_write`: with `--dry-run` only, the record, with its whole text.
+    /// - `would_write`: with `--dry-run` only, the whole record if new, otherwise an empty object.
     ///
     /// ## What it may refuse
     ///
@@ -392,7 +393,7 @@ enum Cmd {
     },
     /// Records a fresh agent's design, then its comparison, for a [rethink task](help:rethink).
     ///
-    /// Run once before showing the implementation and once after. Reads the scope and its files, including the current measurement cached by `next` for discovered scopes. Runs no tests or models. Refuses stale facts, missing evidence, the same agent or a comparison without its matching design. Answers the content-named `record` under `.slimfit/rethink/`, whether it `changed` and the `next` step. With `--dry-run`, answers `would_write` and saves nothing.
+    /// Run once before showing the implementation and once after. Reads the scope and its files, including the current measurement cached by `next` for discovered scopes. Runs no tests or models. Refuses stale facts, missing evidence, the same agent or a comparison without its matching design. Answers the content-named `record` under `.slimfit/rethink/`, whether it `changed` and the `next` step. An identical retry answers `changed: false` even after comparison. A different, unreadable or unsafe file at that path is refused and preserved. With `--dry-run`, answers `would_write` and saves nothing.
     #[command(next_help_heading = "Run by the agent, in the loop", verbatim_doc_comment)]
     RecordRethink {
         #[command(flatten)]

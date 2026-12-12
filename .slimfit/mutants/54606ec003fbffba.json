@@ -1,0 +1,40 @@
+{
+  "tree": "8ef1e5b950b62862a1cdfdf5e78fcb2634189447+b4932e62c7f4d076",
+  "picker": "agy:6821eac6-9f68-484f-96e2-a06db6019b71:default",
+  "author": "codex:de9dab0d-1e8a-56f0-ba2e-fb2773811e9c:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/records.rs:16:5: replace directories -> Result<()> with Ok(())",
+        "why": "Skips checking parent directories for symlinks, which the new tests do not exercise.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/records.rs:26:80: replace | with & in read",
+        "why": "Zeroes out both O_NOFOLLOW and O_NONBLOCK flags, surviving unless a test reads a symlinked or non-regular record file that would otherwise open cleanly.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/records.rs:42:19: replace match guard e.kind() == ErrorKind::NotFound with true in save",
+        "why": "Lets non-NotFound read errors fall through to create_new (or succeed under --dry-run), which is untested because the new conflict tests only use readable regular files.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/lib.rs:278:25: replace |= with &= in run",
+        "why": "Only diverges when exactly one of the baseline or the sample changed during ratchet, which survives if no test checks changed when only a sample is added or only the baseline moves.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/lib.rs:409:20: replace && with || in Writes<'_>::record",
+        "why": "Populates would_write on an unchanged --dry-run retry, which survives unless a test runs --dry-run against an identical existing record and checks would_write is empty.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 79
+}

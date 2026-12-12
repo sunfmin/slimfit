@@ -12,10 +12,12 @@ clap.workspace = true
 globset = "0.4.21"
 libc.workspace = true
 quick-xml = "0.42.0"
+rustix = { version = "1", features = ["fs"] }
 rustc-demangle = "0.1.28"
 slimfit-core = { path = "../slimfit-core" }
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 toml.workspace = true
 tree-sitter = "0.27.2"
 tree-sitter-go = "0.25.0"
@@ -24,4 +26,3 @@ tree-sitter-rust = "0.24.2"
 [dev-dependencies]
 # The command line its tests are given, parsed: a cycle only tests have.
 slimfit = { path = "../.." }
-tempfile.workspace = true

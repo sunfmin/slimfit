@@ -1,0 +1,45 @@
+{
+  "tree": "fa068e0b4f9fa80933ccd65ee5a75cf8c9824ff6+d1fba762150c532c",
+  "picker": "agy:ed90fc8d-0001-4fa7-9e51-d49f4ba80654:default",
+  "author": "codex:de9dab0d-1e8a-56f0-ba2e-fb2773811e9c:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/records.rs:23:79: replace | with & in directory",
+        "why": "Drops OFlags::NOFOLLOW and OFlags::CLOEXEC while keeping OFlags::DIRECTORY, allowing parent-directory symlinks to be followed unless tested with a symlink pointing to a directory.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/records.rs:56:19: replace match guard e.kind() == io::ErrorKind::NotFound with true in save",
+        "why": "Sends non-NotFound read errors like ELOOP or non-regular files into the missing-file branch, where dry runs return Ok(true) and real writes fall through to publish.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/records.rs:93:8: delete ! in publish",
+        "why": "Inverts temporary-file cleanup so failed writes and lost races leak .record-*.tmp files while successful renames fail trying to unlink the moved temporary name.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/rethink.rs:242:17: delete ! in record",
+        "why": "Inverts the completed-scope retry guard to reject exact retries of already-recorded submissions while allowing new submissions against a closed rethink scope.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/git.rs:139:21: replace != with == in write_tree",
+        "why": "Inverts the missing-index guard in the replacement for fresh_scratch and its removed test, failing on unborn repos without an index while ignoring real index copy errors.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/git.rs:276: fresh_scratch_drops_a_stale_copy_when_there_is_no_index_and_fails_when_it_cannot_read_one"
+    ]
+  },
+  "added_lines": 130
+}
