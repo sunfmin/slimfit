@@ -548,6 +548,12 @@
       "test": "slimfit-service::doctor::tests::a_load_above_half_the_cores_is_a_busy_host",
       "hash": "06490ba403547b1d",
       "reason": "It asserts the busy-host boundary (load 4.0 of 8 cores clean, 4.5 busy) on an empty repo; a_retired_setting_is_accepted_and_named_by_its_line asserts that exactly one RetiredSetting finding is named, which a load case would change, so the setups conflict and a merge would hide which finding failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::a_growth_violation_names_only_suites_that_grew_net",
+      "hash": "1f8b8151dee974dc",
+      "reason": "It asserts in milliseconds that growth_violation names only a suite that grew net (one of +1 and -1 is not) and the allowance's edge; growth_is_taken_against_the_proving_tip is a slow git-repo test of which lines a landing is charged and asserts neither"
     }
   ],
   "kept_files": [
