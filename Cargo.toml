@@ -35,7 +35,7 @@ flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3e
 flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 # What more than one crate takes.
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "bb044816b84156093afa7c9c64327d8cd8a100d2" }
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "f6abeaa7630dd9e2baf87c28579136f9b8bed993" }
 clap = { version = "4.6.8", features = ["derive", "wrap_help"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
