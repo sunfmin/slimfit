@@ -542,6 +542,12 @@
       "test": "slimfit-service::config::tests::detects_one_suite_per_language_root",
       "hash": "f41ec58683b3f49e",
       "reason": "It asserts detect's suites in milliseconds, nested Cargo.toml folded into one, node_modules and testdata left out; every_preset_through_its_standins is the slow integration run of the binary and asserts no such case, so deleting it moves the check to a test hundreds of times slower and loses it"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::doctor::tests::a_load_above_half_the_cores_is_a_busy_host",
+      "hash": "06490ba403547b1d",
+      "reason": "It asserts the busy-host boundary (load 4.0 of 8 cores clean, 4.5 busy) on an empty repo; a_retired_setting_is_accepted_and_named_by_its_line asserts that exactly one RetiredSetting finding is named, which a load case would change, so the setups conflict and a merge would hide which finding failed"
     }
   ],
   "kept_files": [
