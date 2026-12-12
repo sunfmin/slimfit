@@ -22,6 +22,7 @@ mod preset;
 mod python_source;
 mod ratchet;
 mod report;
+mod rethink;
 mod rust_source;
 mod select;
 mod session;
@@ -164,7 +165,8 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
                         ),
                     ));
                 }
-                let text = toml::to_string_pretty(&config::Config { suites, check: Default::default() })?;
+                let text =
+                    toml::to_string_pretty(&config::Config { suites, check: Default::default(), rethink: vec![] })?;
                 writes.put(config::FILE, &text)?;
                 config::parse(&repo, &text)
             } else {
@@ -309,6 +311,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             let (path, text) = landing::file_in(growth::DIR, &growth::Record::of(&growth, &s.tree.wt.key, lines)?)?;
             Ok(record(&repo, dry_run, &path, &text, "commit .slimfit/growth/ with the change; then `slimfit next`")?)
         }
+        Command::RecordRethink { review, dry_run } => rethink::record(&Session::open(&head)?, review, dry_run),
         Command::Keep { test, mutant, kind, reason } => {
             let mut s = Session::open(&head)?;
             let measurement = keep::record(&mut s, test, mutant, kind, reason)?;
@@ -530,6 +533,112 @@ mod answer_tests {
             Answer::Refused { error } => Err(error),
             answer => Ok((serde_json::to_value(&answer).unwrap(), answer.exit())),
         }
+    }
+
+    /// A green repo owes no review at the gate. Idle sees each scope until
+    /// the same independent reviewer compares its saved design to those facts.
+    #[test]
+    fn rethink_follows_the_problem_across_landings() {
+        use std::fs;
+        let dir = covered_sample(|_| {});
+        let repo = dir.path();
+        let config = repo.join("slimfit.toml");
+        let mut text = fs::read_to_string(&config).unwrap();
+        for (scope, files) in
+            [("module", r#"["src/lib.rs"]"#), ("feature", r#"["usage.md", "src/lib.rs"]"#), ("repository", "[]")]
+        {
+            text.push_str(&format!(
+                r#"
+[[rethink]]
+scope = "{scope}"
+name = "sum {scope}"
+interface = "calc::add"
+files = {files}
+problem = "Total two amounts"
+constraints = "Offline"
+preserve = "Signed amounts"
+"#
+            ));
+        }
+        fs::write(&config, &text).unwrap();
+        fs::write(repo.join("usage.md"), "add(2, 3)").unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        let commit = || {
+            git(repo, &["add", "-A"]);
+            git(repo, &["commit", "-qm", "snapshot"]);
+        };
+        commit();
+        assert_eq!(slimfit(repo, "check").unwrap().1, 0);
+        let list = || slimfit(repo, "next --all --kind rethink").unwrap().0;
+        let all = slimfit(repo, "next --all").unwrap().0;
+        let first = list();
+        assert!(first["next"].as_str().unwrap().contains("commit only the two records"));
+        let tasks = first["tasks"].clone();
+        assert_eq!(all["counts"]["rethink"], 3);
+        assert!(all["tasks"].as_array().unwrap().ends_with(tasks.as_array().unwrap()));
+        assert_eq!(slimfit(repo, "next --kind rethink").unwrap().0["task"], tasks[0]);
+        assert_eq!(tasks[0]["files"], json!(["src/lib.rs"]));
+        assert_eq!(tasks[1]["files"], json!(["src/lib.rs", "usage.md"]));
+        assert_eq!(tasks[2]["files"], json!(["src/lib.rs"]));
+        let facts = |i: usize| tasks[i]["evidence"]["facts"].as_str().unwrap();
+        let submit = |i, reviewer: &str, flags: &[&str]| {
+            let mut args = vec!["record-rethink", "--initiator", "worker", "--reviewer", reviewer, "--facts", facts(i)];
+            args.extend_from_slice(flags);
+            slimfit_args(repo, &args)
+        };
+        let design = ["--design", "Accept a list and return its total"];
+        assert!(submit(0, " worker ", &design).is_err());
+        assert!(submit(0, "peer", &["--design", " "]).is_err());
+        let save = |i| submit(i, "peer", &design).unwrap().0["record"].as_str().unwrap().to_owned();
+        let path = save(0);
+        let compare =
+            |i, who: &str, after: &str, findings: &str| submit(i, who, &["--after", after, "--findings", findings]);
+        let finding = |verdict, alternative, impact| {
+            json!([{
+                "verdict":verdict, "reference":"calc::add(2, 3)", "cost":"manual chaining",
+                "value":"simple pairs", "alternative":alternative, "impact":impact,
+                "counterexample":"a list can be empty", "verify":"compare negative and empty inputs"
+            }])
+            .to_string()
+        };
+        let keep = finding("keep", "A list adds a new empty case", "Pairs need no migration");
+        for (i, who, after, body) in [
+            (0, "peer", "missing", keep.as_str()),
+            (1, "peer", &path, &keep),
+            (0, "other", &path, &keep),
+            (0, "peer", &path, "[]"),
+            (0, "peer", &path, "[{}]"),
+        ] {
+            assert!(compare(i, who, after, body).is_err());
+        }
+        assert_eq!(list()["tasks"], tasks);
+        compare(0, "peer", &path, &keep).unwrap();
+        let grow = finding("ask-user", "One sum interface replaces manual chaining", "More lines, fewer concepts");
+        let cut = finding("ask-user", "Delete add in favour of +", "Breaking removal awaits user decision");
+        compare(1, "peer", &save(1), &grow).unwrap();
+        let comparison = compare(2, "peer", &save(2), &cut).unwrap().0;
+        let saved: Value =
+            serde_json::from_slice(&fs::read(repo.join(comparison["record"].as_str().unwrap())).unwrap()).unwrap();
+        assert_eq!(saved["findings"].to_string(), cut);
+        assert!(comparison["next"].as_str().unwrap().contains("user to decide"));
+        commit();
+        fs::write(repo.join("other.md"), "unrelated").unwrap();
+        commit();
+        assert_eq!(list()["tasks"], json!([]));
+        fs::write(repo.join("usage.md"), "add(-2, 3)").unwrap();
+        assert_eq!(list()["counts"]["rethink"], 1);
+        assert_ne!(list()["tasks"][0]["evidence"]["facts"], facts(1));
+        assert!(submit(1, "peer", &design).is_err());
+        fs::remove_file(repo.join(path)).unwrap();
+        assert_eq!(list()["counts"]["rethink"], 2);
+        fs::write(repo.join("src/new.rs"), "pub fn new() {}").unwrap();
+        assert_eq!(list()["counts"]["rethink"], 3);
+        std::os::unix::fs::symlink("usage.md", repo.join("alias")).unwrap();
+        for invalid in ["../outside", ".slimfit/baseline.json", "alias"] {
+            fs::write(&config, text.replace("usage.md", invalid)).unwrap();
+            assert!(slimfit(repo, "next --kind rethink").is_err(), "{invalid}");
+        }
+        assert_eq!(slimfit(repo, "check").unwrap().1, 0);
     }
 
     /// The gate's plain `check` holds a landing that adds source lines to a

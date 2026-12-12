@@ -1,0 +1,28 @@
+{
+  "tree": "5a1dc77119919aae9d574bd5176bbcc38992a34b+dd688731a2c508f6",
+  "picker": "agy:8f39e7cb-688b-43a4-8113-6fb9c7a08304:default",
+  "author": "codex:1b5cd165-2e98-58ee-b759-d62f4004752d:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/rethink.rs:56:65: replace || with && in Scope::task",
+        "why": "The only invalid-file test uses missing ../outside (still rejected at canonicalize()) and no test configures a .slimfit/ or existing untracked file, so weakening || to && bypasses both checks untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/rethink.rs:69:56: replace || with && in Scope::task",
+        "why": "No test configures a symlink or an out-of-repo file that passes line 56, so weakening || to && lets an in-repo symlink pass the guard.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/tasks.rs:116:23: replace match guard list[0].kind == TaskKind::Rethink with false in next",
+        "why": "No test asserts the next instruction string returned by slimfit next when a rethink task is first in the list.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 253
+}

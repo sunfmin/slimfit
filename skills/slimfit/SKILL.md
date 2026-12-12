@@ -6,3 +6,5 @@ description: Use when a task asks to keep a codebase small or its tests few, fas
 # slimfit
 
 Run `slimfit --help` first: it is the manual, and its only copy. Run `slimfit <command> --help` before a command's first run, and `slimfit doctor` first on a new repo or host.
+
+For a `rethink` task, follow `slimfit help rethink` before briefing the second agent.

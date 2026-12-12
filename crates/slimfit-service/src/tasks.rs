@@ -90,6 +90,9 @@ pub fn next(
     kind: Option<TaskKind>,
 ) -> Result<TaskList> {
     let mut list = all(repo, tree, cfg, m, base)?;
+    if kind.is_none_or(|k| k == TaskKind::Rethink) {
+        list.extend(crate::rethink::tasks(tree, cfg)?);
+    }
     let mut notes = Vec::new();
     list.retain(|t| kind.is_none_or(|k| t.kind == k));
     let mut counts = BTreeMap::new();
@@ -110,6 +113,9 @@ pub fn next(
         ));
     }
     let next = match (list.is_empty(), m.with_mutants) {
+        (false, _) if list[0].kind == TaskKind::Rethink => {
+            "follow `slimfit help rethink`, run the accept command and commit only the two records"
+        }
         (false, _) => "do the task, then run its accept command, then `slimfit ratchet` and commit",
         (true, true) => "nothing left to do: the codebase is at its fittest by these measures",
         (true, false) => {
@@ -1603,7 +1609,7 @@ mod t {
         crate::measure::t::git(repo, &["init", "-q"]);
         crate::measure::t::git(repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
         let tree = Tree::read(&git::open(repo).unwrap()).unwrap();
-        let cfg = Config { suites: vec![], check: Default::default() };
+        let cfg = Config { suites: vec![], check: Default::default(), rethink: vec![] };
         let next = |with_mutants| {
             let m = Measurement { tree: String::new(), with_mutants, suites: vec![] };
             let a = super::next(repo, &tree, &cfg, &m, &Baseline::default(), None).unwrap().answer(false);
