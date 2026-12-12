@@ -1,0 +1,27 @@
+{
+  "evidence": {
+    "brief": {
+      "constraints": "some suites may be absent from a run",
+      "preserve": "retain decisions on unseen suites and unchanged tests or spans, dropping stale ones",
+      "problem": "maintainers adopt improved bounds without losing earlier decisions"
+    },
+    "discovery": {
+      "basis": "Passing Given/When/Then test, a named call and per-test production lines",
+      "contract": "crates/slimfit-service/src/ratchet.rs",
+      "production": [
+        "crates/slimfit-service/src/keep.rs",
+        "crates/slimfit-service/src/model.rs",
+        "crates/slimfit-service/src/ratchet.rs"
+      ],
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::next_carries_the_verdicts_over_and_takes_the_measurements_trends"
+    },
+    "facts": "f36f4e143963ce80",
+    "interface": "crates/slimfit-service/src/ratchet.rs:70 next",
+    "name": "rust::slimfit-service::ratchet::t::next_carries_the_verdicts_over_and_takes_the_measurements_trends",
+    "scope": "feature"
+  },
+  "initiator": "worker-slimfit-329-1",
+  "reviewer": "aa2e60df5ee89948d",
+  "design": "**Goal.** A maintainer re-runs the measurements and wants the baseline to tighten wherever things improved. Nothing they decided earlier should be lost: loosened bounds with reasons, and accepted survivors on particular tests or spans. \"Adopt\" and \"preserve\" are not two features. They are one fold: the new baseline is `next(previous baseline, this run)`, and there is no separate step for merging or migrating decisions. That removes most of the work: no \"keep decisions\" flag, no reconciliation tool, no manual re-entry.\n\n**What is essential.** The run has to say what it saw. Today, leaving a suite out of a run looks the same as the suite being deleted, and that is where the data loss comes from. So the run records its coverage, the set of suites it measured, as a first-class fact. Then the rule is simple:\n\n- **Suite not in the run:** carry its bounds and decisions forward unchanged.\n- **Suite in the run:** each bound becomes min(old, observed), so it only gets tighter. A decision survives only if what it is attached to still exists unchanged.\n\n**What the interface hides.** The caller never sees identity matching. A decision is keyed by the content it is about, not by where it sits: a test's name plus a fingerprint of its body, and a span's normalized text rather than its line numbers. Moving a span keeps its decision. Editing it makes the decision stale, so it is dropped. The fingerprint scheme, the min rule and the coverage check all live inside `next`.\n\n**Where each fact lives.** Each decision lives in the baseline, next to the bound it qualifies, written once. Coverage lives in the run. `next` is the one place the two meet, so nothing is copied and nothing is synced by hand.\n\n**Interface.** `slimfit ratchet` takes no options. It reads the run and the stored baseline and writes the new baseline. It prints one JSON object: `{tightened:[…], kept:[…], dropped:[{decision, reason:\"span changed\"|\"test removed\"}], unseen_suites:[…]}`. Its operations compose cleanly. Over the same run it is idempotent. Over a run with no suites it changes nothing. Partial runs can be applied one after another in any order and give the same result as one full run, because each bound is a min and each suite is handled independently.\n\n**Example.** The baseline holds suites A and B, and A has a loosened mutant on span S with a reason. A run covers only A: S is untouched, and one test got 30% faster. After `ratchet`, that test's bound is lower, S's decision is listed under `kept`, and B is listed in `unseen_suites` with nothing about it changed. A later run edits S. The decision now appears under `dropped` with reason \"span changed\", and the maintainer decides again.\n\n**Across runs, failures and future changes.** Only the baseline lasts. It is written atomically, so a crashed ratchet leaves the old baseline in place. The fingerprint carries a version number, so a future change to how spans are normalized can be detected and does not silently drop everything.\n\n**What would disprove this design:**\n- A run that touches a suite but reports it as unseen, or the reverse, for example a suite that runs zero tests. Test it with `next(b, empty run) == b`.\n- A pure reformat that changes fingerprints, which would drop sound decisions en masse.\n- A renamed test whose body is unchanged losing its decision, if maintainers expect it to stay.\n- A suite that is never run again, so its stale decisions live forever. `unseen_suites` makes that visible, but nothing forces it to be resolved."
+}
