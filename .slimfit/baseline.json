@@ -741,8 +741,8 @@
     {
       "suite": "rust",
       "metric": "uncovered_lines",
-      "level": 59.0,
-      "reason": "The rise came with #257 (46->70: outside path dependencies, cargo-mutants' copy beside the root), #264/#267/#282 (MoonBit turtles shims) and #276 (cargo-mutants copy shims): their new lines are mostly process-exit and real-tool paths of shims the mutation tools spawn, which coverage does not record; the in-process ones were tested (#302 tasks 2, 4) and the shim-only spans kept (tasks 1, 3)"
+      "level": 81.0,
+      "reason": "The rise (62 to 81 over slimfit#1-#5) bought rethink: independent review scopes, atomic content-named records and MoonBit scenario discovery. Its uncovered spans in rethink.rs, records.rs and discover.rs now have fast tests asserting what they decide; what is left is mostly MoonBit discovery (measure/moon.rs, moonbit_source.rs, discover.rs's MoonBit branches) that runs only after a real moon test process, which e2e's moonbit_rethink.py fixture drives"
     }
   ],
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
