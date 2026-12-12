@@ -900,37 +900,6 @@ mod t {
         }
     }
 
-    /// No baseline keeps a mutant count: a survivor in the change fails the
-    /// check, in a new suite too, until it is killed or loosened with a
-    /// reason; `unrecorded_mutants` is never loosened.
-    #[test]
-    fn the_changes_own_survivors_fail_until_loosened() {
-        let cfg = CheckConfig::default();
-        let two = measurement(m(10, 10.0), Some(2));
-        for b in [base(m(10, 10.0)), Baseline::default()] {
-            let v = check(&b, &two, &cfg, None);
-            assert_eq!(
-                v.violations.iter().map(|v| (v.metric, v.limit, v.current)).collect::<Vec<_>>(),
-                [(Bound::SurvivedMutants, 0.0, 2.0)]
-            );
-            assert!(ratchet(&b, &two, &cfg, &[], None).is_err());
-        }
-        let next = ratchet(&base(m(10, 10.0)), &two, &cfg, &[Bound::SurvivedMutants], Some("equivalent")).unwrap();
-        let l = &next.loosened[0];
-        assert_eq!((l.metric, l.from, l.to, l.reason.as_str()), (Bound::SurvivedMutants, 0.0, 2.0, "equivalent"));
-        let clean = ratchet(&base(m(10, 10.0)), &measurement(m(10, 10.0), Some(0)), &cfg, &[], None).unwrap();
-        assert!(clean.loosened.is_empty());
-        // Recorded only once the change loosened them, to at least as many: a loosening the start held does not.
-        let start = base(m(10, 10.0));
-        assert!(recordable(&next, &start, &two, &cfg).is_ok());
-        assert!(recordable(&start, &start, &two, &cfg).is_err());
-        assert!(recordable(&next, &next, &two, &cfg).is_err());
-        assert!(recordable(&next, &start, &measurement(m(10, 10.0), Some(3)), &cfg).is_err());
-        let never = ratchet(&base(m(10, 10.0)), &two, &cfg, &[Bound::UnrecordedMutants], Some("x")).unwrap_err();
-        let f = crate::fault::of(never);
-        assert!(f.iter().any(|f| f.fault.contains("never loosened") && f.fix.contains("--background")), "{f:?}");
-    }
-
     #[test]
     fn a_baseline_that_does_not_parse_is_restored_from_git() {
         let dir = tempfile::tempdir().unwrap();
@@ -992,18 +961,30 @@ mod t {
         assert!(f[0].fault.contains("never loosened") && f[0].fix.starts_with("make the failing tests pass"), "{f:?}");
     }
 
+    /// No baseline keeps a mutant count: a survivor in the change fails the
+    /// check, in a new suite too, until it is killed or loosened with a
+    /// reason, which is recorded; every refusal is named at once with its
+    /// fix; `unrecorded_mutants` is never loosened.
     #[test]
-    fn loosening_needs_a_reason_and_is_recorded() {
+    fn the_changes_own_survivors_fail_until_loosened_with_a_reason() {
         let cfg = CheckConfig::default();
-        let (b, cur) = (base(m(10, 10.0)), measurement(m(10, 10.0), Some(2)));
+        let (b, two) = (base(m(10, 10.0)), measurement(m(10, 10.0), Some(2)));
+        for b in [b.clone(), Baseline::default()] {
+            let v = check(&b, &two, &cfg, None);
+            assert_eq!(
+                v.violations.iter().map(|v| (v.metric, v.limit, v.current)).collect::<Vec<_>>(),
+                [(Bound::SurvivedMutants, 0.0, 2.0)]
+            );
+            assert!(ratchet(&b, &two, &cfg, &[], None).is_err());
+        }
         let fixes = |r: Result<Baseline>| -> Vec<String> {
             crate::fault::of(r.unwrap_err()).into_iter().map(|f| f.fix).collect()
         };
-        let f = fixes(ratchet(&b, &cur, &cfg, &[], None));
+        let f = fixes(ratchet(&b, &two, &cfg, &[], None));
         assert!(
             f[0].ends_with("or, if the rise is right, `slimfit ratchet --loosen survived_mutants --reason \"<why>\"`")
         );
-        assert!(fixes(ratchet(&b, &cur, &cfg, &[Bound::SurvivedMutants], None))[0].starts_with("add `--reason"));
+        assert!(fixes(ratchet(&b, &two, &cfg, &[Bound::SurvivedMutants], None))[0].starts_with("add `--reason"));
         // Every refusal at once: each violated bound, and the missing reason.
         let worse = measurement(Metrics { failures: 1, ..m(12, 20.0) }, Some(2));
         let f = fixes(ratchet(&b, &worse, &cfg, &[Bound::UncoveredLines], None));
@@ -1011,10 +992,21 @@ mod t {
         assert!(f[0].starts_with("make these tests pass") && !f[0].contains("--loosen failures"), "{f:?}");
         assert!(f[1].contains("--loosen survived_mutants") && f[2].starts_with("uncovered_lines is a trend"), "{f:?}");
         assert!(f[3].starts_with("add `--reason"), "{f:?}");
-        let next = ratchet(&b, &cur, &cfg, &[Bound::SurvivedMutants], Some("equivalent")).unwrap();
-        assert_eq!((next.loosened[0].to, next.loosened[0].reason.as_str()), (2.0, "equivalent"));
+        let next = ratchet(&b, &two, &cfg, &[Bound::SurvivedMutants], Some("equivalent")).unwrap();
+        let l = &next.loosened[0];
+        assert_eq!((l.metric, l.from, l.to, l.reason.as_str()), (Bound::SurvivedMutants, 0.0, 2.0, "equivalent"));
+        let none = measurement(m(10, 10.0), Some(0));
+        assert!(ratchet(&b, &none, &cfg, &[], None).unwrap().loosened.is_empty());
         // A loosened bound that did not rise is not recorded as raised.
-        let same = ratchet(&b, &measurement(m(10, 10.0), Some(0)), &cfg, &[Bound::SurvivedMutants], Some("x"));
+        let same = ratchet(&b, &none, &cfg, &[Bound::SurvivedMutants], Some("x"));
         assert!(same.unwrap().loosened.is_empty());
+        // Recorded only once the change loosened them, to at least as many: a loosening the start held does not.
+        assert!(recordable(&next, &b, &two, &cfg).is_ok());
+        assert!(recordable(&b, &b, &two, &cfg).is_err());
+        assert!(recordable(&next, &next, &two, &cfg).is_err());
+        assert!(recordable(&next, &b, &measurement(m(10, 10.0), Some(3)), &cfg).is_err());
+        let never = ratchet(&b, &two, &cfg, &[Bound::UnrecordedMutants], Some("x")).unwrap_err();
+        let f = crate::fault::of(never);
+        assert!(f.iter().any(|f| f.fault.contains("never loosened") && f.fix.contains("--background")), "{f:?}");
     }
 }

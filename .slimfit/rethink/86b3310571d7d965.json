@@ -1,0 +1,46 @@
+{
+  "after": ".slimfit/rethink/cb3002864a315da7.json",
+  "reviewer": "ab17b511b6fd3b63a",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "crates/slimfit-service/src/keep.rs:288 Kept::keeps and :279 Kept::holds, called from tasks.rs:550 (slow-test with cpu and total), tasks.rs:386 (redundant-test) and ratchet.rs:78 (drops a verdict whose test is gone or whose redundant-test text changed)",
+      "cost": "Small. One predicate of about 10 lines: share = cpu/total against kept seconds/suite_seconds × (1 + KEPT_SLOWDOWN = 0.5), plus a text-hash match for redundant-test only. The threshold has one home (KEPT_SLOWDOWN), which help shows through lib.rs:112 KEPT_SLOWDOWN_TIMES.",
+      "value": "This is exactly the required behaviour. A busy host scales cpu and total together, so the share holds. A slow verdict survives text edits; a redundant verdict does not. The test at keep.rs:444 pins both: 2.27/13.73 is within 1.5× of 0.694/4.91 even after an edit, and 3.5/13.73 is not.",
+      "alternative": "My blind design reached the same mechanism: share-based for slow, text hash for redundant, stored in the baseline and released by ratchet. The only difference is the factor (I guessed 2×; the code uses 1.5×), and nothing I was given decides between them. There is nothing to delete.",
+      "impact": "None. No change is proposed.",
+      "verify": "Run cargo test -p slimfit-service keep::t and the tasks.rs test around line 1232 (by_share, by_seconds, the edited text, and the redundant kept as slow). Read src/cli.rs:147 and :425 for the help that states the rule.",
+      "counterexample": "The share's denominator moves when other tests change. If a large sibling test is deleted or made faster, a kept test's share rises with no change to the test itself, and the verdict reopens. If a huge test is added, the share drops, so the kept test can more than double its seconds unnoticed. My design has the same weakness. Making the share relative to the suite without the kept test, or adding an absolute-seconds cap, would fix one direction but would bring back sensitivity to load, so I keep the current rule."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "`slimfit keep <test> [--kind slow-test]`. KeepKind defaults to RedundantTest (slimfit-core/src/request.rs:220). keep.rs:121-207 dispatches on --kind, and :186-201 refuses a redundant keep on a test with no per-test coverage, telling the user to add --kind slow-test.",
+      "cost": "The user has to restate a fact the tool already has: which task the test came from. Leaving out --kind on a slow-test task's test silently records a redundant verdict if the suite has per-test coverage. That verdict holds to the text, not to the time, so the slow-test task (tasks.rs:550 passes SlowTest) keeps coming back and the user has to work out why. On other suites the command fails with a hint. Two error paths exist only because of this flag.",
+      "value": "An explicit kind lets a test that is both slow and redundant be kept for one reason but not the other. It also lets a person keep a test before any task names it. rising-trend shares the same flag.",
+      "alternative": "Blind design: no kind flag. Derive the kind from the open findings on that test and record a verdict for each one, so a single command answers whatever was proposed. Leave --kind as an optional filter for keeping only one of two findings. This removes the default-to-redundant trap and the refusal at :186-201.",
+      "impact": "User-visible: `slimfit keep <slow test>` would record a slow-test verdict without --kind. Scripts that pass --kind keep working. The baseline format does not change. Help in src/cli.rs and request.rs:151 would need rewording.",
+      "verify": "In a suite with per-test coverage, run `slimfit keep <a slow-test task's test> --reason r` without --kind, then `slimfit next --kind slow-test`. If the task is proposed again, the trap is real. Deriving the kind needs the open tasks, which keep_measurement already loads (keep.rs:105), so it costs no extra measurement.",
+      "counterexample": "When a test is both slow and redundant, deriving would keep both, and someone who meant to keep only the time would also be silencing the redundancy question. That is why --kind would stay as a filter. Also, the current refusal on suites without per-test coverage already catches the most common mistake there, which weakens the case."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "struct Kept (keep.rs:246): kind plus three Option fields (hash, seconds, suite_seconds) whose meaning depends on kind. Kept::keeps falls back on (Some(kept), None) to raw seconds and on (None, _) to 'always within'.",
+      "cost": "States the code never means can still be represented: a redundant verdict with seconds, or a slow verdict with no seconds that then never reconsiders slowness ((None, _) => true). The legacy raw-seconds branch brings back exactly the load sensitivity the constraint forbids, for baselines written before suite_seconds existed. A reader has to check the four-way match and two doc comments to know which fields matter.",
+      "value": "A flat struct keeps baseline.json backward compatible through serde defaults, and keeps ratchet, tasks and sample code uniform. The legacy branch avoids reopening every old slow verdict at once.",
+      "alternative": "Blind design: a verdict is a kind plus a fingerprint, where the fingerprint is a share for slow and a text hash for redundant, so a slow verdict without a share cannot exist. Concretely: an enum, or a check in ratchet that refuses or migrates a slow verdict missing suite_seconds by asking for `slimfit keep` again, as help at cli.rs:425 already suggests.",
+      "impact": "Compatibility break for old baselines: a slow verdict without suite_seconds would reopen, or be refused until the user runs keep again. This is a user-visible migration, so the user should decide. Today the code keep() writes always sets seconds and suite_seconds when the kind is slow-test (keep.rs:205), so new baselines are unaffected.",
+      "verify": "Search the committed .slimfit/baseline.json files in the repos factorium runs for kind slow-test entries without suite_seconds. If there are none, the legacy branches at keep.rs:292-293 are dead and can go without migration.",
+      "counterexample": "If no real baseline has such entries, the cost is a few lines and the risk is close to zero. Deleting the fallback then buys little, and an enum would add serde machinery (more lines) to rule out a state nobody writes. That argues for keeping the struct and only deleting the dead branches."
+    },
+    {
+      "verdict": "keep",
+      "reference": "A redundant-test verdict holds only to the kept test's own text (Kept::holds, keep.rs:279; ratchet.rs:78). Scenario: test A is kept as redundant with test B, then B is edited or deleted.",
+      "cost": "When B changes, the verdict on A is not reconsidered. If B is deleted, A is no longer redundant, so a stale verdict there only suppresses a task that would not be proposed anyway. If B is edited so that it no longer covers A, nothing is suppressed wrongly either, because redundancy is computed fresh from coverage. Only an edit that leaves B still covering A keeps the verdict, and the maintainer's reason was about A's assertions.",
+      "value": "Holding to A's own text is cheap. It needs no pairing record, and it matches 'redundancy on an edit' as given. Storing B's hash too would reopen A every time an unrelated part of B changes.",
+      "alternative": "Blind design: the same, hash of the test's own text. I listed edits to the other test as something that could disprove the design. Tracing it shows the fresh coverage computation already handles the cases that matter, so no change is needed.",
+      "impact": "None.",
+      "verify": "Kept A, edit B so A's lines are no longer all run by B, then run `slimfit next --kind redundant-test`. A should not be proposed, because there is no evidence of redundancy, and its kept entry stays harmlessly until A's text changes or A is gone.",
+      "counterexample": "B is edited so that it now asserts what A checks (A becomes truly redundant), while A's text is unchanged. The keep then holds against new evidence, and the maintainer's reason ('A checks X that B does not') has become false without anything prompting a second look. I could not rule this out from the code. Fixing it would mean storing B's identity and hash, which costs more than it gains for this rare case."
+    }
+  ]
+}

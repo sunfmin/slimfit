@@ -1,0 +1,28 @@
+{
+  "tree": "4e53abb9ea51bed3a61321e7e5a008ba41516ee8+d1fba762150c532c",
+  "picker": "codex:01a26bdb-3611-78a0-bb08-989c2a4a8b5f:default",
+  "author": "claude-code:efbe7656-523a-5b34-aee5-301e30062192:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/ratchet.rs:342:17: replace < with <= in <impl Rule for Bound>::gain",
+        "why": "The merged test checks unchanged survivor counts but leaves open whether a gain exactly at the cutoff is accepted.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/ratchet.rs:372:56: delete ! in fix_failures",
+        "why": "The merged test checks the failure fix's prefix and absence of a loosening command, so it could miss a change to which tests the fix names.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/ratchet.rs:907: the_changes_own_survivors_fail_until_loosened",
+      "crates/slimfit-service/src/ratchet.rs:996: loosening_needs_a_reason_and_is_recorded"
+    ]
+  },
+  "added_lines": 1
+}

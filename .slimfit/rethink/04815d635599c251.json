@@ -1,0 +1,46 @@
+{
+  "after": ".slimfit/rethink/d9068f2700e691fb.json",
+  "reviewer": "aa6f4686a33c59782",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "Bound enum in crates/slimfit-core/src/request.rs (failures, unrecorded_mutants and unrecorded_growth are bounds; test_seconds and uncovered_lines are trends); ratchet::check called from the Command::Check arm in crates/slimfit-service/src/lib.rs; ADRs 0003, 0009, 0010, 0012",
+      "cost": "Readers must learn which numbers fail a check and which are only reported. Test seconds and coverage never fail a check and are only ratcheted downward. Size is held by a reviewed growth record past growth_allowance, not by a line limit.",
+      "value": "Only cheap, objective facts block a change: a failing test, a missing mutants record, unreviewed growth. Numbers that move with host load (CPU time on mixed cores) or can be gamed (coverage from a test that asserts nothing) cannot hold up a landing. This is what makes checks reproducible on shared build hosts.",
+      "alternative": "My blind design ratcheted lines per file and test seconds within a tolerance. The implementation disproves that on both points: a hard size bound invites splitting files instead of review, and a timing bound gives different verdicts on a busy host. My own list of what would disprove the design named exactly these. What exists is the better problem definition: hold growth to a second agent's verdict, and treat noisy measures as trends.",
+      "impact": "None. This recommends keeping what exists.",
+      "verify": "slimfit help all, sections on test_seconds and uncovered_lines; read ADRs 0009 and 0010; in lib.rs's Check arm, `ok` comes only from ratchet::check's bounds.",
+      "counterexample": "I tried to find a case where a trend-only measure lets a regression through. A change that doubles test CPU time passes check. It is caught only as a rising-trend task from `next` against the level two weeks back (ADR 0019), so it is surfaced late, not blocked. That is a real gap, but blocking on it would bring back the host-load flakiness the ADRs were written to avoid."
+    },
+    {
+      "verdict": "keep",
+      "reference": "The loop next -> check -> ratchet -> record-mutants / record-growth -> commit (slimfit --help, 'The loop'); every answer carries a `next` field (the Output section); --picker/--author and --reviewer/--author must differ (GrowthArgs; Bound::UnrecordedMutants)",
+      "cost": "There are nine verbs, and three of them record a second agent's judgment (record-mutants, record-growth, record-rethink), plus keep.",
+      "value": "`slimfit next` hands an unattended agent one task with its evidence and accept command, which my blind design lacked; it had only a `next` field. Independent judgment is enforced by the data: the gate checks that a record exists and that it names someone other than the author, without running any mutant. Each record is its own immutable file under .slimfit/<kind>/, so records written concurrently by different changes never conflict, and the history keeps who judged what.",
+      "alternative": "My blind design had one record-mutants verb with picker and author, and no task queue. Merging the three record verbs into one `record <kind>` would save little: their arguments and checks differ (picks and outcomes; serves, considered and as-is or cut; a two-step design then findings). The type of each record is the fact worth keeping, so one verb per kind costs less to understand.",
+      "impact": "None. This recommends keeping what exists.",
+      "verify": "Each record-* arm in lib.rs writes through records::save into its own directory (growth::DIR, landing::DIR, rethink DIR); .slimfit/growth/ holds one file per record, named by hash.",
+      "counterexample": "`keep` records a judgment too, yet it goes into baseline.json instead of a file of its own, so the 'one record, one file' rule has an exception. That is the subject of the next finding."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The Command::Keep arm in crates/slimfit-service/src/lib.rs calls std::fs::write(repo.join(ratchet::FILE), ...) directly. Writes::put, used by init and ratchet for .slimfit/baseline.json and slimfit.toml, is also a plain std::fs::write. Only records::save does the exclusive-rename publish that ADR 0026 requires ('Publish a complete file with an exclusive rename').",
+      "cost": "baseline.json is the one file every check reads, and it holds the uncommitted keep and ratchet verdicts. An interrupted or concurrent write (for example keep and ratchet in the same worktree) can truncate it or silently lose one of the two writes. `keep` also has no --dry-run, while `slimfit help dry-run` covers every other writer. ADR 0026's consequences say doctor finds no tool without --dry-run, and keep is one.",
+      "value": "Keeping the verdicts in the baseline lets Baseline::next carry them over and drop stale ones in one place, which keeps one source of truth for 'still kept'.",
+      "alternative": "Route every baseline write (init, ratchet, keep) through one atomic write: write a temporary file, then rename it into place. Give keep the same Writes/--dry-run path as the other writers. This adds a few lines and removes one rule exception: every writer becomes 'safe, previewable, taken back with git'. The user-visible part is a new `keep --dry-run` flag and a `would_write` field in its answer, which is additive.",
+      "impact": "Users see one new flag. The JSON is unchanged except a `would_write` field when the flag is given. Nothing needs migrating.",
+      "verify": "grep -n 'std::fs::write' crates/slimfit-service/src/lib.rs; compare against records::save in records.rs. `slimfit keep --help` shows no --dry-run, and `slimfit help dry-run` lists init, ratchet and the record-* commands only.",
+      "counterexample": "baseline.json is tracked in git, so a truncated file can be restored with git restore (ADR 0026). The real loss is limited to verdicts not yet committed. A single agent per worktree rarely runs two writers at once. This is why it is ask-user rather than a defect report."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Command::Check has three modes. `check` is the gate. `check --mutants` with no names lists candidates, builds nothing and has its own answer shape (listing, landing, notes). `check --mutants <name>... --why` runs the picks. lib.rs needs guard refusals for --sample with a listing, --why without a name, and --function with a name.",
+      "cost": "One verb has three answer shapes and three costs (it lists in seconds and runs mutants for minutes). Which mode runs depends on whether a list is empty, and the flags are valid only in some modes, so each misuse needs its own refusal. Agents and automation reading JSON must branch on which mode ran.",
+      "value": "`check` is the single accept command. The listing shares landing::hold with the gate, so the picker sees what the gate will hold. Every existing script and help text spells it `check --mutants`.",
+      "alternative": "My blind design overloaded check the same way. Designed fresh, I would split listing into its own read-only verb (for example `slimfit mutants [--function f]`) and keep `check [--mutants <name>... --why]` as the measuring command. That removes the empty-list special case and two of the guards, and gives each answer one shape. This is a USER-VISIBLE CHANGE: factorium's pick-mutants flow and the help text call `check --mutants`. Keeping the old spelling as an alias would avoid breaking them.",
+      "impact": "This changes the command line. Callers that list with `check --mutants` (factorium worker pick-mutants, picker briefs, help rule 2) would have to migrate, unless the old spelling is kept as an alias. The JSON of the gate's check is unchanged.",
+      "verify": "The first two Command::Check arms in lib.rs; rule 2 and `help mutants-scope` in `slimfit --help`; grep factorium's sources for 'check --mutants' to count the callers.",
+      "counterexample": "An alias would keep two spellings of one operation, which goes against having one path. The refusals are cheap and each already carries its fix. If the only consumer is factorium's own picker brief, the migration cost may be greater than the clarity gained. Keeping the current form is defensible, so this is for the user to decide."
+    }
+  ]
+}

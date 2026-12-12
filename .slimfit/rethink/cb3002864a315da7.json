@@ -1,0 +1,25 @@
+{
+  "evidence": {
+    "brief": {
+      "constraints": "test times can all rise together on a busy machine",
+      "preserve": "reconsider slowness on a large rise in time share and redundancy on an edit",
+      "problem": "a maintainer wants to keep a slow or apparently redundant test"
+    },
+    "discovery": {
+      "basis": "Passing Given/When/Then test, a named call and per-test production lines",
+      "contract": "crates/slimfit-service/src/keep.rs",
+      "production": [
+        "crates/slimfit-service/src/keep.rs"
+      ],
+      "suite": "rust",
+      "test": "slimfit-service::keep::t::a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text"
+    },
+    "facts": "8ee484b4298c2c5a",
+    "interface": "crates/slimfit-service/src/keep.rs:288 keeps",
+    "name": "rust::slimfit-service::keep::t::a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text",
+    "scope": "module"
+  },
+  "initiator": "worker-slimfit-329-1",
+  "reviewer": "ab17b511b6fd3b63a",
+  "design": "**What the maintainer wants.** They want to tell the tool \"I know about this, and I am keeping it\", and have that answer hold only while it is still true. The real feature is not a keep flag. It is an acknowledgement tied to the evidence it answered. If you think of it that way, there is no separate allowlist, no expiry date and no manual review cycle. A keep goes stale by itself when its evidence changes.\n\n**What is essential.** A keep needs four things: a test, the finding it answers (slow or redundant), the reason, and a fingerprint of the evidence at the time. Everything else can be derived.\n\n- **Slow:** the fingerprint is the test's share of total suite time, not its seconds. A busy machine raises every test's time together, so shares barely move. The keep goes stale when the share rises past a fixed factor of the recorded share, for example 2×. Only a real change in that one test's cost reopens it.\n- **Redundant:** the fingerprint is a hash of the test's normalised source (tokens, not whitespace or comments). Any real edit to the test reopens the question.\n\n**Interface.** There is one command, and it has no kind flag:\n\n`slimfit keep <test> --why \"<reason>\"`\n\nIt looks at the current findings for that test, records a keep for each one with its fingerprint, and writes them to the baseline. The baseline is the only home of this fact, and `Baseline::next` is the only place it changes. `slimfit check` reports kept findings as quiet while their fingerprints still match. A stale keep comes back as an ordinary finding, with the old reason attached, so the next person sees why it was kept before. Removing a keep is just deleting the test, or running `keep` again to refresh it.\n\n**What the interface hides.** It hides how share is computed, the threshold, how source is normalised, and the fingerprint format. Callers name a test and a reason, nothing more.\n\n**How it composes.** Keeps are data in the baseline, so the existing ratchet, diff and review flows carry them without new code. A keep never changes measurement. It only filters what gets reported.\n\n**What lasts.** The baseline survives across runs. Keeps are keyed by the test's stable identity, and a failed run writes nothing. A renamed test loses its keep, which is the safe direction: it simply gets reconsidered.\n\n**Example.** `slimfit keep tests::full_roundtrip --why \"only end-to-end check of the wire format\"` records slow at 18% share. On a loaded CI box its time doubles, but the share stays at 18%, so it stays quiet. Someone adds a fixture and the share reaches 40%, so the finding returns with the old reason.\n\n**What would disprove this design:**\n- Shares that vary from run to run by more than the threshold, so keeps flap.\n- Contention that slows tests unevenly (parallel I/O-heavy tests, for example), which would break the \"rises together\" assumption.\n- A test that becomes redundant because a *different* test was edited, which this design never reconsiders.\n- Maintainers who refresh every stale keep without reading it. That would mean staleness is noise rather than a signal."
+}

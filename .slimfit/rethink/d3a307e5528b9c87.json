@@ -1,0 +1,46 @@
+{
+  "after": ".slimfit/rethink/445e7f2605501309.json",
+  "reviewer": "aa2e60df5ee89948d",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "crates/slimfit-service/src/ratchet.rs:70 Baseline::next(old, suites, m). It has two callers: ratchet::ratchet (ratchet.rs:585, behind `slimfit ratchet`, lib.rs:274) and `slimfit init` (lib.rs:185). Its test is next_carries_the_verdicts_over_and_takes_the_measurements_trends (ratchet.rs:662).",
+      "cost": "Low. It is one pure function of about 35 lines and the only place one baseline is built from another, as the repo's invariant requires. Bounds arrive already tightened by `ratchet`, and `next` decides only what carries over.",
+      "value": "It matches my blind design's core: the new baseline is a fold over the old one and the run, with no separate merge or migrate step. The repo goes further than I did. My design judged 'seen' per suite. Here each kind of verdict is judged only on the evidence that can judge it. Kept tests are judged only when the suite has `reach`; if `reach` is None the verdict is retained. kept_mutants, kept_levels and kept_files are never pruned here, because a run without `--mutants` has no function hashes to judge them by. `holds()` judges them where they are used instead (keep.rs:325, 378).",
+      "alternative": "My blind design pruned every decision of a seen suite whose key had gone. Applied here, that would wrongly drop equivalent-mutant verdicts on every ratchet that ran without mutants. The existing design avoids this, so I would not move to mine.",
+      "impact": "None. This is a recommendation to keep things as they are.",
+      "verify": "Read ratchet.rs:72-90. The scope test asserts that loosened, kept_files, kept_mutants, kept_levels and mutants_from carry over byte for byte, that `b::x` and the span of `unseen` are kept, and that `edited` and `deleted` are dropped.",
+      "counterexample": "I tried pruning kept_mutants in `next` by name. Measurement.with_mutants is false on an ordinary ratchet (ratchet.rs:615), so the mutant list is empty and every verdict would be lost. That confirms the current choice."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "keep.rs:350 KeptSpan::holds compares (file, start, end, function) and the hash. Scenario: keep a span at src/a.rs:5-9, add one line above it, then run `slimfit ratchet`.",
+      "cost": "The verdict is tied to the span's line numbers. An edit anywhere above a kept span shifts it, so the span is proposed again in `next` and `Baseline::next` drops its verdict, even though its text is unchanged. KeptMutant already solves the same problem by keying without position (keep.rs:369, `model::unplaced`: 'an edit above it moves it, and the verdict stands'). So the codebase has two rules for one idea.",
+      "value": "Matching on position cannot confuse two spans with identical text in one file. The test at lib.rs:1430 relies on exact start and end for the 'kept again, replaces its own verdict' behaviour.",
+      "alternative": "This is what my blind design proposed: match a span verdict by (suite, file, function, hash), and let start and end be updated to wherever the span now sits. That removes a second matching rule and preserves the 'unchanged spans' requirement under moves.",
+      "impact": "This is a user-visible behaviour change. Kept spans would survive line shifts, and ratchet would rewrite their start and end. The baseline format is unchanged, so no migration is needed. If two spans in one function have identical text, one verdict would cover both. That needs a rule for the user to decide, such as taking the nearest one, or refusing and asking for a keep again.",
+      "verify": "Add a test to lib.rs next to a_line_any_suite_runs_is_tested: keep src/lib.rs:5-9, insert a comment line at the top of the file, run `ratchet`, and assert the verdict is kept at 6-10. Today it fails.",
+      "counterexample": "A function body that is moved but keeps its name, and holds two identical uncovered spans, such as a duplicated `unreachable!()` arm. Keyed by content, both spans share one verdict. That may be wrong where the agent judged only one of them."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "lib.rs:288 `slimfit ratchet` answers with {changed, baseline, loosened, sample, next}. Baseline::next drops kept tests and spans silently.",
+      "cost": "When a ratchet drops a verdict, for example after a one-character edit in a kept span (lib.rs:1433-1441), the only trace is a diff of .slimfit/baseline.json. The agent learns of it only when the task reappears in `slimfit next`, and the reason it was dropped is lost.",
+      "value": "The output stays small, and nothing is lost permanently: a dropped verdict is proposed again and can be kept again.",
+      "alternative": "My blind design had ratchet report `dropped: [{verdict, reason: \"test removed\"|\"text changed\"|\"span covered\"}]`. `next` would return the dropped list next to the new baseline, or ratchet could compare old with new, so only one place decides what is dropped.",
+      "impact": "A user-visible, additive JSON field on `slimfit ratchet`. Help text (`--help` / LOOSENING_HELP style constants) would need updating. Consumers that ignore unknown keys are unaffected.",
+      "verify": "In the scope test, the drops of `edited`, `deleted` and the spans at 5 and 9 appear nowhere in the command output today. Confirm with `slimfit ratchet --help` and lib.rs:288-294.",
+      "counterexample": "Comparing the old and new baseline in git already shows the drops, and agents re-keep on demand. If nobody acts on the list, the field is noise. I found no caller that needs it today."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "ratchet.rs:72-90 together with ratchet.rs:561 (`suites` is built only from m.suites) and Measured::of(m). Scenario: a suite is removed from or renamed in slimfit.toml, then `slimfit ratchet` runs.",
+      "cost": "The rules for a suite missing from the run are asymmetric. Its bounds (`suites`) and trends (`measured`) are dropped, as the scope test asserts for `gone`. Its kept, kept_spans, kept_mutants and kept_levels are retained forever. Measurement covers every configured suite, and measure::Options has no suite filter. So a missing suite means it was removed or renamed, and its verdicts become orphans that nothing can ever judge or prune. A related gap: kept spans have no evidence guard. A suite present but with no `lines` or span hash (an old cached measurement, or coverage turned off) drops all its span verdicts, whereas kept tests guard on `reach`.",
+      "value": "Retention means that restoring a suite later brings back its verdicts, and the test at lib.rs:1438 states the principle: 'not this measurement's to judge: it stays'.",
+      "alternative": "My blind design treated an unseen suite consistently: everything carried, bounds included. That is safe if runs can be partial. They cannot here, so the simpler consistent rule is the other one: a suite absent from the config drops all of its facts together, and span pruning requires the suite's coverage evidence, mirroring the `reach` guard.",
+      "impact": "This is a user-visible removal. Verdicts of a removed or renamed suite would be deleted at the next ratchet, and a rename would lose them unless they are migrated. The user should decide whether orphan retention is intended. There is no format change.",
+      "verify": "Run `slimfit init` with a baseline holding kept_spans for suite `go` in a Rust-only repo (lib.rs:1418). The `go` verdict persists across every ratchet, while baseline.suites never holds `go`. Separately, build a SuiteMeasurement with empty `lines` and `untested`, and call `next`: every kept span of that suite is dropped.",
+      "counterexample": "A temporarily disabled suite, for example one commented out while its toolchain is broken, would lose its verdicts under the consistent rule. That is exactly the case retention protects. Also, measurements might become partial in future (a suite filter), which would make my blind design's rule the right one."
+    }
+  ]
+}

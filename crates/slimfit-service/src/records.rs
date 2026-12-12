@@ -71,8 +71,10 @@ fn compare(old: String, text: &str) -> io::Result<bool> {
     Ok(false)
 }
 
+/// The number of the next temporary file `publish` tries, in this process.
+static NEXT: AtomicU64 = AtomicU64::new(0);
+
 fn publish(dir: &File, name: &str, text: &str, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<bool> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
     let flags = OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC;
     let (tmp, mut file) = loop {
         let tmp = format!(".record-{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
@@ -123,6 +125,31 @@ mod tests {
             assert_eq!(fs::read_link(dir.join("a.json")).unwrap(), file);
             assert_eq!(fs::read_to_string(&file).ok().as_deref(), content);
         }
+    }
+
+    /// A temporary name taken (another process's, before it renamed) is
+    /// passed over, never written; a directory that cannot be written to
+    /// fails the write and leaves no record.
+    #[test]
+    fn a_taken_temporary_name_is_skipped_and_an_unwritable_directory_fails() {
+        use std::os::unix::fs::PermissionsExt;
+        let repo = tempfile::tempdir().unwrap();
+        let dir = File::open(repo.path()).unwrap();
+        let next = NEXT.load(Ordering::Relaxed);
+        let taken: Vec<_> =
+            (next..next + 8).map(|n| repo.path().join(format!(".record-{}-{n}.tmp", std::process::id()))).collect();
+        for file in &taken {
+            fs::write(file, "theirs").unwrap();
+        }
+        assert!(publish(&dir, "record.json", "whole", |f| f.write_all(b"whole")).unwrap());
+        assert_eq!(fs::read_to_string(repo.path().join("record.json")).unwrap(), "whole");
+        assert!(taken.iter().all(|f| fs::read_to_string(f).unwrap() == "theirs"));
+        assert_eq!(fs::read_dir(repo.path()).unwrap().count(), taken.len() + 1);
+        fs::set_permissions(repo.path(), fs::Permissions::from_mode(0o555)).unwrap();
+        let error = publish(&dir, "other.json", "whole", |f| f.write_all(b"whole")).unwrap_err();
+        fs::set_permissions(repo.path(), fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(!repo.path().join("other.json").exists());
     }
 
     #[test]

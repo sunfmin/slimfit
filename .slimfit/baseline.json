@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 9566,
-      "test_lines": 8839,
-      "tests": 198,
+      "test_lines": 8897,
+      "tests": 200,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6500,
+      "covered_lines": 6510,
       "uncovered_lines": 39
     }
   },
@@ -359,12 +359,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::ratchet::t::loosening_needs_a_reason_and_is_recorded",
-      "hash": "c0271edf14e2f46b",
-      "reason": "It asserts the refusals' fix texts, every refusal at once, a missing --reason, and a loosening that did not rise not recorded; the_changes_own_survivors_fail_until_loosened asserts only that survivors fail and recordable, so most do not map, and a merge would hide whether loosening's messages or survivors' verdict failed"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::ratchet::t::test_seconds_is_a_trend_not_a_bound",
       "hash": "e4fafb590882549a",
       "reason": "It asserts test_seconds is a trend (check green, ratchet keeps the lower time, loosening refused with the slow-test fix); failures_are_held_to_none_and_their_fix_is_a_gain asserts failures only, so nothing maps, and a merge would hide which bound failed"
@@ -518,6 +512,48 @@
       "test": "slimfit-service::test_shape::tests::rust_tests_of_one_shape_differ_only_in_literals",
       "hash": "799c75c3b1f9c39d",
       "reason": "Asserts the literals each shape keeps, layout across lines, and which macros count as assertions (std:: and debug_ forms, not println); the tasks test reads only candidate classes and asserts none of these"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::rethink_follows_the_problem_across_landings",
+      "hash": "d41682485ff1fa02",
+      "reason": "It asserts the rethink review cycle (designs, comparisons, retired and reopened scopes) on a repo with three [[rethink]] scopes; nothing_to_do_is_an_answer asserts exit 0 on an empty task list, which those scopes would change, so the setups conflict and none of its assertions maps"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_promotion_samples_its_range_and_records_it_with_its_picks",
+      "hash": "a725e8f8f10d275b",
+      "reason": "It asserts a promotion's sample (drawn range, sampled survivors as tasks, the record beside the picks, report's tally) on promotion_repo; a_pick_killed_after_it_survived_keeps_its_first_outcome asserts first outcomes of a pick on sample_repo with a rewritten mutation tool, so no assertion maps and folding one setup into the other changes what it checks"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::config::tests::overrides_replace_preset_fields",
+      "hash": "b9992bc83b1c29b1",
+      "reason": "It asserts how a suite's overrides replace its preset's fields (test_command, reach_report, mutants_tests kept, tests_report from the preset, root); a_missing_tool_is_named_with_its_install only loads presets to name missing tools and asserts none of those fields"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::config::tests::detects_one_suite_per_language_root",
+      "hash": "f41ec58683b3f49e",
+      "reason": "It asserts detect's suites in milliseconds, nested Cargo.toml folded into one, node_modules and testdata left out; every_preset_through_its_standins is the slow integration run of the binary and asserts no such case, so deleting it moves the check to a test hundreds of times slower and loses it"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::doctor::tests::a_load_above_half_the_cores_is_a_busy_host",
+      "hash": "06490ba403547b1d",
+      "reason": "It asserts the busy-host boundary (load 4.0 of 8 cores clean, 4.5 busy) on an empty repo; a_retired_setting_is_accepted_and_named_by_its_line asserts that exactly one RetiredSetting finding is named, which a load case would change, so the setups conflict and a merge would hide which finding failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::a_growth_violation_names_only_suites_that_grew_net",
+      "hash": "1f8b8151dee974dc",
+      "reason": "It asserts in milliseconds that growth_violation names only a suite that grew net (one of +1 and -1 is not) and the allowance's edge; growth_is_taken_against_the_proving_tip is a slow git-repo test of which lines a landing is charged and asserts neither"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::tests::plans_each_listed_functions_tests",
+      "hash": "2e2618e34fa38927",
+      "reason": "It asserts in milliseconds which tests plan assigns to each listed function (const fn and an unnamed function unknown, each timeout from its duration); every_preset_through_its_standins is the slow integration run of the binary and asserts no plan's functions or timeouts"
     }
   ],
   "kept_files": [
@@ -587,35 +623,11 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/tasks.rs",
-      "prod_lines": 756,
-      "commits_90d": 1,
-      "commits_total": 1,
-      "reason": "Already deep: main reaches it through four calls (all, sampled, candidates, cap) and keep through two (source_suite, churn); behind them each task kind's finder and its steps are private and live together, so a new kind or a reworded recipe lands in one place. The churn is that: step texts and new kinds, not callers reaching in. Splitting per kind into submodules would spread the TaskKind/Task/cap contract without hiding more behind it; the redundant-test overlap and trend reading are already single private functions with their own tests through the same Task output."
-    },
-    {
-      "suite": "rust",
-      "file": "crates/slimfit-service/src/measure.rs",
-      "prod_lines": 654,
-      "commits_90d": 1,
-      "commits_total": 1,
-      "reason": "Already deep: callers reach it through current/cached (Session, keep), Options and the shared help texts; behind current the cache (measurement.json, timed.json, retimed), the scratch dir, each suite's Run of commands and reports, CPU timing and the reduction to SuiteMeasurement are private. Its other exits are seams with one job each: Resolver (landing builds it per suite), reduce+Timing (fixtures reduce real reports without running a command) and function_hash (keep and tasks hash a mutant's function). The churn is features landing where they belong (mutants, reach, CPU time ADR 0010, the Python preset), not callers reaching in; the per-preset dispatch to rust/go/python_source is three short matches, and a source facade over them would be a pass-through, not deeper. Moving Run or the cache into submodules would shrink the file without hiding more behind current."
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/ratchet.rs",
       "prod_lines": 449,
       "commits_90d": 1,
       "commits_total": 1,
       "reason": "Deep enough: five entry points (load, render, check, ratchet, Baseline::next) over the baseline and its bounds; each bound's rule (kept, current, keep, limit, gain, never_loosened, fix) is private in one impl Bound that check and ratchet both derive from, and the unit tests go through check, ratchet, next and load only. Its churn is each new bound or verdict of slimfit's rules landing in its one home (ADR 0001, 0008, 0012); the kept verdicts' types already moved to keep (slimfit#122). Splitting the Bound rules or the help constants out would spread one concept over small modules."
-    },
-    {
-      "suite": "rust",
-      "file": "crates/slimfit-service/src/lib.rs",
-      "prod_lines": 392,
-      "commits_90d": 2,
-      "commits_total": 2,
-      "reason": "The binary's dispatcher: each Cmd arm is only its command's effect sequence (open the session, measure, call the deciding module, write, answer); the deciding has moved out over four deepen rounds (keep::record, tasks::next, RecordArgs::records, Listing::next). What remains is wiring plus Writes (dry-run writes) and init's gitignore, about 10 lines each; moving them would add a module without hiding a decision. Most churn is answer_tests, the binary's end-to-end tests, which belong beside run."
     },
     {
       "suite": "rust",
@@ -640,6 +652,30 @@
       "commits_90d": 1,
       "commits_total": 1,
       "reason": "A suite's overridable fields are now one list. What is left is slimfit.toml's shape, its defaults and its faults, behind load, parse, detect and resolve; its churn is settings added."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/measure.rs",
+      "prod_lines": 665,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep: callers learn current/cached and Options, and behind them sit running each suite's command, reading its reports, reducing them to metrics, caching, and the mutants, sample, moon and removed-test parts split into submodules; 6 commits in 90 days shows no change spreading, so splitting it further would only widen the interface"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/tasks.rs",
+      "prod_lines": 770,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Already deep: callers learn next, TaskList::answer, of_measurement, trends and sampled; behind them sits ranking every task kind, redundant-test grouping, trends over landings and churn. Its constants are help's, by design. 5 commits in 90 days, none spreading to callers"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/lib.rs",
+      "prod_lines": 399,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "It is the crate's whole interface (handle, manual, shim): each command's arm is a few calls into the modules that do the work, and the manual's constants are named here once so help has one home. Its churn is new commands landing, which belong here; splitting the dispatch would add a pass-through layer"
     }
   ],
   "kept_spans": [
@@ -678,6 +714,15 @@
       "function": "shim (closure)",
       "hash": "12415ae18d5d0f30",
       "reason": "shim's build branch (nextest --no-run under a drawn sample's budget) runs only inside the shim process cargo-mutants spawns, which exits there; no in-process test reaches it, and a fast test could only run it"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/measure/moon.rs",
+      "start": 92,
+      "end": 93,
+      "function": "scenarios",
+      "hash": "2fe854ef81bb19be",
+      "reason": "The skip of a MoonBit scenario whose isolated rerun did not pass with coverage runs only after a real moon test process exits: isolated() spawns the suite's test command, so no fast in-process test reaches it, and only the real-moon fixture (tests/moonbit_rethink.py under e2e.sh) can assert the reason it records"
     }
   ],
   "kept_levels": [
@@ -690,15 +735,15 @@
     {
       "suite": "rust",
       "metric": "uncovered_lines",
-      "level": 59.0,
-      "reason": "The rise came with #257 (46->70: outside path dependencies, cargo-mutants' copy beside the root), #264/#267/#282 (MoonBit turtles shims) and #276 (cargo-mutants copy shims): their new lines are mostly process-exit and real-tool paths of shims the mutation tools spawn, which coverage does not record; the in-process ones were tested (#302 tasks 2, 4) and the shim-only spans kept (tasks 1, 3)"
+      "level": 81.0,
+      "reason": "The rise (62 to 81 over slimfit#1-#5) bought rethink: independent review scopes, atomic content-named records and MoonBit scenario discovery. Its uncovered spans in rethink.rs, records.rs and discover.rs now have fast tests asserting what they decide; what is left is mostly MoonBit discovery (measure/moon.rs, moonbit_source.rs, discover.rs's MoonBit branches) that runs only after a real moon test process, which e2e's moonbit_rethink.py fixture drives"
     }
   ],
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 81,
-      "test_seconds": 41.07
+      "uncovered_lines": 71,
+      "test_seconds": 45.469
     }
   }
 }
