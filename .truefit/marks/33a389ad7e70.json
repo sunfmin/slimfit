@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "At `7c8edaac`, `git ls-tree -r HEAD .slimfit/growth | wc -l` finds 19 files and `slimfit report --lines-only --points 1` counts all 19 (4 `as_is`, 15 `cut`).",
+  "source": "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:27",
+  "why": "a measurement at one past commit, the evidence for the decision"
+}

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "An edit within a named file can reopen the question even if the answer stays the same.",
+  "source": "docs/adr/0027-rethink.md:5",
+  "why": "a cost the decision accepts, not a guarantee"
+}
