@@ -197,3 +197,19 @@ fn a_scenario_crosses_files_only_when_its_test_does() {
     assert_eq!(discover(go.to_string()).unwrap().interface, "bill.go:1 Total");
     assert!(discover(go.replace("Total()", "SubTotal()")).is_none());
 }
+
+/// A MoonBit suite measured without its scenario sample names the missing
+/// evidence and skips no test of its own.
+#[cfg(test)]
+#[test]
+fn a_suite_without_its_evidence_is_named_in_the_notes() {
+    use crate::model::{Measurement, SuiteMeasurement};
+    let dir = tempfile::tempdir().unwrap();
+    let tree = Tree::at(dir.path(), Vec::new());
+    let cfg = Config::one("moon", Preset::Moonbit);
+    let measured = SuiteMeasurement { suite: "moon".into(), ..Default::default() };
+    let m = Measurement { tree: String::new(), with_mutants: false, suites: vec![measured] };
+    let mut notes = Vec::new();
+    assert!(tasks(&tree, &cfg, &m, &mut notes).is_empty());
+    assert_eq!(notes, ["rethink moon: missing MoonBit evidence, measure with --fresh"]);
+}
