@@ -678,6 +678,15 @@
       "function": "shim (closure)",
       "hash": "12415ae18d5d0f30",
       "reason": "shim's build branch (nextest --no-run under a drawn sample's budget) runs only inside the shim process cargo-mutants spawns, which exits there; no in-process test reaches it, and a fast test could only run it"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/measure/moon.rs",
+      "start": 92,
+      "end": 93,
+      "function": "scenarios",
+      "hash": "2fe854ef81bb19be",
+      "reason": "The skip of a MoonBit scenario whose isolated rerun did not pass with coverage runs only after a real moon test process exits: isolated() spawns the suite's test command, so no fast in-process test reaches it, and only the real-moon fixture (tests/moonbit_rethink.py under e2e.sh) can assert the reason it records"
     }
   ],
   "kept_levels": [
