@@ -92,9 +92,21 @@ check = ["test a_promotion_samples_its_range_and_records_it_with_its_picks"]
 
 [[promise]]
 name = "growth-carries-a-reviewed-record"
-says = "`check` fails with `unrecorded_growth`, never loosened, until the change adds a record whose `reviewer` and `author` are given and differ."
+says = "`check` fails with `unrecorded_growth`, never loosened"
 source = "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:17"
 check = ["test growth_past_the_allowance_passes_only_with_a_reviewed_record, only_a_held_unreviewed_landing_past_its_allowance_owes_a_record"]
+
+[[promise]]
+name = "a-growth-record-is-complete-or-nothing"
+says = "exactly one verdict, either an `as_is` reason or both `cut` and `answer`"
+source = "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:16"
+check = ["test only_complete_growth_records_count"]
+
+[[promise]]
+name = "report-counts-only-complete-growth-records"
+says = "`slimfit report` counts only complete records by verdict"
+source = "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:18"
+check = ["test only_complete_growth_records_count"]
 
 [[promise]]
 name = "only-the-tap-signs"
@@ -184,4 +196,28 @@ check = ["test tests_past_their_memory_are_ended_whole, a_run_within_its_memory_
 name = "writes-stay-in-the-repository"
 says = "Each writes only text files in the repository"
 source = "docs/adr/0026-a-write-answers-no-undo-git-holds-what-it-replaced.md:8"
+check = ["test every_preset_through_its_standins"]
+
+[[promise]]
+name = "a-taken-name-accepts-only-identical-plain-bytes"
+says = "accept only identical bytes in a regular file reached without symlinks"
+source = "docs/adr/0026-a-write-answers-no-undo-git-holds-what-it-replaced.md:10"
+check = ["test refuses_links_even_to_identical_evidence_or_a_missing_file, a_fifo_is_refused_without_waiting_for_a_writer, a_partial_write_never_appears_and_a_racing_winner_is_checked"]
+
+[[promise]]
+name = "a-rethink-record-retriggers-nothing"
+says = "Hashing only the scope and its files avoids retriggering on a new commit or the record itself"
+source = "docs/adr/0027-rethink.md:5"
+check = ["test rethink_follows_the_problem_across_landings, rethink_discovers_only_exercised_contracts_and_defers_to_declared_scopes"]
+
+[[promise]]
+name = "only-the-scenario-clauses-enter-the-blind-brief"
+says = "Only those clauses enter the blind brief"
+source = "docs/adr/0027-rethink.md:13"
+check = ["test rethink_discovers_only_exercised_contracts_and_defers_to_declared_scopes"]
+
+[[promise]]
+name = "moonbit-discovery-uses-only-test-process-hits"
+says = "Use only test-process hits (ADR 0024) and only for discovery"
+source = "docs/adr/0027-rethink.md:19"
 check = ["test every_preset_through_its_standins"]

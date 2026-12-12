@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Steady growth with only `as_is` can signal perfunctory review.",
+  "source": "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:18",
+  "why": "an observation for whoever reads the report, no behaviour of slimfit"
+}

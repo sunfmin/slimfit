@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Idle consumes every listed task.",
+  "source": "docs/adr/0027-rethink.md:11",
+  "why": "a fact of factorium's idle, the reason discovery is opt-in; slimfit promises nothing by it"
+}
