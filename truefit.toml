@@ -215,3 +215,9 @@ name = "only-the-scenario-clauses-enter-the-blind-brief"
 says = "Only those clauses enter the blind brief"
 source = "docs/adr/0027-rethink.md:13"
 check = ["test rethink_discovers_only_exercised_contracts_and_defers_to_declared_scopes"]
+
+[[promise]]
+name = "moonbit-discovery-uses-only-test-process-hits"
+says = "Use only test-process hits (ADR 0024) and only for discovery"
+source = "docs/adr/0027-rethink.md:19"
+check = ["test every_preset_through_its_standins"]
