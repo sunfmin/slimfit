@@ -111,3 +111,20 @@ The test run is `go test -count=1 -json -coverpkg=./... -coverprofile=… ./...`
 - Its coverage is of this run alone: the last run's data under `_build` is cleaned first (`moon coverage clean`), and only the packages this run compiles are reported, so a kept `_build` needs no cleaning by hand.
 - moon writes no JUnit, so its tests are read from `moon test -v`'s line per test (the `moon-test` format), which gives no test's time: each test's `seconds` is 0, and the run's CPU time is shared evenly among its tests, so a slow-test task there names no test slower than another.
 - Its mutants are turtles' (`turtles`, at the version the preset pins: `slimfit doctor` names the `moon install` for it), listed and run by slimfit's driver through `uv`: each named `<file>:<line>:<column>: replace <old> with <new> in <function> [<turtles' id>]`, run in a copy of the module kept under `$SLIMFIT_OUT` with every test; one that fails `moon check` is unviable.
+
+## `[[rethink]]`
+
+Declare each user task and actual interface to [rethink](help:rethink), in listing order. Without entries there are no such tasks. Use `module`, `feature` (can span directories and suites) or `repository` (the whole project, including every suite's source and test files). Each needs a distinct name, an interface, and `files` listing relevant implementation, callers and contracts as exact repository-relative text paths known to git, outside `.slimfit/`. Use an empty list only for a repository needing no extra paths. Keep the last three fields free of implementation detail.
+
+```toml
+[[rethink]]
+scope = "feature"
+name = "invoice totals"
+interface = "invoice preview and export"
+files = ["billing/preview.py", "billing/export.py", "tax.py"]
+problem = "A buyer needs to know what to pay."
+constraints = "Tax varies by jurisdiction."
+preserve = "Displayed and exported amounts agree to the cent."
+```
+
+The scope, name, interface, brief and sorted file paths and contents determine `facts`. A completed review stays current across commits and fresh checkouts while those facts hold. Add new callers to the list when they matter. Other repositories are outside the review.

@@ -3,7 +3,7 @@
 
 use agent_help::{All, DryRun, Help, Topic};
 use clap::{FromArgMatches, Parser, Subcommand};
-use slimfit_core::{Answer, Bound, Command, GrowthArgs, KeepKind, Request, TaskKind};
+use slimfit_core::{Answer, Bound, Command, GrowthArgs, KeepKind, Request, RethinkArgs, TaskKind};
 use std::path::PathBuf;
 
 /// Keeps a codebase small and its tests few, fast and strong.
@@ -20,7 +20,7 @@ use std::path::PathBuf;
 /// 1. `slimfit next`: one task, with its kind, evidence, files, steps and accept command.
 /// 2. Do exactly that task, nothing else.
 /// 3. Run the task's accept command ({const:ACCEPT_COMMANDS}). When the change adds source lines, also have a second agent pick its mutants, and run them at background priority (rule 2; `slimfit next` gives that as a `pick-mutants` task); when it adds more than the growth allowance net, have a second agent judge whether it could be smaller (rule 4; a `justify-growth` task).
-/// 4. `slimfit ratchet`: lock the gain into `.slimfit/baseline.json`. After the picks ran (or the picker found none worth one), `slimfit record-mutants` writes the change's record in `.slimfit/mutants/`: the gate's `check` fails without it, see [what the gate holds](help:mutants-scope); after the reviewer's verdict, `slimfit record-growth` writes the growth record in `.slimfit/growth/`, see [the reviewer](help:reviewer).
+/// 4. For [rethink](help:rethink), commit only the review records and return to step 1. Otherwise, `slimfit ratchet`: lock the gain into `.slimfit/baseline.json`. After the picks ran (or the picker found none worth one), `slimfit record-mutants` writes the change's record in `.slimfit/mutants/`: the gate's `check` fails without it, see [what the gate holds](help:mutants-scope); after the reviewer's verdict, `slimfit record-growth` writes the growth record in `.slimfit/growth/`, see [the reviewer](help:reviewer).
 /// 5. Commit the code and `.slimfit/` together (one task, one commit); back to 1.
 ///
 /// When setting up slimfit on a repo or a host, run `slimfit doctor` first and do each finding's `fix`. Before adopting slimfit on a repo, read [costs](help:costs) and [setting up in factorium](help:factorium).
@@ -123,11 +123,11 @@ enum Cmd {
     ///
     /// ## When to run it
     ///
-    /// At the start of each turn of the loop, after the last task's change is ratcheted and committed. Do exactly the task it gives, then run its `accept` command, then `slimfit ratchet` and commit. Tasks come cheapest and safest first, in the order of `--kind`'s values below.
+    /// At the start of each turn of the loop, after the last task's change is ratcheted and committed. Do exactly the task it gives, then run its `accept` command, then `slimfit ratchet` and commit. For [rethink](help:rethink), skip the ratchet and commit only the review records. Tasks come cheapest and safest first, in the order of `--kind`'s values below.
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `slimfit.toml`, `.slimfit/baseline.json` and the git history of the last {const:DEEPEN_DAYS} days (for `deepen` tasks). It measures the working tree, or reuses the measurement in `.slimfit/out/` when the tree is unchanged since it was taken; it writes nothing else.
+    /// It reads `slimfit.toml`, `.slimfit/baseline.json` and the git history of the last {const:DEEPEN_DAYS} days (for `deepen` tasks), plus configured scopes and `.slimfit/rethink/` for [rethink](help:rethink). It measures the working tree, or reuses the measurement in `.slimfit/out/` when the tree is unchanged since it was taken; it writes nothing else.
     ///
     /// ## What it answers
     ///
@@ -137,7 +137,7 @@ enum Cmd {
     /// - `notes`: what was not measured and what that hides: mutants not run, that `--sample` drew nothing (the sample runs at promotion: see [the sample](help:sample)), or a test run that records no coverage per test (redundant-test tasks need it; the test runs of {const:PER_TEST} record it).
     /// - `next`: what to do now.
     ///
-    /// A task has `kind`, `suite`, `summary`, `files` (the files to work on), `evidence` (the numbers that make it a task), `steps` (what to do) and `accept` (the command that must pass after). Its `evidence`, by kind:
+    /// A task has `kind`, `suite`, `summary`, `files` (the files to work on), `evidence` (what makes it a task), `steps` (what to do) and `accept` (the command that must pass after). Its `evidence`, by kind:
     ///
     /// - `failing-test`: `test` and `log`, the test run's log.
     /// - `pick-mutants`: `lines`, the source lines the change adds, `removed_tests`, the tests it removes (each as file:line: name where it starts, each once), and `candidates`, the change's mutants to pick from, as `slimfit check --mutants` lists them: {const:CANDIDATE}; past {const:BUDGET} bytes, grouped as it groups them, with `functions`.
@@ -146,6 +146,7 @@ enum Cmd {
     /// - `redundant-test`: `file`, the test file (a test's binary when the run records no file), `seconds`, the CPU seconds its candidates take, and `candidates`, slowest first, each with its `test`, `other_test` (the test whose lines it overlaps most: one that runs every one of them too, when there is one; never a test of the same function, at the same place of the same file: one function run as several tests, such as a scenario on each store, is one test run on different things, while two functions written apart are compared even when their bodies are equal), `kind` (`subset`: `other_test` runs every line it runs, and some of them past both binaries' shared setup: a test of setup alone is no candidate; `overlap`: they share at least {const:MERGE_OVERLAP} of their lines past the binary's shared setup), `share` (that share), `seconds`, `lines` (how many source lines it runs) and `class`, read from both tests' text with tree-sitter ({const:SHAPED}): `asserts-contained` (a `subset` that asserts, and whose every statement, its assertions and the setup they check, `other_test` makes too, as written: delete it), `same-shape` (its body is another test's of the file but for literals: one table-driven test, with `group`, its index in `groups`) or `read` (the rest: the assertions decide); and `groups`, each a table-driven test's rows: a `test` and its `literals` that differ between the rows, in order. A test kept leaves its file's task.
     /// - `slow-test`: `test`, its `seconds`, and `suite_seconds`, the suite's `test_seconds`. A test kept as slow (`slimfit keep <test> --kind slow-test`) is not proposed while its share of the suite, `seconds` / `suite_seconds`, is within {const:KEPT_SLOWDOWN_TIMES} × its share when kept, whatever edits its text: the verdict is kept against its time. Load moves every test's seconds together, so a busy host alone does not bring it back.
     /// - `surviving-mutant`: `source`, who chose the mutants (`picker`: picks of the change, by a second agent; `sampled`: drawn by `slimfit check --sample` over a promotion's range, and answered there), and `survivors`, each that survived, with its `line` and `mutant` (the change it makes), and a sampled one its `name`. A sampled survivor kept as equivalent (`slimfit keep --mutant <name>`: no input tells the mutated code from the original, so no test can kill it) is not proposed, nor counted a survivor of the sample, while its function's text is unchanged.
+    /// - `rethink`: the configured scope, name, interface, blind input (`brief`) and fingerprint (`facts`). One shared list across suites, in configuration order. [Rethink](help:rethink) says what to give the reviewer and when.
     /// - `deepen`: `file`, its `prod_lines`, and `commits_90d`, the commits that changed it in {const:DEEPEN_DAYS} days.
     ///
     /// ## What it may refuse
@@ -389,6 +390,18 @@ enum Cmd {
         #[command(flatten)]
         dry_run: DryRun,
     },
+    /// Records a fresh agent's design, then its comparison, for a [rethink task](help:rethink).
+    ///
+    /// Run once before showing the implementation and once after. Reads the scope and its files, runs no tests or models. Refuses stale facts, missing evidence, the same agent or a comparison without its matching design. Answers the content-named `record` under `.slimfit/rethink/`, whether it `changed` and the `next` step. With `--dry-run`, answers `would_write` and saves nothing.
+    #[command(next_help_heading = "Run by the agent, in the loop", verbatim_doc_comment)]
+    RecordRethink {
+        #[command(flatten)]
+        at: At,
+        #[command(flatten)]
+        review: RethinkArgs,
+        #[command(flatten)]
+        dry_run: DryRun,
+    },
     /// Records that a candidate is kept as it is: a redundant test, a slow test, a file a deepen task proposed, an uncovered span, a sampled survivor that is an equivalent mutant, or the level a rising trend reached. It is not proposed again until it changes as below.
     ///
     /// ## When to run it
@@ -559,6 +572,11 @@ struct PickerTopic;
 #[topic(name = "reviewer")]
 struct ReviewerTopic;
 
+#[doc = include_str!("help/rethink.md")]
+#[derive(Topic)]
+#[topic(name = "rethink")]
+struct RethinkTopic;
+
 #[doc = include_str!("help/sample.md")]
 #[derive(Topic)]
 #[topic(name = "sample")]
@@ -584,6 +602,7 @@ pub fn help() -> Help {
             .topic::<MutantsScope>()
             .topic::<PickerTopic>()
             .topic::<ReviewerTopic>()
+            .topic::<RethinkTopic>()
             .topic::<SampleTopic>()
             .topic::<DryRunTopic>()
             .topic::<Factorium>(),
@@ -657,6 +676,9 @@ impl Cmd {
             }
             Cmd::RecordGrowth { at, growth, dry_run } => {
                 (at, Command::RecordGrowth { growth, dry_run: dry_run.dry_run })
+            }
+            Cmd::RecordRethink { at, review, dry_run } => {
+                (at, Command::RecordRethink { review, dry_run: dry_run.dry_run })
             }
             Cmd::Keep { at, test, mutant, kind, reason } => (at, Command::Keep { test, mutant, kind, reason }),
             Cmd::Report { at, commits, points, fresh, by, lines_only } => {

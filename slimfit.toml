@@ -2,3 +2,30 @@
 name = "rust"
 preset = "rust"
 root = "."
+
+[[rethink]]
+scope = "module"
+name = "task list"
+interface = "tasks::next and TaskList::answer"
+files = ["crates/slimfit-service/src/tasks.rs", "crates/slimfit-core/src/request.rs"]
+problem = "An agent needs to choose the next useful improvement to a codebase, or hand a bounded batch to idle workers."
+constraints = "Work from available measurements. Do not run extra tests, mutants or models to rank work."
+preserve = "Give failures priority, explain each action and how to verify it, and distinguish all outstanding work from the part shown."
+
+[[rethink]]
+scope = "feature"
+name = "growth review"
+interface = "slimfit record-growth, next and check"
+files = ["src/cli.rs", "crates/slimfit-core/src/lib.rs", "crates/slimfit-service/src/growth.rs", "crates/slimfit-service/src/landing.rs", "crates/slimfit-service/src/lib.rs", "src/help/reviewer.md"]
+problem = "Maintainers want an independent challenge to costly additions while allowing worthwhile growth."
+constraints = "A gate must work offline and make only objective checks."
+preserve = "Distinguish author and reviewer, explain what remains to do and let justified growth land."
+
+[[rethink]]
+scope = "repository"
+name = "slimfit"
+interface = "slimfit --help and the CLI loop"
+files = ["README.md", "gate.sh"]
+problem = "Coding agents need to keep a growing project understandable and its tests few, fast and strong."
+constraints = "Many languages, shared build hosts, unattended work and existing automation consuming JSON."
+preserve = "Keep fast feedback, reproducible checks, independent judgment and an actionable next step."

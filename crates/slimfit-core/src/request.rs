@@ -57,6 +57,11 @@ pub enum Command {
         growth: GrowthArgs,
         dry_run: bool,
     },
+    RecordRethink {
+        #[serde(flatten)]
+        review: RethinkArgs,
+        dry_run: bool,
+    },
     Keep {
         test: Vec<String>,
         mutant: Option<String>,
@@ -70,6 +75,29 @@ pub enum Command {
         by: Vec<String>,
         lines_only: bool,
     },
+}
+
+/// One of the two submissions by the worker running a rethink task.
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args, Serialize, Deserialize)]
+pub struct RethinkArgs {
+    /// The current task's evidence.facts.
+    #[arg(long)]
+    pub facts: String,
+    /// Your session id.
+    #[arg(long)]
+    pub initiator: String,
+    /// The fresh second agent's session id, the same for both submissions.
+    #[arg(long)]
+    pub reviewer: String,
+    /// Its design before it saw the implementation.
+    #[arg(long, required_unless_present = "after", conflicts_with = "after")]
+    pub design: Option<String>,
+    /// The design's record path returned by the first call.
+    #[arg(long, requires = "findings")]
+    pub after: Option<String>,
+    /// Its comparison as a JSON array (see [rethink](help:rethink)).
+    #[arg(long, requires = "after", value_name = "JSON")]
+    pub findings: Option<String>,
 }
 
 /// The growth record `record-growth` writes, as its flags give it.
@@ -130,6 +158,9 @@ pub enum TaskKind {
     /// A big file that keeps changing: a proposal from size and churn, not a verdict. Load the codebase-design and improve-codebase-architecture skills and decide: design the deeper interface first, then move to it one passing step at a time; or keep it as it is (`slimfit keep <file>`).
     #[value(verbatim_doc_comment)]
     Deepen,
+    /// Reconsider a finished module, feature or repository, even with every measure green. Have a fresh second agent follow [rethink](help:rethink). Record advice only. Never implement it or infer consent.
+    #[value(verbatim_doc_comment)]
+    Rethink,
 }
 
 impl TaskKind {

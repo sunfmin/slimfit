@@ -15,6 +15,8 @@ pub const FILE: &str = "slimfit.toml";
 pub struct Config {
     #[serde(rename = "suite")]
     pub suites: Vec<SuiteConfig>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rethink: Vec<crate::rethink::Scope>,
     #[serde(default)]
     pub check: CheckConfig,
 }
@@ -104,7 +106,7 @@ impl Config {
     /// One suite `name` of `preset`, at the repository root.
     pub fn one(name: &str, preset: Preset) -> Config {
         let s = SuiteConfig { name: name.into(), preset, root: dot(), overrides: Overrides::default() };
-        Config { suites: vec![s], check: CheckConfig::default() }
+        Config { suites: vec![s], check: CheckConfig::default(), rethink: vec![] }
     }
 }
 
