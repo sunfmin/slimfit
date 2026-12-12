@@ -199,17 +199,25 @@ fn a_scenario_crosses_files_only_when_its_test_does() {
 }
 
 /// A MoonBit suite measured without its scenario sample names the missing
-/// evidence and skips no test of its own.
+/// evidence and skips no test of its own; another suite's tests, run with
+/// no per-test record, are counted skipped.
 #[cfg(test)]
 #[test]
 fn a_suite_without_its_evidence_is_named_in_the_notes() {
     use crate::model::{Measurement, SuiteMeasurement};
     let dir = tempfile::tempdir().unwrap();
     let tree = Tree::at(dir.path(), Vec::new());
-    let cfg = Config::one("moon", Preset::Moonbit);
-    let measured = SuiteMeasurement { suite: "moon".into(), ..Default::default() };
-    let m = Measurement { tree: String::new(), with_mutants: false, suites: vec![measured] };
+    let mut cfg = Config::one("moon", Preset::Moonbit);
+    cfg.suites.extend(Config::one("py", Preset::Python).suites);
+    let test = |id: &str| crate::model::TestCase { id: id.into(), seconds: 0.0, passed: true, cpu: 0.0 };
+    let suites = vec![
+        SuiteMeasurement { suite: "moon".into(), ..Default::default() },
+        SuiteMeasurement { suite: "py".into(), tests: vec![test("a"), test("b")], ..Default::default() },
+    ];
+    let m = Measurement { tree: String::new(), with_mutants: false, suites };
     let mut notes = Vec::new();
     assert!(tasks(&tree, &cfg, &m, &mut notes).is_empty());
-    assert_eq!(notes, ["rethink moon: missing MoonBit evidence, measure with --fresh"]);
+    assert_eq!(notes[0], "rethink moon: missing MoonBit evidence, measure with --fresh");
+    assert!(notes[1].starts_with("rethink: skipped 2 tests. Discovery needs"), "{notes:?}");
+    assert_eq!(notes.len(), 2);
 }
