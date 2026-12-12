@@ -191,9 +191,12 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
                 "next": "commit slimfit.toml, .slimfit/baseline.json and .gitignore; then `slimfit next`",
             })))
         }
-        Command::Next { all, kind, fresh, sample } => {
+        Command::Next { all, kind, fresh, sample, more_scenarios } => {
             let s = Session::open(&head)?;
-            let m = s.measure(measure::Options { fresh, ..Default::default() })?;
+            let mut m = s.measure(measure::Options { fresh, ..Default::default() })?;
+            if s.cfg.auto_rethink && kind.is_none_or(|k| k == tasks::TaskKind::Rethink) {
+                measure::scenarios(&s, &mut m, more_scenarios)?;
+            }
             let mut list = tasks::next(&repo, &s.tree, &s.cfg, &m, &s.base, kind)?;
             if sample.is_some() {
                 list.sample_moved();

@@ -10,7 +10,7 @@ pub fn read(format: TestsFormat, texts: &[String]) -> Result<Vec<TestCase>> {
         match format {
             TestsFormat::Junit => out.extend(junit(t)?.into_iter().map(TestCase::from)),
             TestsFormat::GoTestJson => go_test_json(t, &mut out)?,
-            TestsFormat::MoonTest => moon_test(t, &mut out),
+            TestsFormat::MoonTest => out.extend(moon_tests(t).map(|(test, _)| test)),
         }
     }
     Ok(out)
@@ -96,20 +96,18 @@ fn go_test_json(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
 
 /// A test is `<file>::<name>`, its file as moon names it (from the module's
 /// root). A failure's message follows its line, and is no test.
-fn moon_test(text: &str, out: &mut Vec<TestCase>) {
-    for line in text.lines() {
-        let Some(rest) = line.strip_prefix('[').and_then(|l| l.split_once("] test ")).map(|(_, r)| r) else {
-            continue;
-        };
-        let Some((at, rest)) = rest.split_once(" (\"") else { continue };
+pub fn moon_tests(text: &str) -> impl Iterator<Item = (TestCase, u32)> + '_ {
+    text.lines().filter_map(|line| {
+        let (_, rest) = line.strip_prefix('[')?.split_once("] test ")?;
+        let (at, rest) = rest.split_once(" (\"")?;
         let (name, passed) = match (rest.rsplit_once("\") ok"), rest.rsplit_once("\") failed")) {
             (Some((n, "")), _) => (n, true),
             (_, Some((n, _))) => (n, false),
-            _ => continue,
+            _ => return None,
         };
-        let file = at.rsplit_once(':').map_or(at, |(f, _)| f);
-        out.push(TestCase { id: format!("{file}::{name}"), seconds: 0.0, passed, cpu: 0.0 });
-    }
+        let (file, line) = at.rsplit_once(':').unwrap_or((at, ""));
+        Some((TestCase { id: format!("{file}::{name}"), seconds: 0.0, passed, cpu: 0.0 }, line.parse().unwrap_or(0)))
+    })
 }
 
 #[cfg(test)]

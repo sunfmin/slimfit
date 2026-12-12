@@ -167,6 +167,9 @@ enum Cmd {
         at: At,
         #[command(flatten)]
         all: All,
+        /// Collect the next batch of up to {const:LISTED_PER_KIND} MoonBit scenarios per opted-in suite for rethink. Keeps earlier evidence in this tree's cache.
+        #[arg(long, conflicts_with = "fresh", verbatim_doc_comment)]
+        more_scenarios: bool,
         /// Only tasks of this kind.
         #[arg(long, value_enum, verbatim_doc_comment)]
         kind: Option<TaskKind>,
@@ -664,7 +667,9 @@ impl Cmd {
         let (at, command) = match self {
             Cmd::Doctor { at } => (at, Command::Doctor),
             Cmd::Init { at, dry_run } => (at, Command::Init { dry_run: dry_run.dry_run }),
-            Cmd::Next { at, all, kind, sample, fresh } => (at, Command::Next { all: all.all, kind, sample, fresh }),
+            Cmd::Next { at, all, kind, sample, fresh, more_scenarios } => {
+                (at, Command::Next { all: all.all, kind, sample, fresh, more_scenarios })
+            }
             Cmd::Check { at, mutants, function, why, sample, fresh, against } => {
                 (at, Command::Check { mutants, function, why, sample, fresh, target: against.target })
             }

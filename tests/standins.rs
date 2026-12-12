@@ -1166,6 +1166,37 @@ fn moonbit_test_args() {
     let runs: Vec<_> = s.take().into_iter().filter(|c| c.step.starts_with("moon test")).collect();
     assert_eq!(runs.len(), 3, "{runs:?}");
     assert!(runs.iter().all(|c| c.args.windows(2).any(|w| w == ["--target", "native"])), "{runs:?}");
+    let list = ["next", "--all", "--kind", "rethink"];
+    assert_eq!(s.ok(&list)["tasks"], serde_json::json!([]));
+    assert!(s.take().is_empty());
+    let cfg = format!("auto_rethink = true\n{toml}");
+    std::fs::write(s.repo.join("slimfit.toml"), cfg.replace("native", "all")).unwrap();
+    let unsupported = s.ok(&list);
+    assert!(unsupported["notes"].to_string().contains("unsupported MoonBit"));
+    assert_eq!(s.steps().iter().filter(|c| *c == "moon test").count(), 1);
+    std::fs::write(s.repo.join("slimfit.toml"), cfg).unwrap();
+    s.ok(&["next", "--kind", "uncovered"]);
+    assert_eq!(s.steps().iter().filter(|c| *c == "moon test").count(), 1);
+
+    // Start at the boundary between batches with the real pending test.
+    let cache = s.repo.join(".slimfit/out/measurement.json");
+    let mut m: Value = serde_json::from_slice(&std::fs::read(&cache).unwrap()).unwrap();
+    m["suites"][0]["scenarios"]["started"] = Value::Bool(true);
+    std::fs::write(cache, m.to_string()).unwrap();
+    let waiting = s.ok(&list);
+    assert!(waiting["notes"].to_string().contains("--more-scenarios"));
+    assert!(s.take().is_empty());
+    let tasks = s.ok(&["next", "--all", "--kind", "rethink", "--more-scenarios"]);
+    assert!(!tasks["notes"].to_string().contains("--more-scenarios"));
+    let evidence = &tasks["tasks"][0]["evidence"];
+    assert_eq!(evidence["interface"], "calc/calc.mbt:16 is_adult", "{tasks:#}");
+    assert_eq!(evidence["discovery"]["hits"], serde_json::json!({"calc/calc.mbt":[17]}));
+    assert_eq!(evidence["discovery"]["line"], 15);
+    let runs: Vec<_> = s.take().into_iter().filter(|c| c.step == "moon test").collect();
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].args.windows(2).any(|w| w == ["--target", "native"]));
+    assert_eq!(s.ok(&list), tasks);
+    assert!(s.take().is_empty());
 }
 
 /// moon and turtles are found as PATH has them, else in `$MOON_HOME/bin`,

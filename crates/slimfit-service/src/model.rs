@@ -267,6 +267,10 @@ pub struct SuiteMeasurement {
     /// chosen from (ADR 0007) and redundant tests are proposed from (ADR 0006).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reach: Option<Reach>,
+    /// A bounded sample for discovery alone. A partial suite cannot inform
+    /// redundant-test proposals or mutant selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scenarios: Option<Scenarios>,
     /// The picks the mutation run ran; `None` without mutants.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mutated: Option<Mutated>,
@@ -284,6 +288,14 @@ pub struct SuiteMeasurement {
     /// tests again and keeps the mutants.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untimed: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Scenarios {
+    pub pending: Vec<ReachTest>,
+    pub started: bool,
+    pub reach: Reach,
+    pub skipped: BTreeMap<String, usize>,
 }
 
 /// Which tests ran which functions, from a test run that gives every test a

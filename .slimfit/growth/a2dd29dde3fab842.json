@@ -1,0 +1,9 @@
+{
+  "tree": "3b5d888935bde1d5acb5260e3fed3f041942f172+d1fba762150c532c",
+  "lines": 261,
+  "serves": "slimfit#5",
+  "considered": "Reuse the MoonBit command and Cobertura reader, test sources, Reach, scenario builder, cache and records. A complete reach report would let this partial sample affect redundant tests and mutant selection.",
+  "reviewer": "agy:d5447e68-e21e-446e-b06a-e5f260e27253:default",
+  "author": "codex:d71c6c86-d34b-5842-9604-a823a2713a78:default",
+  "as_is": "The change already reuses existing Reach/ReachTest models, moon_tests parsing, test_source, scenario parsing, discovery loops, and cache saving via extracted helpers, leaving only the minimal MoonBit-specific syntax handling, bounded isolated batching, --more-scenarios plumbing, and required notes/evidence."
+}
