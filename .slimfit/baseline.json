@@ -637,14 +637,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/lib.rs",
-      "prod_lines": 392,
-      "commits_90d": 2,
-      "commits_total": 2,
-      "reason": "The binary's dispatcher: each Cmd arm is only its command's effect sequence (open the session, measure, call the deciding module, write, answer); the deciding has moved out over four deepen rounds (keep::record, tasks::next, RecordArgs::records, Listing::next). What remains is wiring plus Writes (dry-run writes) and init's gitignore, about 10 lines each; moving them would add a module without hiding a decision. Most churn is answer_tests, the binary's end-to-end tests, which belong beside run."
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/landing.rs",
       "prod_lines": 484,
       "commits_90d": 1,
@@ -682,6 +674,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Already deep: callers learn next, TaskList::answer, of_measurement, trends and sampled; behind them sits ranking every task kind, redundant-test grouping, trends over landings and churn. Its constants are help's, by design. 5 commits in 90 days, none spreading to callers"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/lib.rs",
+      "prod_lines": 399,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "It is the crate's whole interface (handle, manual, shim): each command's arm is a few calls into the modules that do the work, and the manual's constants are named here once so help has one home. Its churn is new commands landing, which belong here; splitting the dispatch would add a pass-through layer"
     }
   ],
   "kept_spans": [
