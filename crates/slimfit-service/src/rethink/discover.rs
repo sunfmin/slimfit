@@ -7,7 +7,7 @@ use crate::landing::Tree;
 use crate::model::{Measurement, ReachTest};
 use crate::preset::Preset;
 use crate::tasks::Task;
-use crate::{go_source, measure, python_source, rust_source};
+use crate::{go_source, measure, moonbit_source, python_source, rust_source};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,14 +29,20 @@ fn scenario(text: &str, line: u32) -> Option<Brief> {
     Some(Brief { problem, constraints, preserve })
 }
 
+pub(crate) fn has_scenario(text: &str, line: u32) -> bool {
+    scenario(text, line).is_some()
+}
+
 fn candidate(tree: &Tree, suite: &SuiteConfig, test: &ReachTest, ran: &BTreeMap<String, Vec<u32>>) -> Option<Scope> {
     let src = test.source.as_ref()?;
     let preset = suite.preset;
     let text = local(tree, &src.file)?;
     let brief = scenario(&text, src.line)?;
     let body = measure::function_text(preset, &text, src.line)?;
+    let body = if preset == Preset::Moonbit { moonbit_source::code(&body) } else { body };
     // Anchor the review at a function both named by the test and run by it.
     let name_of = match preset {
+        Preset::Moonbit => moonbit_source::fn_name,
         Preset::Rust => rust_source::fn_name,
         Preset::Go => go_source::fn_name,
         Preset::Python => python_source::fn_name,
@@ -47,12 +53,14 @@ fn candidate(tree: &Tree, suite: &SuiteConfig, test: &ReachTest, ran: &BTreeMap<
         let code = local(tree, file)?;
         for (i, line) in code.lines().enumerate() {
             let Some(name) = name_of(line) else { continue };
-            let Some((at, _)) = body
-                .match_indices(&format!("{name}("))
-                .find(|(at, _)| !body[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
-            else {
-                continue;
+            let at = if preset == Preset::Moonbit {
+                moonbit_source::call(&body, &src.file, file, name)
+            } else {
+                body.match_indices(&format!("{name}("))
+                    .map(|(at, _)| at)
+                    .find(|at| !body[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
             };
+            let Some(at) = at else { continue };
             let start = i as u32 + 1;
             let Some(hit) = hits.iter().find(|&&l| l >= start) else { continue };
             if *hit == start
@@ -77,14 +85,37 @@ pub(super) fn tasks(tree: &Tree, cfg: &Config, m: &Measurement, notes: &mut Vec<
     let mut found = BTreeMap::new();
     let mut skipped = 0;
     for (suite, measured) in cfg.suites.iter().zip(&m.suites) {
-        let Some((reach, lines)) = measured.reach.as_ref().and_then(|r| Some((r, r.lines.as_ref()?))) else {
+        let reach = if suite.preset == Preset::Moonbit {
+            let Some(sample) = &measured.scenarios else {
+                notes.push(format!("rethink {}: missing MoonBit evidence, measure with --fresh", suite.name));
+                continue;
+            };
+            for (reason, n) in &sample.skipped {
+                notes.push(format!("rethink {}: skipped {n} tests ({reason})", suite.name));
+            }
+            if !sample.pending.is_empty() {
+                notes.push(format!("rethink {}: {} more MoonBit scenarios. Run `slimfit next --all --kind rethink --more-scenarios` for the next batch", suite.name, sample.pending.len()));
+            }
+            &sample.reach
+        } else if let Some(r) = &measured.reach {
+            r
+        } else {
             skipped += measured.tests.len();
             continue;
         };
+        let Some(lines) = &reach.lines else {
+            skipped += reach.tests.len();
+            continue;
+        };
+        let mut unmatched = 0;
         let passed: BTreeSet<_> = measured.tests.iter().filter(|t| t.passed).map(|t| &t.id).collect();
         for (test, ran) in reach.tests.iter().zip(lines) {
             let Some(scope) = passed.contains(&test.id()).then(|| candidate(tree, suite, test, ran)).flatten() else {
-                skipped += 1;
+                if suite.preset == Preset::Moonbit {
+                    unmatched += 1;
+                } else {
+                    skipped += 1;
+                }
                 continue;
             };
             if cfg.rethink.iter().any(|s| {
@@ -95,15 +126,22 @@ pub(super) fn tasks(tree: &Tree, cfg: &Config, m: &Measurement, notes: &mut Vec<
                 continue;
             }
             let production: Vec<_> = ran.keys().collect();
-            let why = json!({
+            let mut why = json!({
                 "suite": suite.name, "test": test.id(), "contract": test.source.as_ref().map(|s| &s.file),
                 "production": production, "basis": "Passing Given/When/Then test, a named call and per-test production lines"
             });
+            if suite.preset == Preset::Moonbit {
+                why["line"] = json!(test.source.as_ref().map(|s| s.line));
+                why["hits"] = json!(ran);
+            }
             if let Ok(task) = scope.task(tree, cfg, Some(why)) {
                 found.insert(scope.name, ((scope.interface, production), task));
             } else {
                 skipped += 1;
             }
+        }
+        if unmatched > 0 {
+            notes.push(format!("rethink {}: skipped {unmatched} tests without a matching covered call", suite.name));
         }
     }
     if skipped > 0 {

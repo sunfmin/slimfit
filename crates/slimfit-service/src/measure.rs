@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
+mod moon;
+pub use moon::scenarios;
 mod mutants;
 mod place;
 mod removed;
@@ -110,7 +112,6 @@ pub fn current(repo: &Path, tree: &crate::landing::Tree, cfg: &Config, opts: &Op
         Mutants::None => &[],
     };
     let with_mutants = !picks.is_empty();
-    let timed_cache = repo.join(OUT).join(TIMED);
     let tested = if opts.fresh { None } else { cached(repo, tree, cfg) };
     let wanted: BTreeSet<&str> = picks.iter().map(|p| p.name.as_str()).collect();
     let fresh_mutants = |m: &Measurement| m.with_mutants && mutants::picked(m) == wanted;
@@ -143,7 +144,9 @@ pub fn current(repo: &Path, tree: &crate::landing::Tree, cfg: &Config, opts: &Op
             if with_mutants { " with the picked mutants of the change" } else { "" }
         );
         let mutants = change.as_mut().map(|c| c.take(&s.name));
-        let r = tree.suite(cfg, &s.name).and_then(|st| measure_suite(repo, &scratch.0, st, mutants, tested.next()));
+        let r = tree
+            .suite(cfg, &s.name)
+            .and_then(|st| measure_suite(repo, &scratch.0, st, mutants, tested.next(), cfg.auto_rethink));
         suites.push(r.map_err(|e| fault::within(&format!("suite {}", s.name), e)));
     }
     // Every suite is measured, so one that fails does not hide another's faults.
@@ -151,17 +154,24 @@ pub fn current(repo: &Path, tree: &crate::landing::Tree, cfg: &Config, opts: &Op
     cut(&mut suites, |f| std::fs::read_to_string(repo.join(f)).ok());
     let m = Measurement { tree: key, with_mutants: with_mutants || kept, suites };
     if !opts.dry_run {
-        std::fs::write(&cache, serde_json::to_string_pretty(&m)?)?;
-        if m.suites.iter().all(|s| !s.untimed) {
-            let t = Timed { content: wt.content.clone(), measurement: m.clone() };
-            std::fs::write(&timed_cache, serde_json::to_string(&t)?)?;
-        } else if opts.fresh {
-            // Measured again, inside `--mutants`: an earlier run's failures
-            // and time would stand in for this one's.
-            let _ = std::fs::remove_file(&timed_cache);
-        }
+        save(repo, tree, &m, opts.fresh)?;
     }
     Ok(m)
+}
+
+fn save(repo: &Path, tree: &crate::landing::Tree, m: &Measurement, fresh: bool) -> Result<()> {
+    let out = repo.join(OUT);
+    std::fs::write(out.join("measurement.json"), serde_json::to_string_pretty(m)?)?;
+    let timed_cache = out.join(TIMED);
+    if m.suites.iter().all(|s| !s.untimed) {
+        let t = Timed { content: tree.wt.content.clone(), measurement: m.clone() };
+        std::fs::write(timed_cache, serde_json::to_string(&t)?)?;
+    } else if fresh {
+        // Measured again, inside `--mutants`: an earlier run's failures
+        // and time would stand in for this one's.
+        let _ = std::fs::remove_file(timed_cache);
+    }
+    Ok(())
 }
 
 /// Where the suites' commands write: `.slimfit/out`, or in a dry run a
@@ -198,6 +208,7 @@ fn measure_suite(
     st: &SuiteTree,
     mutants: Option<Picked>,
     tested: Option<SuiteMeasurement>,
+    discover: bool,
 ) -> Result<SuiteMeasurement> {
     let (suite, resolver) = (&st.suite, &st.resolver);
     let run = Run::new(repo, suite, scratch.join(&suite.name));
@@ -235,6 +246,9 @@ fn measure_suite(
 
     let timing = Timing { command_seconds, tree_cpu, test_cpu: read_test_cpu(&test_cpu) };
     let mut s = reduce(st, tests, coverage, reach, None, timing);
+    if discover && suite.preset == Preset::Moonbit {
+        s.scenarios = Some(moon::prepare(&run, st, &s.tests));
+    }
     if let Some(picked) = mutants {
         picked.run(&run, resolver, &mut s)?;
         // At the priority mutants run at, not a gate's: see `untimed`.
@@ -618,6 +632,7 @@ pub(crate) fn reduce(
         lines: lines.iter().map(|(f, hits)| (f.clone(), FileLines::of(hits))).collect(),
         mutants: Vec::new(),
         reach,
+        scenarios: None,
         mutated: None,
         command_seconds: (timing.command_seconds * 1000.0).round() / 1000.0,
         startup_seconds: (startup * 1000.0).round() / 1000.0,
@@ -707,6 +722,7 @@ fn test_source(file: &str, line: u32, resolver: &Resolver, preset: Preset) -> Op
 
 pub fn function_text(preset: Preset, text: &str, line: u32) -> Option<String> {
     let cut = match preset {
+        Preset::Moonbit => crate::moonbit_source::item_text,
         Preset::Go => go_source::func_text,
         Preset::Python => python_source::def_text,
         _ => rust_source::item_text,
@@ -1258,6 +1274,7 @@ pub(crate) mod t {
                 untested: vec![],
                 mutants: vec![],
                 reach: None,
+                scenarios: None,
                 mutated: None,
                 command_seconds: 0.0,
                 startup_seconds: 0.0,

@@ -107,6 +107,13 @@ pub fn next(
         );
     }
     for s in m.suites.iter().filter(|s| s.reach.as_ref().is_none_or(|r| r.lines.is_none())) {
+        if s.scenarios.is_some() {
+            notes.push(format!(
+                "{}: MoonBit scenario coverage is partial and cannot establish test redundancy",
+                s.suite
+            ));
+            continue;
+        }
         notes.push(format!(
             "{}: its test run records no coverage per test, so no redundant test can be proposed",
             s.suite
@@ -975,6 +982,7 @@ mod t {
             untested: vec![],
             mutants: vec![],
             reach: Some(reach),
+            scenarios: None,
             mutated: None,
             command_seconds: 0.0,
             startup_seconds: 0.0,

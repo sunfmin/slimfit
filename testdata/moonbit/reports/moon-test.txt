@@ -1,6 +1,6 @@
 [example/calc] test calc/calc_test.mbt:2 ("adds") ok
 [example/calc] test calc/calc_test.mbt:7 ("adds again") ok
-[example/calc] test calc/calc_test.mbt:12 ("adult") ok
+[example/calc] test calc/calc_test.mbt:15 ("adult") ok
 [example/calc] test calc/calc.mbt:21 ("adds inline") ok
 [example/calc] test calc/calc_wbtest.mbt:2 ("adult at the boundary") ok
 Total tests: 5, passed: 5, failed: 0.

@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 mod discover;
+pub(crate) use discover::has_scenario;
 
 const DIR: &str = ".slimfit/rethink";
 const FIX: &str = "follow `slimfit help rethink` on the current `slimfit next --kind rethink` task";

@@ -16,6 +16,8 @@ What each command costs, and how to measure that before placing slimfit in a rep
 
 No command mutates the whole codebase or every mutant of a change: what a mutants run costs grows with the picks, never with the size of the codebase or of the change. A test run stops at a mutant's first failing test, so a caught mutant costs less than a missed one.
 
+With [automatic rethink](help:rethink) enabled, the first listing that includes rethink and each explicit `next --more-scenarios` can also run up to {const:LISTED_PER_KIND} selected MoonBit tests per suite, each with its own coverage report. These runs are outside the suite timing. No eligible scenario costs an extra run until listed.
+
 ## Each test's own run
 
 Redundant-test tasks need the lines each test ran. Rust's test run records them as it runs (nextest runs each test in a process of its own). Go's runs every package once, as `go test` does, then each top-level test again on its own, from its package's test binary built with coverage, packages in parallel at background priority: its coverprofile is the test's lines, and its CPU time the test's own (so a package's setup, `TestMain` and `init`, counts in each of its tests). Measured at host load 20-25 on 18 cores, wall seconds of the plain run (`go test -count=1 -json -coverprofile ./...`, before the preset counted every package's lines with `-coverpkg=./...`) against the preset's whole test command:

@@ -1166,9 +1166,20 @@ fn moon(step: &str, args: &[String], dir: &Path, copy_fails: &BTreeMap<String, S
                 return Ok(Work { prepare: vec![Box::new(write)], ..Work::default() });
             }
             has(args, "-v")?;
-            Ok(Work { stdout: Some(MOON_TEST.into()), ..Work::default() })
+            let report = match value(args, "--filter").as_deref() {
+                Some("adult") if args.iter().any(|a| a == "./calc/calc_test.mbt") => {
+                    std::fs::write("_build/adult", "").unwrap();
+                    format!("adult/{MOON_TEST}")
+                }
+                None => MOON_TEST.into(),
+                _ => return Err("unknown test selection".into()),
+            };
+            Ok(Work { stdout: Some(report), ..Work::default() })
         }
-        "moon coverage clean" => Ok(Work::default()),
+        "moon coverage clean" => {
+            let _ = std::fs::remove_file("_build/adult");
+            Ok(Work::default())
+        }
         "moon coverage report" => {
             if value(args, "-f").as_deref() != Some("cobertura") {
                 return Err("no -f cobertura".into());
@@ -1182,7 +1193,9 @@ fn moon(step: &str, args: &[String], dir: &Path, copy_fails: &BTreeMap<String, S
             if let Some(t) = traces.iter().find(|t| !Path::new(t).is_file()) {
                 return Err(format!("{t}: no such trace"));
             }
-            Ok(Work { copies: vec![(COBERTURA.into(), out.into())], ..Work::default() })
+            let report =
+                if Path::new("_build/adult").exists() { format!("adult/{COBERTURA}") } else { COBERTURA.into() };
+            Ok(Work { copies: vec![(report, out.into())], ..Work::default() })
         }
         step => Err(format!("no stand-in for `{step}`")),
     }
