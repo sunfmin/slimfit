@@ -637,14 +637,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/measure.rs",
-      "prod_lines": 654,
-      "commits_90d": 1,
-      "commits_total": 1,
-      "reason": "Already deep: callers reach it through current/cached (Session, keep), Options and the shared help texts; behind current the cache (measurement.json, timed.json, retimed), the scratch dir, each suite's Run of commands and reports, CPU timing and the reduction to SuiteMeasurement are private. Its other exits are seams with one job each: Resolver (landing builds it per suite), reduce+Timing (fixtures reduce real reports without running a command) and function_hash (keep and tasks hash a mutant's function). The churn is features landing where they belong (mutants, reach, CPU time ADR 0010, the Python preset), not callers reaching in; the per-preset dispatch to rust/go/python_source is three short matches, and a source facade over them would be a pass-through, not deeper. Moving Run or the cache into submodules would shrink the file without hiding more behind current."
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/ratchet.rs",
       "prod_lines": 449,
       "commits_90d": 1,
@@ -682,6 +674,14 @@
       "commits_90d": 1,
       "commits_total": 1,
       "reason": "A suite's overridable fields are now one list. What is left is slimfit.toml's shape, its defaults and its faults, behind load, parse, detect and resolve; its churn is settings added."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/measure.rs",
+      "prod_lines": 665,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep: callers learn current/cached and Options, and behind them sit running each suite's command, reading its reports, reducing them to metrics, caching, and the mutants, sample, moon and removed-test parts split into submodules; 6 commits in 90 days shows no change spreading, so splitting it further would only widen the interface"
     }
   ],
   "kept_spans": [
