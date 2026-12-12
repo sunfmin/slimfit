@@ -4,6 +4,7 @@
 use crate::config::Config;
 use crate::fault::fault;
 use crate::landing::{Tree, by_another, file_in, hash};
+use crate::model::Measurement;
 use crate::session::Session;
 use crate::tasks::{Task, TaskKind};
 use anyhow::Result;
@@ -12,6 +13,8 @@ use serde_json::{Value, json};
 use slimfit_core::RethinkArgs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+
+mod discover;
 
 const DIR: &str = ".slimfit/rethink";
 const FIX: &str = "follow `slimfit help rethink` on the current `slimfit next --kind rethink` task";
@@ -41,8 +44,17 @@ struct Brief {
     preserve: String,
 }
 
+fn local(tree: &Tree, file: &str) -> Option<String> {
+    let repo = &tree.wt.head.top;
+    let path = repo.join(file);
+    if file.starts_with(".slimfit/") || path.is_symlink() || !path.canonicalize().ok()?.starts_with(repo) {
+        return None;
+    }
+    fs::read_to_string(path).ok()
+}
+
 impl Scope {
-    fn task(&self, tree: &Tree, cfg: &Config) -> Result<Task> {
+    fn task(&self, tree: &Tree, cfg: &Config, discovery: Option<Value>) -> Result<Task> {
         let Brief { problem, constraints, preserve } = &self.brief;
         let invalid = || {
             fault(
@@ -53,7 +65,7 @@ impl Scope {
         if [&self.name, &self.interface, problem, constraints, preserve].iter().any(|s| s.trim().is_empty()) {
             return Err(invalid());
         }
-        if self.files.iter().any(|p| p.starts_with(".slimfit/") || !tree.wt.files.contains(p)) {
+        if self.files.iter().any(|p| !tree.wt.files.contains(p)) {
             return Err(invalid());
         }
         let mut paths: BTreeSet<_> = self.files.iter().collect();
@@ -62,20 +74,18 @@ impl Scope {
                 paths.extend(tree.suite(cfg, &suite.name)?.totals.files.keys().filter(|p| !p.starts_with(".slimfit/")));
             }
         }
-        let repo = &tree.wt.head.top;
         let mut files = BTreeMap::new();
         for file in paths {
-            let path = repo.join(file);
-            if !path.canonicalize()?.starts_with(repo) || path.is_symlink() {
-                return Err(invalid());
-            }
-            files.insert(file, hash(&fs::read_to_string(path)?));
+            files.insert(file, hash(&local(tree, file).ok_or_else(invalid)?));
         }
         if files.is_empty() {
             return Err(invalid());
         }
         let mut evidence =
             json!({"scope": self.scope, "name": self.name, "interface": self.interface, "brief": self.brief});
+        if let Some(why) = discovery {
+            evidence["discovery"] = why;
+        }
         evidence["facts"] = json!(hash(&serde_json::to_string(&(&evidence, &files))?));
         let kind = TaskKind::Rethink;
         Ok(Task {
@@ -153,11 +163,22 @@ fn records(tree: &Tree) -> BTreeMap<&str, String> {
         .collect()
 }
 
-pub fn tasks(tree: &Tree, cfg: &Config) -> Result<Vec<Task>> {
-    Ok(scopes(tree, cfg, &records(tree))?.into_iter().filter_map(|(open, task)| open.then_some(task)).collect())
+pub fn tasks(
+    tree: &Tree,
+    cfg: &Config,
+    measurement: Option<&Measurement>,
+    notes: &mut Vec<String>,
+) -> Result<Vec<Task>> {
+    Ok(scopes(tree, cfg, measurement, notes, &records(tree))?.filter_map(|(open, task)| open.then_some(task)).collect())
 }
 
-fn scopes(tree: &Tree, cfg: &Config, records: &BTreeMap<&str, String>) -> Result<Vec<(bool, Task)>> {
+fn scopes(
+    tree: &Tree,
+    cfg: &Config,
+    measurement: Option<&Measurement>,
+    notes: &mut Vec<String>,
+    records: &BTreeMap<&str, String>,
+) -> Result<impl Iterator<Item = (bool, Task)>> {
     let reviewed: Vec<_> = records
         .values()
         .filter_map(|text| {
@@ -175,10 +196,14 @@ fn scopes(tree: &Tree, cfg: &Config, records: &BTreeMap<&str, String>) -> Result
                 "give each [[rethink]] its own name",
             ));
         }
-        let task = scope.task(tree, cfg)?;
-        tasks.push((!reviewed.contains(&task.evidence), task));
+        tasks.push(scope.task(tree, cfg, None)?);
     }
-    Ok(tasks)
+    if cfg.auto_rethink
+        && let Some(m) = measurement
+    {
+        tasks.extend(discover::tasks(tree, cfg, m, notes));
+    }
+    Ok(tasks.into_iter().map(move |task| (!reviewed.contains(&task.evidence), task)))
 }
 
 pub fn record(s: &Session, args: RethinkArgs, dry_run: bool) -> Result<Value> {
@@ -186,9 +211,9 @@ pub fn record(s: &Session, args: RethinkArgs, dry_run: bool) -> Result<Value> {
     if !by_another(&reviewer, &initiator) {
         return Err(fault("rethink needs distinct initiator and reviewer ids", FIX));
     }
+    let cached = s.cfg.auto_rethink.then(|| crate::measure::cached(&s.repo, &s.tree, &s.cfg)).flatten();
     let records = records(&s.tree);
-    let (open, task) = scopes(&s.tree, &s.cfg, &records)?
-        .into_iter()
+    let (open, task) = scopes(&s.tree, &s.cfg, cached.as_ref(), &mut Vec::new(), &records)?
         .find(|(_, t)| t.evidence["facts"] == facts)
         .ok_or_else(|| fault("no open rethink task with those facts", FIX))?;
     let (file, next) = match (design, after, findings) {

@@ -700,14 +700,18 @@ fn reached(
 /// first line to where it ends (as the language's reader cuts it), and its
 /// shape.
 fn test_source(file: &str, line: u32, resolver: &Resolver, preset: Preset) -> Option<TestSource> {
+    let text = function_text(preset, &resolver.read(file)?, line)?;
+    let shape = crate::test_shape::shape(preset, &text);
+    Some(TestSource { file: file.into(), line, hash: crate::test_shape::fnv(&text), shape })
+}
+
+pub fn function_text(preset: Preset, text: &str, line: u32) -> Option<String> {
     let cut = match preset {
         Preset::Go => go_source::func_text,
         Preset::Python => python_source::def_text,
         _ => rust_source::item_text,
     };
-    let text = cut(&resolver.read(file)?, line)?;
-    let shape = crate::test_shape::shape(preset, &text);
-    Some(TestSource { file: file.into(), line, hash: crate::test_shape::fnv(&text), shape })
+    cut(text, line)
 }
 
 /// A hash of the text of the function line `line` (1-based) of `text` is

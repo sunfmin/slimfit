@@ -437,11 +437,9 @@ mod t {
         assert_eq!((holds(149, 13), holds(150, 13), holds(149, 14)), (true, false, false));
     }
 
-    /// A slow-test verdict is kept against the test's time, so an edit of its
-    /// text (an assertion added, a helper's arguments changed) does
-    /// not bring it back while its share holds; its share past the allowance,
-    /// or the test gone, does. A redundant-test verdict is kept against the
-    /// text, and an edit brings it back.
+    /// Given test times can all rise together on a busy machine
+    /// When a maintainer wants to keep a slow or apparently redundant test
+    /// Then reconsider slowness on a large rise in time share and redundancy on an edit
     #[test]
     fn a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text() {
         let test = |name: &'static str, hash: &'static str| (name, Some(hash));

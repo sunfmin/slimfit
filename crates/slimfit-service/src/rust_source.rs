@@ -82,7 +82,7 @@ pub fn test_module_files(path: &str, text: &str) -> Vec<String> {
         } else if let Some(name) = decl.strip_prefix("mod ").and_then(|d| d.strip_suffix('{')).map(str::trim) {
             open.push((name, in_test, depth));
         }
-        if !decl.is_empty() && !decl.starts_with("#[") && !decl.starts_with("//") {
+        if !decl.is_empty() && !is_attribute(decl) && !decl.starts_with("//") {
             cfg_test = false;
         }
         for ch in strip_strings(line, &mut lit).chars() {
@@ -139,6 +139,10 @@ pub fn functions<'a>(
         }
     }
     out
+}
+
+pub fn is_attribute(line: &str) -> bool {
+    line.trim_start().starts_with("#[")
 }
 
 /// The test functions of `text`: each `fn` under an attribute named `test`
@@ -201,11 +205,8 @@ pub fn item_text(text: &str, line: u32) -> Option<String> {
 /// evaluated while compiling, which no test's profile shows running.
 pub fn is_const(source: &str, start: u32, end: u32) -> bool {
     let lines = source.lines().skip(start.saturating_sub(1) as usize).take((end + 1).saturating_sub(start) as usize);
-    let code: String = lines
-        .map(str::trim_start)
-        .filter(|l| !l.starts_with("//") && !l.starts_with("#["))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let code: String =
+        lines.map(str::trim_start).filter(|l| !l.starts_with("//") && !is_attribute(l)).collect::<Vec<_>>().join(" ");
     let signature = code.split('{').next().unwrap_or("");
     let words: Vec<&str> = signature.split_whitespace().collect();
     words.windows(2).any(|w| w[0] == "const" && ["fn", "unsafe", "extern", "async"].contains(&w[1]))
