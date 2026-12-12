@@ -11,8 +11,10 @@ use std::path::Path;
 
 pub const FILE: &str = "slimfit.toml";
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_rethink: bool,
     #[serde(rename = "suite")]
     pub suites: Vec<SuiteConfig>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -106,7 +108,7 @@ impl Config {
     /// One suite `name` of `preset`, at the repository root.
     pub fn one(name: &str, preset: Preset) -> Config {
         let s = SuiteConfig { name: name.into(), preset, root: dot(), overrides: Overrides::default() };
-        Config { suites: vec![s], check: CheckConfig::default(), rethink: vec![] }
+        Config { suites: vec![s], ..Default::default() }
     }
 }
 

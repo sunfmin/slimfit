@@ -1,8 +1,24 @@
-Reconsider a finished module, feature or whole repository, including quiet code with green measures. Start with `slimfit next --kind rethink` or the task from `next --all`. [Configuration](help:config) names the user problem and the interface. The worker conducts the review. Measurement, task listing and gates never start a model.
+Reconsider a finished module, feature or whole repository, including quiet code with green measures. Start with `slimfit next --kind rethink` or the task from `next --all`. [Configuration](help:config) declares scopes or enables discovery. The worker conducts the review. Measurement, task listing and gates never start a model.
+
+## Discover scopes
+
+Set `auto_rethink = true` at the very top of `slimfit.toml`, before any table. Remove it or set it to `false` to stop discovery. Both changes leave declared scopes and records intact. Preview with `slimfit next --all --kind rethink`. Idle sees the same tasks last in `next --all`, sharing the limit of {const:LISTED_PER_KIND} across suites. Declared scopes lead in configuration order. A matching name, interface or a non-repository declaration covering all the production files takes precedence even after review.
+
+Discovery uses the existing per-test coverage of {const:PER_TEST}. A passing test needs a local source location and a user contract. For example, a checkout test asserts that the amount charged equals the preview, including tax. Its comments immediately above the test (before any Rust test attribute) could read
+
+```text
+// Given displayed prices include tax
+// When a buyer wants to know the final amount before paying
+// Then the charge agrees with the preview to the cent
+```
+
+Use three consecutive lines starting with `//`, `///` or `#`. Each clause needs several words of plain prose. Given supplies `constraints`, When the `problem` and Then what to `preserve`. Do not name code, paths or a proposed design. Missing evidence and obvious code syntax cause skips, reported in `notes`. An undocumented test name alone supplies no requirement.
+
+One production file exercised gives a module. More give a feature, for example when the same checkout test exercises both pricing and payment. The interface is a covered function whose name appears as a call in the test. The name combines suite and test id. For a shared interface and production file set the first name in lexical order represents the group. Check `evidence.discovery` against the test and assertions before review. Setup can also run code, names can collide and comments can drift. If the contract is unclear or exposes the solution, leave it unreviewed. Keep all discovery evidence out of the blind prompt.
 
 ## Before disclosure
 
-Check that the task still matches the current facts. Use a **fresh second agent**, with no inherited conversation, project instructions about the implementation, tools or repository access in this phase. Check that `evidence.brief` contains only the user problem, external constraints and required behaviour. Send only that object and the blind prompt below. Withhold the task, file names, source, diffs, existing solutions and author reasoning. If the brief leaks a solution, independence is unavailable or evidence is missing, report the limitation and leave the scope unreviewed.
+Run `slimfit next --all --kind rethink` in this checkout to check the current facts. For discovered tasks, `record-rethink` needs the current measurement that `next` caches. Use a **fresh second agent**, with no inherited conversation, project instructions about the implementation, tools or repository access in this phase. Check that `evidence.brief` contains only the user problem, external constraints and required behaviour. Send only that object and the blind prompt below. Withhold the task, file names, source, diffs, existing solutions and author reasoning. If the brief leaks a solution, independence is unavailable or evidence is missing, report the limitation and leave the scope unreviewed.
 
 ### Blind prompt
 

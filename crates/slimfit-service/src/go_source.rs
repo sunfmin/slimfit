@@ -63,6 +63,12 @@ pub fn func_text(text: &str, line: u32) -> Option<String> {
     Some(lines[start..=end].join("\n"))
 }
 
+/// A simple function declaration on one line.
+pub fn fn_name(line: &str) -> Option<&str> {
+    let (name, _) = line.strip_prefix("func ")?.split_once('(')?;
+    (!name.is_empty()).then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

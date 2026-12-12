@@ -165,8 +165,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
                         ),
                     ));
                 }
-                let text =
-                    toml::to_string_pretty(&config::Config { suites, check: Default::default(), rethink: vec![] })?;
+                let text = toml::to_string_pretty(&config::Config { suites, ..Default::default() })?;
                 writes.put(config::FILE, &text)?;
                 config::parse(&repo, &text)
             } else {
@@ -533,6 +532,75 @@ mod answer_tests {
             Answer::Refused { error } => Err(error),
             answer => Ok((serde_json::to_value(&answer).unwrap(), answer.exit())),
         }
+    }
+
+    #[test]
+    fn rethink_discovers_only_exercised_contracts_and_defers_to_declared_scopes() {
+        use std::fs;
+        let dir = covered_sample(|cfg| {
+            cfg.auto_rethink = true;
+            let reports = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust/reports");
+            cfg.suites[0].overrides.test_command.as_mut().unwrap().push_str(&format!(
+                r#" && sed 's#/REPO/##' {}/reach.txt > "$SLIMFIT_OUT/reach.txt""#,
+                reports.display()
+            ));
+        });
+        let repo = dir.path();
+        let file = repo.join("src/lib.rs");
+        let original = fs::read_to_string(&file).unwrap();
+        let scenario = "// Given two signed amounts\n// When a buyer checks the total\n// Then both signs count\n";
+        let code = original.replace("    fn adds", &format!("{scenario}    fn adds"));
+        fs::write(&file, &code).unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        let list = || slimfit(repo, "next --all --kind rethink").unwrap().0;
+        let first = list();
+        assert_eq!(first["counts"]["rethink"], 1);
+        assert!(first["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("Given/When/Then")));
+        let e = &first["tasks"][0]["evidence"];
+        assert_eq!(e["scope"], "module");
+        assert_eq!(e["interface"], "src/lib.rs:1 add");
+        assert_eq!(e["discovery"]["test"], "calc::tests::adds");
+        assert_eq!(
+            e["brief"],
+            json!({"problem":"a buyer checks the total","constraints":"two signed amounts","preserve":"both signs count"})
+        );
+        let facts = e["facts"].as_str().unwrap();
+        let design = || {
+            slimfit_args(
+                repo,
+                &["record-rethink", "--facts", facts, "--initiator", "a", "--reviewer", "b", "--design", "sum"],
+            )
+        };
+        design().unwrap();
+        assert_eq!(list(), first);
+        fs::write(&file, code.replace("both signs count", "run add(a,b)")).unwrap();
+        assert_eq!(list()["tasks"], json!([]));
+        assert!(design().is_err());
+        fs::write(&file, code).unwrap();
+        let cfg = repo.join("slimfit.toml");
+        let text = fs::read_to_string(&cfg).unwrap();
+        fs::write(
+            &cfg,
+            format!(
+                r#"{text}
+[[rethink]]
+scope = "module"
+name = "invoice"
+interface = "calc"
+files = ["src/lib.rs"]
+problem = "Total two amounts"
+constraints = "Offline"
+preserve = "Signed amounts"
+"#
+            ),
+        )
+        .unwrap();
+        assert_eq!(list()["counts"]["rethink"], 1);
+        assert_eq!(list()["tasks"][0]["evidence"]["name"], "invoice");
+        // An unrelated declaration precedes the automatic task without hiding it.
+        let other = fs::read_to_string(&cfg).unwrap().replace(r#"files = ["src/lib.rs"]"#, r#"files = ["Cargo.toml"]"#);
+        fs::write(&cfg, other).unwrap();
+        assert_eq!(list()["tasks"][1]["evidence"], *e);
     }
 
     /// A green repo owes no review at the gate. Idle sees each scope until
