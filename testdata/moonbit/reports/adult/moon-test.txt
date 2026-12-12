@@ -1,0 +1,2 @@
+[example/calc] test calc/calc_test.mbt:15 ("adult") ok
+Total tests: 1, passed: 1, failed: 0.

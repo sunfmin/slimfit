@@ -154,6 +154,9 @@ for lang in $langs; do
     echo "e2e $lang: SKIP (missing: $lack)"
     continue
   fi
+  if [ "$lang" = moonbit ]; then
+    uv run --no-project python tests/moonbit_rethink.py "$bin"
+  fi
   dir="$work/$lang"
   # What slimfit answers goes outside the sample: a file in its tree would
   # change the tree, and so miss the measurement cached for it.

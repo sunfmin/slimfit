@@ -1,0 +1,40 @@
+{
+  "tree": "0c3860d319ca52bc705d135aa71708d49e4b14da+d1fba762150c532c",
+  "picker": "agy:af5268eb-289d-43ea-81ac-8e8dc24090a0:default",
+  "author": "codex:d71c6c86-d34b-5842-9604-a823a2713a78:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/lib.rs:197:35: replace && with || in run",
+        "why": "Runs scenario collection even when next asks for a non-rethink task kind, while stand-in tests only query --kind rethink and scenarios is a no-op when auto_rethink is off.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/moon.rs:24:9: replace || with && in prepare",
+        "why": "Disables rejecting unsupported MoonBit test_args whenever the preset coverage_report matches, and Rust tests only run the supported --target native preset.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/moon.rs:77:60: delete ! in scenarios",
+        "why": "Inverts the --more-scenarios gate so extra batches run without --more-scenarios and are skipped with it, masked in Rust tests because the single fixture scenario empties pending on the first run.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/moonbit_source.rs:68:24: replace match guard chars.peek() == Some(&'/') with true in code",
+        "why": "Treats any single '/' division operator as a line comment that truncates calls later on the line, and no MoonBit test body in the suite contains a single '/'.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/rethink/discover.rs:96:16: delete ! in tasks",
+        "why": "Suppresses the --more-scenarios note when pending scenarios remain and emits a 0-more note when exhausted, while Rust stand-in tests never assert on notes or leave pending scenarios.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 301
+}

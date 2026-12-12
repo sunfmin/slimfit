@@ -23,6 +23,8 @@ pub enum Command {
         dry_run: bool,
     },
     Next {
+        #[serde(default)]
+        more_scenarios: bool,
         all: bool,
         kind: Option<TaskKind>,
         sample: Option<usize>,

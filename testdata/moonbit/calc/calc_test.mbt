@@ -9,6 +9,9 @@ test "adds again" {
 }
 
 ///|
+// Given a thirty year old applicant
+// When the applicant checks eligibility
+// Then the applicant qualifies as an adult
 test "adult" {
   assert_true(@calc.is_adult(30))
 }

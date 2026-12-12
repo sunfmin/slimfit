@@ -12,4 +12,10 @@ Idle consumes every listed task. Discovery therefore needs a repository choice, 
 
 A passing test with a Given/When/Then contract supplies the circumstances, user action and observable result in its own words. Only those clauses enter the blind brief. Per-test production coverage supplies the module or cross-file boundary. A covered function named in the test gives a place to start tracing. Neither code size nor a suggestive identifier establishes a user need. Missing evidence costs a missed opportunity.
 
-Shared setup can widen a boundary and a stale comment can misstate the contract. The worker checks the scenario against assertions before disclosure and skips doubtful cases. Listing reuses the test run. Recording reuses its cache and the same task builder, fingerprint and linked records as for declarations. No runner judges the need, design or verdict.
+Shared setup can widen a boundary and a stale comment can misstate the contract. The worker checks the scenario against assertions before disclosure and skips doubtful cases. Listing reuses per-test profiles where the suite supplies them. Recording reuses its cache and the same task builder, fingerprint and linked records as for declarations. No runner judges the need, design or verdict.
+
+## MoonBit
+
+Moon profiles one invocation. Run passing scenarios separately in test id order, clearing coverage each time. Require one pass at the same location. Use only test-process hits (ADR 0024) and only for discovery.
+
+Declarations or reviews may exhaust the first batch. Cap runs per suite at the listing limit and offer another batch explicitly. Cache all batches together for stable deduplication and recording.

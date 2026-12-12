@@ -11,7 +11,7 @@ mod xml;
 pub use coverage::read as read_coverage;
 pub use mutants::{Unloaded, list as read_mutants_list, read as read_mutants};
 pub use reach::{TestReach, read as read_reach};
-pub use tests::{JunitCase, junit as read_junit, read as read_tests};
+pub use tests::{JunitCase, junit as read_junit, moon_tests, read as read_tests};
 
 use serde::{Deserialize, Serialize};
 
