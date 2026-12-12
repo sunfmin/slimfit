@@ -245,3 +245,32 @@ pub fn record(s: &Session, args: RethinkArgs, dry_run: bool) -> Result<Value> {
     }
     crate::record(&s.repo, dry_run, &file.0, &file.1, next)
 }
+
+#[cfg(test)]
+mod t {
+    use super::*;
+
+    /// Two `[[rethink]]` of one name, spaces aside, are refused: each scope's
+    /// task is told apart by its name.
+    #[test]
+    fn a_scope_name_given_twice_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.rs"), "fn a() {}").unwrap();
+        let tree = Tree::at(&dir.path().canonicalize().unwrap(), vec!["a.rs".into()]);
+        let scope = |name: &str| Scope {
+            scope: Level::Module,
+            name: name.into(),
+            interface: "a".into(),
+            files: vec!["a.rs".into()],
+            brief: Brief { problem: "p".into(), constraints: "c".into(), preserve: "k".into() },
+        };
+        let tasks = |names: &[&str]| {
+            let cfg = Config { rethink: names.iter().map(|n| scope(n)).collect(), ..Default::default() };
+            tasks(&tree, &cfg, None, &mut Vec::new())
+        };
+        assert_eq!(tasks(&["a", "b"]).unwrap().len(), 2);
+        let faults = crate::fault::of(tasks(&["a", " a "]).unwrap_err());
+        assert_eq!(faults[0].fault, r#"duplicate rethink scope " a ""#);
+        assert_eq!(faults[0].fix, "give each [[rethink]] its own name");
+    }
+}
