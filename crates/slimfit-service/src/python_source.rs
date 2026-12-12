@@ -43,6 +43,12 @@ pub fn def_text(text: &str, line: u32) -> Option<String> {
     Some(lines[start..=end].join("\n"))
 }
 
+/// A simple function declaration on one line.
+pub fn fn_name(line: &str) -> Option<&str> {
+    let (name, _) = line.trim_start().trim_start_matches("async ").strip_prefix("def ")?.split_once('(')?;
+    (!name.is_empty()).then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

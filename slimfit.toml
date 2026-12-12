@@ -1,3 +1,5 @@
+auto_rethink = true
+
 [[suite]]
 name = "rust"
 preset = "rust"

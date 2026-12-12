@@ -1,0 +1,10 @@
+{
+  "tree": "8ef1e5b950b62862a1cdfdf5e78fcb2634189447+62d65040b7631725",
+  "lines": 135,
+  "serves": "Discover rethink scopes from user scenarios and measured production coverage",
+  "considered": "Reuse per-test lines, the language readers, task cap, evidence and linked review records. File size alone cannot establish the user problem.",
+  "reviewer": "agy:ea37546b-50ee-4cf1-bfca-bbc5ae9123a3:default",
+  "author": "codex:1cc03a87-5a91-5705-9575-f1359a2f8069:default",
+  "cut": "crates/slimfit-service/src/go_source.rs and crates/slimfit-service/src/python_source.rs: delete single-use fn_name helpers and fold Go/Python prefix stripping with a shared split_once('(') and non-empty check into rethink; crates/slimfit-service/src/rust_source.rs: delete pub fn is_attribute and use starts_with(\"#[\") directly on already-trimmed lines in scenario; crates/slimfit-service/src/rethink/discover.rs and crates/slimfit-service/src/rethink.rs: inline discover.rs into rethink.rs to drop mod discover and its duplicated imports; crates/slimfit-service/src/config.rs and crates/slimfit-service/src/lib.rs: derive Default on Config so lib.rs and Config::one use ..Default::default() instead of expanding defaulted fields.",
+  "answer": "Derived Config defaults for init and fixtures. Kept Go and Python declarations and Rust attribute detection in their single language readers as the repository requires. Kept discovery separate so matching scenarios and coverage stays independent of record validation, at the cost of a few imports."
+}

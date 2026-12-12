@@ -90,10 +90,10 @@ pub fn next(
     kind: Option<TaskKind>,
 ) -> Result<TaskList> {
     let mut list = all(repo, tree, cfg, m, base)?;
-    if kind.is_none_or(|k| k == TaskKind::Rethink) {
-        list.extend(crate::rethink::tasks(tree, cfg)?);
-    }
     let mut notes = Vec::new();
+    if kind.is_none_or(|k| k == TaskKind::Rethink) {
+        list.extend(crate::rethink::tasks(tree, cfg, Some(m), &mut notes)?);
+    }
     list.retain(|t| kind.is_none_or(|k| t.kind == k));
     let mut counts = BTreeMap::new();
     for t in &list {
@@ -1609,7 +1609,7 @@ mod t {
         crate::measure::t::git(repo, &["init", "-q"]);
         crate::measure::t::git(repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
         let tree = Tree::read(&git::open(repo).unwrap()).unwrap();
-        let cfg = Config { suites: vec![], check: Default::default(), rethink: vec![] };
+        let cfg = Config::default();
         let next = |with_mutants| {
             let m = Measurement { tree: String::new(), with_mutants, suites: vec![] };
             let a = super::next(repo, &tree, &cfg, &m, &Baseline::default(), None).unwrap().answer(false);

@@ -127,14 +127,14 @@ enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `slimfit.toml`, `.slimfit/baseline.json` and the git history of the last {const:DEEPEN_DAYS} days (for `deepen` tasks), plus configured scopes and `.slimfit/rethink/` for [rethink](help:rethink). It measures the working tree, or reuses the measurement in `.slimfit/out/` when the tree is unchanged since it was taken; it writes nothing else.
+    /// It reads `slimfit.toml`, `.slimfit/baseline.json` and the git history of the last {const:DEEPEN_DAYS} days (for `deepen` tasks), plus declared scopes, any enabled discovery from tests and `.slimfit/rethink/` for [rethink](help:rethink). It measures the working tree, or reuses the measurement in `.slimfit/out/` when the tree is unchanged since it was taken; it writes nothing else.
     ///
     /// ## What it answers
     ///
     /// - `task`: the first task, or `null` when none is left. With `--all`, `tasks` lists every task instead, at most {const:LISTED_PER_KIND} of each kind per suite and {const:LISTED_DEEPEN} deepen.
     /// - `remaining` (`counts` with `--all`): per kind, how many tasks there are, past the listed ones too.
     /// - `candidates`: how many redundant-test candidates those tasks hold (a task is a file of them).
-    /// - `notes`: what was not measured and what that hides: mutants not run, that `--sample` drew nothing (the sample runs at promotion: see [the sample](help:sample)), or a test run that records no coverage per test (redundant-test tasks need it; the test runs of {const:PER_TEST} record it).
+    /// - `notes`: skipped discovery evidence when `auto_rethink` is enabled, plus what was not measured and what that hides: mutants not run, that `--sample` drew nothing (the sample runs at promotion: see [the sample](help:sample)), or a test run that records no coverage per test (redundant-test tasks need it; the test runs of {const:PER_TEST} record it).
     /// - `next`: what to do now.
     ///
     /// A task has `kind`, `suite`, `summary`, `files` (the files to work on), `evidence` (what makes it a task), `steps` (what to do) and `accept` (the command that must pass after). Its `evidence`, by kind:
@@ -146,7 +146,7 @@ enum Cmd {
     /// - `redundant-test`: `file`, the test file (a test's binary when the run records no file), `seconds`, the CPU seconds its candidates take, and `candidates`, slowest first, each with its `test`, `other_test` (the test whose lines it overlaps most: one that runs every one of them too, when there is one; never a test of the same function, at the same place of the same file: one function run as several tests, such as a scenario on each store, is one test run on different things, while two functions written apart are compared even when their bodies are equal), `kind` (`subset`: `other_test` runs every line it runs, and some of them past both binaries' shared setup: a test of setup alone is no candidate; `overlap`: they share at least {const:MERGE_OVERLAP} of their lines past the binary's shared setup), `share` (that share), `seconds`, `lines` (how many source lines it runs) and `class`, read from both tests' text with tree-sitter ({const:SHAPED}): `asserts-contained` (a `subset` that asserts, and whose every statement, its assertions and the setup they check, `other_test` makes too, as written: delete it), `same-shape` (its body is another test's of the file but for literals: one table-driven test, with `group`, its index in `groups`) or `read` (the rest: the assertions decide); and `groups`, each a table-driven test's rows: a `test` and its `literals` that differ between the rows, in order. A test kept leaves its file's task.
     /// - `slow-test`: `test`, its `seconds`, and `suite_seconds`, the suite's `test_seconds`. A test kept as slow (`slimfit keep <test> --kind slow-test`) is not proposed while its share of the suite, `seconds` / `suite_seconds`, is within {const:KEPT_SLOWDOWN_TIMES} × its share when kept, whatever edits its text: the verdict is kept against its time. Load moves every test's seconds together, so a busy host alone does not bring it back.
     /// - `surviving-mutant`: `source`, who chose the mutants (`picker`: picks of the change, by a second agent; `sampled`: drawn by `slimfit check --sample` over a promotion's range, and answered there), and `survivors`, each that survived, with its `line` and `mutant` (the change it makes), and a sampled one its `name`. A sampled survivor kept as equivalent (`slimfit keep --mutant <name>`: no input tells the mutated code from the original, so no test can kill it) is not proposed, nor counted a survivor of the sample, while its function's text is unchanged.
-    /// - `rethink`: the configured scope, name, interface, blind input (`brief`) and fingerprint (`facts`). One shared list across suites, in configuration order. [Rethink](help:rethink) says what to give the reviewer and when.
+    /// - `rethink`: scope, name, interface, blind input (`brief`), optional `discovery` evidence and fingerprint (`facts`). One shared list across suites, declared scopes first and discovered ones by name when [enabled](help:config). [Rethink](help:rethink) says what to give the reviewer and when.
     /// - `deepen`: `file`, its `prod_lines`, and `commits_90d`, the commits that changed it in {const:DEEPEN_DAYS} days.
     ///
     /// ## What it may refuse
@@ -392,7 +392,7 @@ enum Cmd {
     },
     /// Records a fresh agent's design, then its comparison, for a [rethink task](help:rethink).
     ///
-    /// Run once before showing the implementation and once after. Reads the scope and its files, runs no tests or models. Refuses stale facts, missing evidence, the same agent or a comparison without its matching design. Answers the content-named `record` under `.slimfit/rethink/`, whether it `changed` and the `next` step. With `--dry-run`, answers `would_write` and saves nothing.
+    /// Run once before showing the implementation and once after. Reads the scope and its files, including the current measurement cached by `next` for discovered scopes. Runs no tests or models. Refuses stale facts, missing evidence, the same agent or a comparison without its matching design. Answers the content-named `record` under `.slimfit/rethink/`, whether it `changed` and the `next` step. With `--dry-run`, answers `would_write` and saves nothing.
     #[command(next_help_heading = "Run by the agent, in the loop", verbatim_doc_comment)]
     RecordRethink {
         #[command(flatten)]

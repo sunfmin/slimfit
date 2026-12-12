@@ -1,0 +1,40 @@
+{
+  "tree": "8ef1e5b950b62862a1cdfdf5e78fcb2634189447+62d65040b7631725",
+  "picker": "agy:58200e8f-c97f-4f1b-ba94-954288c6949d:default",
+  "author": "codex:1cc03a87-5a91-5705-9575-f1359a2f8069:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/go_source.rs:68:5: replace fn_name -> Option<&str> with None",
+        "why": "Go function-name extraction is new and no test exercises Preset::Go discovery or calls go_source::fn_name.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/rethink/discover.rs:52:86: replace || with && in candidate",
+        "why": "Making the identifier-boundary predicate always false allows suffix matches like foo_add( to match add(, which neither discovery test checks.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/rethink/discover.rs:60:56: replace > with >= in candidate",
+        "why": "Off-by-one in the function-line span accepts a hit on the line immediately after a function; the Python test skips from line 2 to line 4 and never tests boundary line 3.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/rethink/discover.rs:93:63: replace && with || in tasks",
+        "why": "Any non-repository [[rethink]] would suppress all discovered scopes regardless of files, which the test misses because its only declared scope covers the discovered file.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/rethink/discover.rs:109:16: replace > with == in tasks",
+        "why": "Inverts when the skipped-tests discovery note is emitted, and no test asserts the contents of notes.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 163
+}

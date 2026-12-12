@@ -654,10 +654,9 @@ mod t {
         assert_eq!(m.suites[0].mutants.len(), 1);
     }
 
-    /// The next baseline carries the old one's verdicts over (a keep verdict
-    /// only while its test's, or its span's, text is unchanged, or its suite
-    /// was not seen)
-    /// and takes the bounds it is given and the trends of the measurement.
+    /// Given some suites may be absent from a run
+    /// When maintainers adopt improved bounds without losing earlier decisions
+    /// Then retain decisions on unseen suites and unchanged tests or spans, dropping stale ones
     #[test]
     fn next_carries_the_verdicts_over_and_takes_the_measurements_trends() {
         use crate::model::{Reach, ReachTest, TestSource};
