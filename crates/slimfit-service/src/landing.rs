@@ -551,8 +551,7 @@ pub struct Held {
     /// Per suite whose source lines it changes, each file's net lines: what `next` names. Not printed.
     #[serde(skip)]
     pub grown: BTreeMap<String, BTreeMap<String, i64>>,
-    /// Whether a growth record it adds names a reviewer other than its
-    /// author: what clears `unrecorded_growth`. Not printed.
+    /// Whether it adds a complete growth record (ADR 0012). Not printed.
     #[serde(skip)]
     pub growth_reviewed: bool,
     /// Every line it adds, by file: what `check` names the change's new
@@ -575,9 +574,17 @@ pub struct Unrecorded {
 }
 
 impl Held {
+    /// Why a growth review is still due, for both `next` and `check`.
+    pub fn missing_growth(&self) -> &'static str {
+        if self.growth_records.is_empty() {
+            "no growth record"
+        } else {
+            "only invalid growth records (replace them with a complete review using `slimfit record-growth`)"
+        }
+    }
+
     /// Whether it owes a growth record (ADR 0012): it adds more than
-    /// `allowance` source lines net and no record a reviewer other than its
-    /// author judged.
+    /// `allowance` source lines net and no complete growth record.
     pub fn growth_due(&self, allowance: u64) -> bool {
         slimfit_core::growth_due(self.growth_held, self.growth, allowance, self.growth_reviewed)
     }
@@ -590,7 +597,7 @@ pub const HELD_HELP: &str = "`target` (the branch it lands on), `from` (HEAD's m
      whose mutants can be picked, the tests it removes, each as file:line: name where the change starts; absent when \
      none), `growth` (the source lines it \
      adds net, in all suites: in the files it touches, their lines now less their lines where the change starts), `growth_records` (the \
-     growth records it adds, in .slimfit/growth/) and `mutants_held_at` (the branch [check] mutants_target names, when the \
+     growth record files it adds in .slimfit/growth/, including invalid ones) and `mutants_held_at` (the branch [check] mutants_target names, when the \
      change is not taken against it: no record of its mutants is held here; absent otherwise)";
 
 /// Holds the landing to its records: its growth (ADR 0012), and its
@@ -614,8 +621,7 @@ pub fn hold(repo: &Path, cfg: &Config, tree: &Tree, picked: bool) -> Result<Opti
     // A record that does not read names no picker (nor reviewer): the gate does not refuse it, it just does not count.
     let text = |f: &String| std::fs::read_to_string(repo.join(f)).unwrap_or_default();
     let named = |f: &String| Record::counts(&text(f));
-    let reviewed =
-        |f: &String| serde_json::from_str::<crate::growth::Record>(&text(f)).is_ok_and(|r| r.reviewed_by_another());
+    let reviewed = |f: &String| crate::growth::Record::read(&text(f)).is_some();
     let held = picked || records.iter().any(named) || !cfg.check.holds_mutants(&l.target);
     // A range taken against `mutants_target` spans landings, each of which held its own growth.
     let growth_held = cfg.check.mutants_target.as_ref().is_none_or(|t| *t != l.target);

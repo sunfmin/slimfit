@@ -19,37 +19,57 @@ pub const DIR: &str = ".slimfit/growth";
 /// serves, what existing code was weighed for reuse or deletion, and the
 /// verdict of a second agent given only the diff: `as_is` with its why, or
 /// `cut`, what to cut, and the author's `answer` to it. Who reviewed and who
-/// made the change are the caller's word: the gate holds only that they
-/// differ.
-#[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
+/// made the change are the caller's word. Their ids must differ.
+#[derive(Serialize, Deserialize)]
 pub struct Record {
     /// The working tree it was made of: two branches' records differ.
-    #[serde(default)]
-    pub tree: String,
+    tree: String,
     /// The source lines the change added net when it was written.
-    #[serde(default)]
-    pub lines: i64,
-    #[serde(default)]
-    pub serves: String,
-    #[serde(default)]
-    pub considered: String,
-    #[serde(default)]
-    pub reviewer: String,
-    #[serde(default)]
-    pub author: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub as_is: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cut: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub answer: Option<String>,
+    lines: i64,
+    serves: String,
+    considered: String,
+    reviewer: String,
+    author: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    as_is: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cut: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answer: Option<String>,
 }
 
 impl Record {
-    /// Whether it names a reviewer other than the change's author: all the
-    /// gate holds of a record.
-    pub fn reviewed_by_another(&self) -> bool {
-        by_another(&self.reviewer, &self.author)
+    /// A complete review, whether supplied by the caller or read from disk.
+    fn checked(mut self) -> Result<Self, &'static str> {
+        for field in [&mut self.tree, &mut self.serves, &mut self.considered, &mut self.reviewer, &mut self.author]
+            .into_iter()
+            .chain(&mut self.as_is)
+            .chain(&mut self.cut)
+            .chain(&mut self.answer)
+        {
+            if field.trim().is_empty() || field.contains(['\r', '\n']) {
+                return Err("a growth record with a field that is not one line of nonblank text");
+            }
+            *field = field.trim().to_owned();
+        }
+        if !by_another(&self.reviewer, &self.author) {
+            return Err("--reviewer is the change's author: a growth record's reviewer is a second agent");
+        }
+        match (&self.as_is, &self.cut, &self.answer) {
+            (Some(_), None, None) | (None, Some(_), Some(_)) => Ok(self),
+            _ => Err("a growth record needs either --as-is alone or --cut with --answer"),
+        }
+    }
+
+    pub fn read(text: &str) -> Option<Self> {
+        serde_json::from_str::<Self>(text).ok()?.checked().ok()
+    }
+
+    pub fn of(args: GrowthArgs, tree: &str, lines: i64) -> Result<Self> {
+        let GrowthArgs { serves, considered, reviewer, author, as_is, cut, answer } = args;
+        Self { tree: tree.into(), lines, serves, considered, reviewer, author, as_is, cut, answer }
+            .checked()
+            .map_err(|why| crate::fault::fault(why, JUSTIFY_GROWTH))
     }
 }
 
@@ -65,12 +85,12 @@ pub const RECORDS_HELP: &str =
     "`as_is` (the reviewer found nothing to cut) and `cut` (it named cuts, which the author did or answered)";
 
 impl Records {
-    /// Counts each record among `files` (path, text) under [`DIR`]; `None`
+    /// Counts each complete record among `files` (path, text) under [`DIR`]; `None`
     /// when there is none. One that does not read is left out.
     pub fn of<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> Option<Records> {
         let mut n: Option<Records> = None;
         for (_, text) in files.filter(|(p, _)| p.starts_with(&format!("{DIR}/")) && p.ends_with(".json")) {
-            let Ok(r) = serde_json::from_str::<Record>(text) else { continue };
+            let Some(r) = Record::read(text) else { continue };
             let n = n.get_or_insert_default();
             if r.cut.is_some() { n.cut += 1 } else { n.as_is += 1 }
         }
@@ -119,37 +139,47 @@ pub const JUSTIFY_GROWTH: &str = "first cut what you can yourself; then ask a se
      --serves ... --considered ... --cut \"<what it named>\" --answer \"<what you did, or why not>\" --reviewer <its \
      id> --author <yours>`; then commit .slimfit/growth/ with the change";
 
-impl Record {
-    /// The growth record `args` give, of `tree`, which adds `lines` net.
-    /// Which flags need which, clap holds; refused here: a field not one
-    /// line, or the reviewer the author.
-    pub fn of(args: &GrowthArgs, tree: &str, lines: i64) -> Result<Record> {
-        let line = |v: &str| {
-            Some(v.trim()).filter(|v| !v.is_empty() && !v.contains('\n')).map(String::from).ok_or_else(|| {
-                crate::fault::fault(
-                    "a growth record with a field that is not one line",
-                    format!("{JUSTIFY_GROWTH}; `slimfit record-growth --help` lists the flags"),
-                )
-            })
-        };
-        let maybe = |v: &Option<String>| v.as_deref().map(line).transpose();
-        let r = Record {
-            tree: tree.into(),
-            lines,
-            serves: line(&args.serves)?,
-            considered: line(&args.considered)?,
-            reviewer: line(&args.reviewer)?,
-            author: line(&args.author)?,
-            as_is: maybe(&args.as_is)?,
-            cut: maybe(&args.cut)?,
-            answer: maybe(&args.answer)?,
-        };
-        if !r.reviewed_by_another() {
-            return Err(crate::fault::fault(
-                "--reviewer is the change's author: a growth record's reviewer is a second agent",
-                JUSTIFY_GROWTH.to_string(),
-            ));
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_complete_growth_records_count() {
+        let count = |text: &str| Records::of([(".slimfit/growth/r.json", text)].into_iter());
+        assert_eq!(count("{"), None);
+        let mut record =
+            json!({"tree":"t", "lines":0, "serves":"s", "considered":"c", "reviewer":"r", "author":"a", "as_is":"why"});
+        let text = record.to_string();
+        let paths = [".slimfit/growth/r.json", ".slimfit/growth/r.txt", ".slimfit/mutants/r.json"];
+        let records = Records::of(paths.into_iter().map(|p| (p, text.as_str())));
+        assert_eq!(records, Some(Records { as_is: 1, cut: 0 }));
+        for field in ["tree", "lines", "serves", "considered", "reviewer", "author", "as_is"] {
+            let mut bad = record.clone();
+            bad.as_object_mut().unwrap().remove(field);
+            assert_eq!(count(&bad.to_string()), None, "{bad}");
+            for value in [" \t", "a\nb", "a\rb"] {
+                bad[field] = json!(value);
+                assert_eq!(count(&bad.to_string()), None, "{bad}");
+            }
         }
-        Ok(r)
+        for extra in [
+            json!({"reviewer":" a "}),
+            json!({"answer":"done"}),
+            json!({"cut":"x"}),
+            json!({"cut":"x","answer":"done"}),
+        ] {
+            let mut bad = record.clone();
+            bad.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            assert_eq!(count(&bad.to_string()), None, "{bad}");
+        }
+        record.as_object_mut().unwrap().remove("as_is");
+        for (cut, answer) in
+            [(None, Some("done")), (Some("x"), None), (Some(" "), Some("done")), (Some("x"), Some("a\nb"))]
+        {
+            record["cut"] = json!(cut);
+            record["answer"] = json!(answer);
+            assert_eq!(count(&record.to_string()), None, "{record}");
+        }
     }
 }
