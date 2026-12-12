@@ -4,9 +4,10 @@ agent-cli's rule `state` (`agent-cli help state`) asks each write that answers `
 
 ## Decision
 
-- **A departure from `state`, declared** in `agent-cli.toml`. slimfit's writes (`init`, `ratchet`, `record-mutants`, `record-growth`, `keep`) answer no `undo`.
+- **A departure from `state`, declared** in `agent-cli.toml`. slimfit's writes (`init`, `ratchet`, `record-mutants`, `record-growth`, `record-rethink`, `keep`) answer no `undo`.
 - **A write is taken back with git.** Each writes only text files in the repository, meant for the next commit: `slimfit.toml`, `.gitignore`, `.slimfit/baseline.json`, and records in files of their own. `git restore <file>` brings back a tracked file as last committed, and a new record is untracked: delete it.
 - **What git does not bring back** is made again by the command that made it: a verdict or a ratchet not yet committed, lost with the file's restore, and `.slimfit/out/`, which git ignores. `record-mutants` clears the picks' first outcomes there: run after its record is deleted, it records each pick's last outcome as its first.
+- **Preserve uncommitted evidence on retry.** A differing file could be a partial write, a manual edit or another sample of the same tip. Git may have no copy. Publish a complete file with an exclusive rename in its directory. If the name is taken, accept only identical bytes in a regular file reached without symlinks. Leave conflicts in place for the caller to preserve and resolve.
 
 ## Options not taken
 

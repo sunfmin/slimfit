@@ -1,0 +1,10 @@
+{
+  "tree": "a8b31993064bc52a4cf2146375e112e92fb26d3d+d2d1380b434eaa57",
+  "lines": 74,
+  "serves": "Preserve immutable review evidence and samples on retries and concurrent writes",
+  "considered": "Reuse Writes for dry runs and mutable files, landing::file_in for names, and rethink scope validation. Direct writes cannot publish complete records exclusively.",
+  "reviewer": "agy:73bf481e-39f1-4dd6-b9f1-49f3dab0f882:default",
+  "author": "codex:de9dab0d-1e8a-56f0-ba2e-fb2773811e9c:default",
+  "cut": "crates/slimfit-service/src/records.rs: in save, flatten the dry_run branch into a NotFound && dry_run match arm and chain .map_err(|e| conflict(path, e)) directly on the match to drop result; in compare, replace the if/return/Ok with (old == text).then_some(false).ok_or_else(|| io::Error::other(\"existing record differs\")); in contents, inline the single-use flags binding into openat; crates/slimfit-service/src/lib.rs: in Ratchet, drop baseline_changed and compute let mut changed = sample.as_ref().map_or(Ok(false), |(p, t)| writes.record(p, t))?; before if new != *old { writes.put(...)?; changed = true; }; crates/slimfit-service/src/git.rs: in write_tree, replace the 5-line match on std::fs::copy with an if let Err(e) = ... && e.kind() != NotFound guard; crates/slimfit-service/src/rethink.rs: return (bool, Task) from scopes so tasks.push((!reviewed.contains(&task.evidence), task)) drops the single-use open binding.",
+  "answer": "Simplified the scratch index error guard, scope tuple and sample change flag and chained map_err on the match. Keep a single NotFound guard so dry and real writes agree, an explicit conflict error so false clearly means unchanged, and a named flags mask so the no-follow and nonblocking protections remain visible together."
+}

@@ -147,18 +147,17 @@ fn records(tree: &Tree) -> BTreeMap<&str, String> {
         .iter()
         .filter_map(|file| {
             let name = file.strip_prefix(DIR)?.strip_prefix('/')?.strip_suffix(".json")?;
-            let path = tree.wt.head.top.join(file);
-            let text = crate::records::read(&path).ok()?;
+            let text = crate::records::read(&tree.wt.head.top, file).ok()?;
             (hash(&text) == name).then_some((file.as_str(), text))
         })
         .collect()
 }
 
 pub fn tasks(tree: &Tree, cfg: &Config) -> Result<Vec<Task>> {
-    Ok(scopes(tree, cfg, &records(tree))?.into_iter().filter_map(|(task, open)| open.then_some(task)).collect())
+    Ok(scopes(tree, cfg, &records(tree))?.into_iter().filter_map(|(open, task)| open.then_some(task)).collect())
 }
 
-fn scopes(tree: &Tree, cfg: &Config, records: &BTreeMap<&str, String>) -> Result<Vec<(Task, bool)>> {
+fn scopes(tree: &Tree, cfg: &Config, records: &BTreeMap<&str, String>) -> Result<Vec<(bool, Task)>> {
     let reviewed: Vec<_> = records
         .values()
         .filter_map(|text| {
@@ -177,8 +176,7 @@ fn scopes(tree: &Tree, cfg: &Config, records: &BTreeMap<&str, String>) -> Result
             ));
         }
         let task = scope.task(tree, cfg)?;
-        let open = !reviewed.contains(&task.evidence);
-        tasks.push((task, open));
+        tasks.push((!reviewed.contains(&task.evidence), task));
     }
     Ok(tasks)
 }
@@ -189,9 +187,9 @@ pub fn record(s: &Session, args: RethinkArgs, dry_run: bool) -> Result<Value> {
         return Err(fault("rethink needs distinct initiator and reviewer ids", FIX));
     }
     let records = records(&s.tree);
-    let (task, open) = scopes(&s.tree, &s.cfg, &records)?
+    let (open, task) = scopes(&s.tree, &s.cfg, &records)?
         .into_iter()
-        .find(|(t, _)| t.evidence["facts"] == facts)
+        .find(|(_, t)| t.evidence["facts"] == facts)
         .ok_or_else(|| fault("no open rethink task with those facts", FIX))?;
     let (file, next) = match (design, after, findings) {
         (Some(design), None, None) if !design.trim().is_empty() => {
@@ -205,7 +203,7 @@ pub fn record(s: &Session, args: RethinkArgs, dry_run: bool) -> Result<Value> {
             let d: Design = records
                 .get(after.as_str())
                 .and_then(|text| serde_json::from_str(text).ok())
-                .ok_or_else(|| crate::records::conflict(&after, "missing or changed blind design"))?;
+                .ok_or_else(|| fault(format!("{after}: missing or changed blind design"), "preserve any original outside the repo, restore the saved design from git or repeat the original --design command, then retry the comparison"))?;
             let findings = serde_json::from_str(&json).map_err(|e| fault(format!("invalid findings: {e}"), FIX))?;
             let c = Comparison { after, reviewer, findings };
             if d.evidence != task.evidence || d.initiator != initiator || !c.complete(&d) {

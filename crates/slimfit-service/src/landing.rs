@@ -619,7 +619,7 @@ pub fn hold(repo: &Path, cfg: &Config, tree: &Tree, picked: bool) -> Result<Opti
     };
     let (records, growth_records) = (added_in(DIR), added_in(crate::growth::DIR));
     // A record that does not read names no picker (nor reviewer): the gate does not refuse it, it just does not count.
-    let text = |f: &String| crate::records::read(&repo.join(f)).unwrap_or_default();
+    let text = |f: &String| crate::records::read(repo, f).unwrap_or_default();
     let named = |f: &String| Record::counts(&text(f));
     let reviewed = |f: &String| crate::growth::Record::read(&text(f)).is_some();
     let held = picked || records.iter().any(named) || !cfg.check.holds_mutants(&l.target);

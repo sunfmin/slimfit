@@ -520,6 +520,7 @@ dependencies = [
  "libc",
  "quick-xml",
  "rustc-demangle",
+ "rustix",
  "serde",
  "serde_json",
  "slimfit",

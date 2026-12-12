@@ -152,7 +152,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
     let repo = head.top.clone();
     // Measurements may write the cache before the record is ready.
     if matches!(command, Command::RecordMutants { .. } | Command::Ratchet { .. }) {
-        records::directories(&repo, measure::OUT)?;
+        records::directory(&repo, measure::OUT, false).map_err(|e| records::conflict(measure::OUT, e))?;
     }
     match command {
         Command::Init { dry_run } => {
@@ -273,12 +273,10 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             let mut writes = Writes { repo: &repo, dry_run, would: Default::default() };
             // Check the sample before moving the baseline (ADR 0011).
             let sample = measure::sample::cached(&repo, &s.tree, &s.cfg)?.map(|s| s.file()).transpose()?;
-            let mut changed = new != *old;
-            if let Some((path, text)) = &sample {
-                changed |= writes.record(path, text)?;
-            }
+            let mut changed = sample.as_ref().map_or(Ok(false), |(path, text)| writes.record(path, text))?;
             if new != *old {
                 writes.put(ratchet::FILE, &ratchet::render(&new)?)?;
+                changed = true;
             }
             let next = if changed {
                 "commit .slimfit/ with the change it records; then `slimfit next`"
