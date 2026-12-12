@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 9566,
-      "test_lines": 8839,
-      "tests": 198,
+      "test_lines": 8897,
+      "tests": 200,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6500,
+      "covered_lines": 6510,
       "uncovered_lines": 39
     }
   },
@@ -356,12 +356,6 @@
       "test": "slimfit-service::ratchet::t::uncovered_lines_is_a_trend_that_names_the_changes_spans",
       "hash": "01d296dd4048456a",
       "reason": "It asserts uncovered_lines is a trend: new spans named only with a landing, the slack, the ratchet's lower count, measured, the refused loosening; every_preset_through_its_standins asserts none of these"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::ratchet::t::loosening_needs_a_reason_and_is_recorded",
-      "hash": "c0271edf14e2f46b",
-      "reason": "It asserts the refusals' fix texts, every refusal at once, a missing --reason, and a loosening that did not rise not recorded; the_changes_own_survivors_fail_until_loosened asserts only that survivors fail and recordable, so most do not map, and a merge would hide whether loosening's messages or survivors' verdict failed"
     },
     {
       "suite": "rust",
@@ -748,8 +742,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 81,
-      "test_seconds": 41.07
+      "uncovered_lines": 71,
+      "test_seconds": 45.469
     }
   }
 }
