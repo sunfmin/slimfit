@@ -1,0 +1,10 @@
+{
+  "tree": "8ef1e5b950b62862a1cdfdf5e78fcb2634189447+b4932e62c7f4d076",
+  "lines": 53,
+  "serves": "Preserve immutable review evidence and samples on retries and concurrent writes",
+  "considered": "Reuse Writes for dry runs and mutable files, landing::file_in for names, and rethink scope validation. Direct writes cannot publish complete records exclusively.",
+  "reviewer": "agy:404aa378-6c83-4262-9208-4ccd4d4005ff:default",
+  "author": "codex:de9dab0d-1e8a-56f0-ba2e-fb2773811e9c:default",
+  "cut": "crates/slimfit-service/src/records.rs: reuse std::io::read_to_string(file) in read (dropping the Read import and manual String buffer) and inline repo.join(parent).is_symlink() in directories; crates/slimfit-service/src/rethink.rs: inline the single-use open binding into tasks.push((task, !reviewed.contains(&task.evidence))) in scopes.",
+  "answer": "Use io::read_to_string and replace the parent loop with descriptor-relative traversal in the atomic publication commit, keeping this first retry fix independently testable. Keep the open binding since pushing task moves it before its evidence can be borrowed."
+}

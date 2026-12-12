@@ -21,6 +21,7 @@ mod moonbit_source;
 mod preset;
 mod python_source;
 mod ratchet;
+mod records;
 mod report;
 mod rethink;
 mod rust_source;
@@ -149,6 +150,10 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
     let start = repo.map_or_else(std::env::current_dir, Ok)?;
     let head = git::open(&start)?;
     let repo = head.top.clone();
+    // Measurements may write the cache before the record is ready.
+    if matches!(command, Command::RecordMutants { .. } | Command::Ratchet { .. }) {
+        records::directories(&repo, measure::OUT)?;
+    }
     match command {
         Command::Init { dry_run } => {
             let mut writes = Writes { repo: &repo, dry_run, would: Default::default() };
@@ -266,19 +271,14 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             let m = s.measure(measure::Options { fresh, dry_run, timed: true, ..Default::default() })?;
             let new = ratchet::ratchet(old, &m, &s.cfg.check, &loosen, reason.as_deref())?;
             let mut writes = Writes { repo: &repo, dry_run, would: Default::default() };
-            let mut changed = false;
-            // Nothing to ratchet is an answer, not a failure.
+            // Check the sample before moving the baseline (ADR 0011).
+            let sample = measure::sample::cached(&repo, &s.tree, &s.cfg)?.map(|s| s.file()).transpose()?;
+            let mut changed = new != *old;
+            if let Some((path, text)) = &sample {
+                changed |= writes.record(path, text)?;
+            }
             if new != *old {
                 writes.put(ratchet::FILE, &ratchet::render(&new)?)?;
-                changed = true;
-            }
-            // The sample `check --sample` ran over this range at HEAD (ADR 0011).
-            let sample = measure::sample::cached(&repo, &s.tree, &s.cfg)?.map(|s| s.file()).transpose()?;
-            if let Some((path, text)) = &sample
-                && !repo.join(path).exists()
-            {
-                writes.put(path, text)?;
-                changed = true;
             }
             let next = if changed {
                 "commit .slimfit/ with the change it records; then `slimfit next`"
@@ -387,19 +387,16 @@ fn mutated_of(m: &model::Measurement) -> serde_json::Value {
     m.suites.iter().map(|s| (s.suite.clone(), json!(s.mutated))).collect::<serde_json::Map<_, _>>().into()
 }
 
-/// The files a command writes, by path in the repo: written at once, or in
-/// a dry run only collected, those that would change, for its answer.
 /// The answer of a command that writes one record, `text` at `path`:
 /// written unless the same record is there.
 fn record(repo: &std::path::Path, dry_run: bool, path: &str, text: &str, next: &str) -> Result<serde_json::Value> {
-    let changed = !repo.join(path).exists();
     let mut writes = Writes { repo, dry_run, would: Default::default() };
-    if changed {
-        writes.put(path, text)?;
-    }
+    let changed = writes.record(path, text)?;
     Ok(writes.answer(json!({ "record": path, "changed": changed, "next": next })))
 }
 
+/// The files a command writes, by path in the repo: written at once, or in
+/// a dry run only collected, those that would change, for its answer.
 struct Writes<'a> {
     repo: &'a std::path::Path,
     dry_run: bool,
@@ -407,6 +404,14 @@ struct Writes<'a> {
 }
 
 impl Writes<'_> {
+    fn record(&mut self, path: &str, text: &str) -> Result<bool> {
+        let changed = records::save(self.repo, path, text, self.dry_run)?;
+        if changed && self.dry_run {
+            self.would.insert(path.into(), text.into());
+        }
+        Ok(changed)
+    }
+
     fn put(&mut self, path: &str, text: &str) -> Result<()> {
         let file = self.repo.join(path);
         if std::fs::read_to_string(&file).is_ok_and(|old| old == text) {
@@ -591,6 +596,16 @@ preserve = "Signed amounts"
         assert!(submit(0, "peer", &["--design", " "]).is_err());
         let save = |i| submit(i, "peer", &design).unwrap().0["record"].as_str().unwrap().to_owned();
         let path = save(0);
+        let retry = |name: &str, submit: &dyn Fn() -> Result<(Value, u8), Vec<Fault>>| {
+            let file = repo.join(name);
+            let original = fs::read(&file).unwrap();
+            assert_eq!(submit().unwrap().0["changed"], false);
+            fs::write(&file, b"{").unwrap();
+            assert!(submit().unwrap_err()[0].fault.contains(name));
+            assert_eq!(fs::read(&file).unwrap(), b"{");
+            fs::write(&file, original).unwrap();
+        };
+        retry(&path, &|| submit(0, "peer", &design));
         let compare =
             |i, who: &str, after: &str, findings: &str| submit(i, who, &["--after", after, "--findings", findings]);
         let finding = |verdict, alternative, impact| {
@@ -612,7 +627,11 @@ preserve = "Signed amounts"
             assert!(compare(i, who, after, body).is_err());
         }
         assert_eq!(list()["tasks"], tasks);
-        compare(0, "peer", &path, &keep).unwrap();
+        let again = || compare(0, "peer", &path, &keep);
+        let first = again().unwrap().0;
+        assert_eq!(first["changed"], true);
+        retry(first["record"].as_str().unwrap(), &again);
+        assert!(submit(0, "peer", &["--design", "another"]).is_err());
         let grow = finding("ask-user", "One sum interface replaces manual chaining", "More lines, fewer concepts");
         let cut = finding("ask-user", "Delete add in favour of +", "Breaking removal awaits user decision");
         compare(1, "peer", &save(1), &grow).unwrap();
@@ -1110,6 +1129,16 @@ preserve = "Signed amounts"
         let record = out["record"].as_str().unwrap();
         let text = std::fs::read_to_string(repo.join(record)).unwrap();
         assert!(text.contains("\"lines\": 6") && text.contains("\"reviewer\": \"r\""), "{text}");
+        assert_eq!(slimfit_args(repo, &grow).unwrap().0["changed"], false);
+        let dry = slimfit_args(repo, &[&grow[..], &["--dry-run"]].concat()).unwrap().0;
+        assert_eq!(dry["would_write"], json!({}));
+        std::fs::write(repo.join(record), b"bad").unwrap();
+        for flags in [&grow[..], &[&grow[..], &["--dry-run"]].concat()] {
+            let errors = slimfit_args(repo, flags).unwrap_err();
+            assert!(errors[0].fault.contains(record) && errors[0].fix.contains("retry"));
+            assert_eq!(std::fs::read(repo.join(record)).unwrap(), b"bad");
+        }
+        std::fs::write(repo.join(record), &text).unwrap();
         git(repo, &["add", record]);
         assert!(growth().1.is_none());
         std::fs::remove_file(repo.join(record)).unwrap();
@@ -1454,9 +1483,24 @@ preserve = "Signed amounts"
         let (again, _) = slimfit_args(repo, &promote).unwrap();
         assert_eq!(again["sampled"], out["sampled"]);
 
+        // A sample conflict leaves both the evidence and the baseline alone.
+        let file = repo.join(&path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "{").unwrap();
+        let baseline = || std::fs::read(repo.join(crate::ratchet::FILE)).ok();
+        let old = baseline();
+        assert!(faults(repo, &format!("ratchet --target {from}"))[0].fault.contains(&path));
+        assert_eq!(baseline(), old);
+        assert_eq!(std::fs::read(&file).unwrap(), b"{");
+        std::fs::remove_file(file).unwrap();
+
         // Recorded beside the range's picks, and committed with them.
         let (out, _) = slimfit(repo, &format!("ratchet --target {from}")).unwrap();
         assert_eq!(out["sample"], json!(path), "{out:#}");
+        assert_eq!(out["changed"], true);
+        std::fs::remove_file(repo.join(&path)).unwrap();
+        let only_sample = slimfit(repo, &format!("ratchet --target {from}")).unwrap().0;
+        assert_eq!(only_sample["changed"], true);
         let (out, _) = slimfit(repo, &format!("record-mutants --target {from} --picker p --author a")).unwrap();
         assert!(out["record"].as_str().unwrap().starts_with(".slimfit/mutants/"), "{out:#}");
         let written: crate::measure::sample::Sample =
