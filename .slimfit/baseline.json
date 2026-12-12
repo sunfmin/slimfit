@@ -518,6 +518,18 @@
       "test": "slimfit-service::test_shape::tests::rust_tests_of_one_shape_differ_only_in_literals",
       "hash": "799c75c3b1f9c39d",
       "reason": "Asserts the literals each shape keeps, layout across lines, and which macros count as assertions (std:: and debug_ forms, not println); the tasks test reads only candidate classes and asserts none of these"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::rethink_follows_the_problem_across_landings",
+      "hash": "d41682485ff1fa02",
+      "reason": "It asserts the rethink review cycle (designs, comparisons, retired and reopened scopes) on a repo with three [[rethink]] scopes; nothing_to_do_is_an_answer asserts exit 0 on an empty task list, which those scopes would change, so the setups conflict and none of its assertions maps"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_promotion_samples_its_range_and_records_it_with_its_picks",
+      "hash": "a725e8f8f10d275b",
+      "reason": "It asserts a promotion's sample (drawn range, sampled survivors as tasks, the record beside the picks, report's tally) on promotion_repo; a_pick_killed_after_it_survived_keeps_its_first_outcome asserts first outcomes of a pick on sample_repo with a rewritten mutation tool, so no assertion maps and folding one setup into the other changes what it checks"
     }
   ],
   "kept_files": [
