@@ -475,19 +475,13 @@ pub fn check(base: &Baseline, m: &Measurement, cfg: &CheckConfig, held: Option<&
 }
 
 /// `unrecorded_growth` of the landing `h`: when it adds more source lines net
-/// than `allowance` and no growth record naming a reviewer other than its
-/// author (ADR 0012).
+/// than `allowance` and no complete growth record (ADR 0012).
 fn growth_violation(h: &Held, allowance: u64) -> Option<Violation> {
     if !h.growth_due(allowance) {
         return None;
     }
     let grew: Vec<&str> =
         h.grown.iter().filter(|(_, f)| f.values().sum::<i64>() > 0).map(|(s, _)| s.as_str()).collect();
-    let missing = if h.growth_records.is_empty() {
-        "no growth record"
-    } else {
-        "no growth record that names a reviewer other than its author"
-    };
     Some(Violation {
         suite: grew.join(", "),
         metric: Bound::UnrecordedGrowth,
@@ -496,10 +490,11 @@ fn growth_violation(h: &Held, allowance: u64) -> Option<Violation> {
         current: h.growth as f64,
         fix: format!(
             "the change adds {} source line(s) net since {} ({}), more than growth_allowance ({allowance}), and \
-             {missing}: {}",
+             {}: {}",
             h.growth,
             h.from,
             h.target,
+            h.missing_growth(),
             crate::growth::JUSTIFY_GROWTH
         ),
     })
@@ -835,6 +830,22 @@ mod t {
         let f =
             crate::fault::of(ratchet(&base(m(10, 10.0)), &slow, &cfg, &[Bound::TestSeconds], Some("x")).unwrap_err());
         assert!(f[0].fault.contains("never loosened") && f[0].fix.contains("--kind slow-test"), "{f:?}");
+    }
+
+    #[test]
+    fn a_growth_violation_names_only_suites_that_grew_net() {
+        let held = Held {
+            growth_held: true,
+            growth: 5,
+            grown: [
+                ("growing".into(), [("new.rs".into(), 5)].into()),
+                ("even".into(), [("a.rs".into(), -1), ("b.rs".into(), 1)].into()),
+            ]
+            .into(),
+            ..Held::default()
+        };
+        assert_eq!(growth_violation(&held, 4).unwrap().suite, "growing");
+        assert!(growth_violation(&held, 5).is_none());
     }
 
     /// A landing that adds source lines or removes tests with no record

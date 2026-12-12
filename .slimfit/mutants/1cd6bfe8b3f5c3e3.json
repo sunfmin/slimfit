@@ -1,0 +1,22 @@
+{
+  "tree": "7c8edaac9770d09b74d31dfb0da4bc8afe511fe0+2d7e1a5b9c896349",
+  "picker": "agy:eedb5482-875f-43e4-831b-53c3a1fd3f58:default",
+  "author": "codex:2f73b0e9-23e5-5580-85ba-baea90517412:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/growth.rs:92:82: replace && with || in Records::of",
+        "why": "Stricter Record::read now ignores unrelated .json files and the unit test only passes .slimfit/growth/r.json, so nothing checks that valid growth JSON outside .slimfit/growth/ or without .json is excluded.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/ratchet.rs:484:64: replace > with >= in growth_violation",
+        "why": "The growth integration test only uses a single suite with positive net growth, so a suite touched with zero net lines would only be caught by testing the > 0 boundary.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 57
+}

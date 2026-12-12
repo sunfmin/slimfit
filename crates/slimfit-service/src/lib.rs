@@ -308,7 +308,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
         Command::RecordGrowth { growth, dry_run } => {
             let s = Session::open(&head)?;
             let lines = landing::hold(&repo, &s.cfg, &s.tree, false)?.map_or(0, |h| h.growth);
-            let (path, text) = landing::file_in(growth::DIR, &growth::Record::of(&growth, &s.tree.wt.key, lines)?)?;
+            let (path, text) = landing::file_in(growth::DIR, &growth::Record::of(growth, &s.tree.wt.key, lines)?)?;
             Ok(record(&repo, dry_run, &path, &text, "commit .slimfit/growth/ with the change; then `slimfit next`")?)
         }
         Command::RecordRethink { review, dry_run } => rethink::record(&Session::open(&head)?, review, dry_run),
@@ -1013,8 +1013,8 @@ preserve = "Signed amounts"
     }
 
     /// A change past `growth_allowance` net fails every `check` as
-    /// `unrecorded_growth` until it adds a growth record that names a
-    /// reviewer other than its author (ADR 0012); one at or under it needs
+    /// `unrecorded_growth` until it adds a complete growth record
+    /// (ADR 0012); one at or under it needs
     /// none, and code it deletes pays for what it adds. `next` asks for the
     /// review; `report` counts the records.
     #[test]
@@ -1034,28 +1034,28 @@ preserve = "Signed amounts"
         let original = std::fs::read_to_string(&lib).unwrap();
         let growth = || {
             let (out, _) = slimfit(repo, "check").unwrap();
-            let metrics: Vec<String> = out["verdict"]["violations"]
+            let violation = out["verdict"]["violations"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter_map(|v| v["metric"].as_str().map(String::from))
-                .collect();
-            (out["landing"]["growth"].as_i64().unwrap(), metrics.contains(&"unrecorded_growth".into()), out)
+                .find(|v| v["metric"] == "unrecorded_growth")
+                .cloned();
+            (out["landing"]["growth"].as_i64().unwrap(), violation, out["landing"]["growth_records"].clone())
         };
         std::fs::write(&lib, original.clone() + "\npub fn one() -> u8 {\n    1\n}\n// c\n").unwrap();
         let (lines, due, _) = growth();
-        assert_eq!((lines, due), (3, false), "under the allowance: no record due");
+        assert_eq!((lines, due), (3, None), "under the allowance: no record due");
         std::fs::write(&lib, original.clone() + "\npub fn one() -> u8 {\n    1\n}\npub fn two() -> u8 {\n    2\n}\n")
             .unwrap();
-        let (lines, due, out) = growth();
-        assert!(lines == 6 && due, "{out:#}");
-        let v = out["verdict"]["violations"].as_array().unwrap().iter().find(|v| v["metric"] == "unrecorded_growth");
+        let (lines, v, _) = growth();
+        assert_eq!(lines, 6);
         let v = v.unwrap();
         assert_eq!(
             (v["suite"].as_str(), v["limit"].as_f64(), v["current"].as_f64()),
             (Some("rust"), Some(4.0), Some(6.0))
         );
         assert!(v["fix"].as_str().unwrap().contains("`slimfit help reviewer`"), "{v:#}");
+        assert!(v["fix"].as_str().unwrap().contains("no growth record"));
         // Code deleted in the same change pays for what it adds.
         let without_unused = original.replace("pub fn unused(x: i64) -> i64 {\n    let doubled = x * 2;\n", "");
         std::fs::write(
@@ -1063,7 +1063,8 @@ preserve = "Signed amounts"
             without_unused.clone() + "pub fn one() -> u8 {\n    1\n}\npub fn two() -> u8 {\n    2\n}\n",
         )
         .unwrap();
-        assert_eq!((growth().0, growth().1), (4, false));
+        let (lines, due, _) = growth();
+        assert_eq!((lines, due), (4, None));
         std::fs::write(&lib, original.clone() + "\npub fn one() -> u8 {\n    1\n}\npub fn two() -> u8 {\n    2\n}\n")
             .unwrap();
         let (next, _) = slimfit(repo, "next --kind justify-growth").unwrap();
@@ -1071,6 +1072,7 @@ preserve = "Signed amounts"
             (next["task"]["evidence"]["lines"].as_i64(), &next["task"]["files"]),
             (Some(6), &json!(["src/lib.rs"]))
         );
+        assert!(next["task"]["summary"].as_str().unwrap().contains("no growth record"));
         // The author does not judge its own growth, and a record says what it serves and what was weighed.
         let full = ["--serves", "#75", "--considered", "add() does not do it", "--reviewer", "r", "--author", "a"];
         let refused = |args: &[&str]| slimfit_args(repo, &[&["record-growth"][..], args].concat()).unwrap_err();
@@ -1086,17 +1088,46 @@ preserve = "Signed amounts"
         let grow = [&["record-growth"][..], &full, &["--as-is", "each fn is new"]].concat();
         let (out, _) = slimfit_args(repo, &[&grow[..], &["--dry-run"]].concat()).unwrap();
         assert!(!repo.join(growth::DIR).exists() && out["would_write"].as_object().unwrap().len() == 1, "{out:#}");
+        // Names alone give neither a review nor a verdict to count.
+        std::fs::create_dir(repo.join(growth::DIR)).unwrap();
+        let bad = ".slimfit/growth/names.json";
+        std::fs::write(repo.join(bad), r#"{"author":"a","reviewer":"r"}"#).unwrap();
+        git(repo, &["add", bad]);
+        let (_, violation, paths) = growth();
+        assert_eq!(paths, json!([bad]));
+        let violation = violation.unwrap();
+        let (next, _) = slimfit(repo, "next --kind justify-growth").unwrap();
+        assert_eq!(next["task"]["kind"], "justify-growth");
+        let (report, _) = slimfit(repo, "report --points 1 --lines-only").unwrap();
+        assert_eq!(report["growth_records"], json!({"as_is":0,"cut":0}));
+        for (why, fix) in [(&violation["fix"], &violation["fix"]), (&next["task"]["summary"], &next["task"]["steps"])] {
+            assert!(
+                why.as_str().unwrap().contains("invalid") && fix.as_str().unwrap().contains("slimfit record-growth"),
+                "{why}"
+            );
+        }
         let (out, _) = slimfit_args(repo, &grow).unwrap();
         let record = out["record"].as_str().unwrap();
         let text = std::fs::read_to_string(repo.join(record)).unwrap();
         assert!(text.contains("\"lines\": 6") && text.contains("\"reviewer\": \"r\""), "{text}");
+        git(repo, &["add", record]);
+        assert!(growth().1.is_none());
+        std::fs::remove_file(repo.join(record)).unwrap();
+        let cut = [&["record-growth"][..], &full, &["--cut", "two()", "--answer", "needed for parity"]].concat();
+        slimfit_args(repo, &cut).unwrap();
+        git(repo, &["add", "-A"]);
+        assert!(growth().1.is_none());
+        std::fs::write(repo.join(record), text).unwrap();
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "grow"]);
-        let (_, due, out) = growth();
-        assert!(!due && out["landing"]["growth_records"] == json!([record]), "{out:#}");
+        let (_, violation, paths) = growth();
+        let paths = paths.as_array().unwrap();
+        assert!(violation.is_none() && paths.contains(&json!(record)) && paths.contains(&json!(bad)));
+        let (next, _) = slimfit(repo, "next --kind justify-growth").unwrap();
+        assert!(next["task"].is_null(), "{next:#}");
         let (report, _) = slimfit(repo, "report --points 1").unwrap();
-        assert_eq!(report["growth_records"], json!({ "as_is": 1, "cut": 0 }), "{report:#}");
-        assert_eq!(report["history"][0]["growth_records"], json!({ "as_is": 1, "cut": 0 }), "{report:#}");
+        assert_eq!(report["growth_records"], json!({ "as_is": 1, "cut": 1 }), "{report:#}");
+        assert_eq!(report["history"][0]["growth_records"], report["growth_records"]);
     }
 
     /// A landing is charged only its own lines while proving is ahead of the

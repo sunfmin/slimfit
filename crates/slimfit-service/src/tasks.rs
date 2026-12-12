@@ -233,8 +233,7 @@ fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&crate::lan
 }
 
 /// A task when the landing `h` adds more than `allowance` source lines net
-/// and no growth record that names a reviewer other than its author, with
-/// the files that grew most first.
+/// and no complete growth record, with the files that grew most first.
 fn justify_growth(h: &crate::landing::Held, allowance: u64) -> Option<Task> {
     if !h.growth_due(allowance) {
         return None;
@@ -246,9 +245,10 @@ fn justify_growth(h: &crate::landing::Held, allowance: u64) -> Option<Task> {
         kind: TaskKind::JustifyGrowth,
         suite: suites.join(", "),
         summary: format!(
-            "the change adds {} source line(s) net, more than growth_allowance ({allowance}), and no growth record: \
+            "the change adds {} source line(s) net, more than growth_allowance ({allowance}), and {}: \
              have a second agent judge whether it could be smaller",
-            h.growth
+            h.growth,
+            h.missing_growth()
         ),
         files: files.iter().filter(|(_, n)| *n > 0).map(|(f, _)| f.to_string()).collect(),
         evidence: json!({
