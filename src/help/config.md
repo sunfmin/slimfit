@@ -52,11 +52,13 @@ root = "server"
 | `mutants_pick_flag` | the flag that runs one mutant by name; empty when it has none (a suite lacking either flag runs no mutant and owes no record of them) |
 | `mutants_tests` | `"reached"`: a mutant runs only the tests that ran its function; `"all"`: every test (see [mutants scope](help:mutants-scope), which also says how to keep a test that touches a shared resource out of mutant runs only) |
 | `mutants_memory` | the MiB a mutant's tests may hold together (default {const:MUTANTS_MEMORY}; see [costs](help:costs)) |
+| `mutants_copy_vcs` | `true`: the copy a MoonBit suite's mutants run in is a git checkout of its files, for tests that read the repo through git (default `false`: the copy has no git; see MoonBit below) |
 
 Commands run with `sh -c` in the suite's `root`, with the environment slimfit was started with, and:
 
 - `$SLIMFIT_OUT`: the suite's directory, `.slimfit/out/<suite>/`, emptied before each test run. A report's `path` may start with it. Each command's output is there: `build.log`, `test.log`, `mutants.log`.
 - `$SLIMFIT_TEST_ARGS`: the suite's `test_args`.
+- `$SLIMFIT_MUTANTS_COPY_VCS`: `1` when the suite sets `mutants_copy_vcs`, else empty.
 - `$SLIMFIT_MUTANT`: `1` in a mutants run, unset in any other.
 
 A `test_command` of your own writes `tests_report` and `coverage_report` where the suite says, whether or not tests fail: its exit status is not read, only its reports. Without the preset's `reach_report` the suite has no redundant-test tasks, and each mutant runs every test. For a profile, a filter or a feature, set `test_args` and keep the preset's command.
@@ -111,6 +113,7 @@ The test run is `go test -count=1 -json -coverpkg=./... -coverprofile=… ./...`
 - Its coverage is of this run alone: the last run's data under `_build` is cleaned first (`moon coverage clean`), and only the packages this run compiles are reported, so a kept `_build` needs no cleaning by hand.
 - moon writes no JUnit, so its tests are read from `moon test -v`'s line per test (the `moon-test` format), which gives no test's time: each test's `seconds` is 0, and the run's CPU time is shared evenly among its tests, so a slow-test task there names no test slower than another.
 - Its mutants are turtles' (`turtles`, at the version the preset pins: `slimfit doctor` names the `moon install` for it), listed and run by slimfit's driver through `uv`: each named `<file>:<line>:<column>: replace <old> with <new> in <function> [<turtles' id>]`, run in a copy of the module kept under `$SLIMFIT_OUT` with every test (turtles lists and copies the module without `.slimfit` and what git ignores); one that fails `moon check` is unviable.
+- That copy has no git, as cargo-mutants' has none without `--copy-vcs`: a test that reads the repo through git (`git ls-files`, `git rev-parse --show-toplevel`, a script that lists tests so) fails there with no mutant, and every pick is refused as `the tests fail on the unmutated tree`. Set `mutants_copy_vcs = true` on such a suite: the copy then holds a `.git` file naming a repository beside it, under `$SLIMFIT_OUT`, whose one commit holds the copy's files, so git answers in it as at the module's root. It has none of the repo's history or branches.
 
 ## `auto_rethink` and `[[rethink]]`
 

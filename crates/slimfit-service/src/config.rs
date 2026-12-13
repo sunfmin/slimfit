@@ -4,7 +4,7 @@
 use crate::fault::{Fault, Faults, fault};
 use crate::formats::{CoverageFormat, MutantsFormat, ReachFormat, TestsFormat};
 use crate::preset::Preset;
-use crate::tools::{BEFORE_MAKE_ENV, BEFORE_REMOVE_ENV, TEST_ARGS_ENV};
+use crate::tools::{BEFORE_MAKE_ENV, BEFORE_REMOVE_ENV, COPY_VCS_ENV, TEST_ARGS_ENV};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -153,6 +153,7 @@ overrides! {
     mutants_pick_flag: String,
     mutants_tests: MutantTests,
     mutants_memory: u64,
+    mutants_copy_vcs: bool,
 }
 
 /// Which tests a mutant runs.
@@ -217,6 +218,10 @@ pub struct Suite {
     /// The MiB a mutant's tests may hold together before they are ended
     /// (ADR 0025), where a shim runs them.
     pub mutants_memory: u64,
+    /// Whether the copy its mutants run in is a git checkout of its files
+    /// (`tools::COPY_VCS_ENV`), for tests that read the repo through git:
+    /// cargo-mutants' `--copy-vcs`. The MoonBit preset's alone reads it.
+    pub mutants_copy_vcs: bool,
 }
 
 impl Suite {
@@ -349,6 +354,20 @@ pub fn parse(repo: &Path, text: &str) -> Result<Config> {
                 ),
             });
         }
+        if s.overrides.mutants_copy_vcs == Some(true) && !s.preset.suite().mutants_command.contains(COPY_VCS_ENV) {
+            let readers = Preset::all().iter().filter(|p| p.suite().mutants_command.contains(COPY_VCS_ENV));
+            faults.push(Fault {
+                fault: format!(
+                    "{FILE}: suite {:?} sets mutants_copy_vcs, which only the {} preset's mutants read",
+                    s.name,
+                    presets(readers, "and")
+                ),
+                fix: format!(
+                    "remove mutants_copy_vcs from suite {:?}: its mutants run in a copy that has no git",
+                    s.name
+                ),
+            });
+        }
         if !repo.join(&s.root).is_dir() {
             faults.push(Fault {
                 fault: format!("{FILE}: suite {:?} has root {:?}, which is no directory", s.name, s.root),
@@ -404,7 +423,20 @@ mod tests {
         assert!(f[0].fix.starts_with("add one: `[[suite]]`"), "{f:?}");
         let s = |name: &str, root: &str| format!("[[suite]]\nname = \"{name}\"\npreset = \"go\"\nroot = \"{root}\"\n");
         let args = "test_args = \"-v\"\n";
-        let f = faults(Some(&[s("a", "."), s("a", "."), s("a", "."), s("b", "gone"), s("c", ".") + args].concat()));
+        let vcs = "mutants_copy_vcs = true\n";
+        let moon = "[[suite]]\nname = \"m\"\npreset = \"moonbit\"\n";
+        let f = faults(Some(
+            &[
+                s("a", "."),
+                s("a", "."),
+                s("a", "."),
+                s("b", "gone"),
+                s("c", ".") + args,
+                s("d", ".") + vcs,
+                moon.to_owned() + vcs,
+            ]
+            .concat(),
+        ));
         let fixes: Vec<&str> = f.iter().map(|f| f.fix.as_str()).collect();
         assert_eq!(
             fixes,
@@ -412,7 +444,8 @@ mod tests {
                 "rename all but one of the suites named \"a\": each needs its own name",
                 "set root of suite \"b\" to its directory, relative to the repository",
                 "remove test_args from suite \"c\", or put the arguments in its test_command (which may read them \
-                 as $SLIMFIT_TEST_ARGS)"
+                 as $SLIMFIT_TEST_ARGS)",
+                "remove mutants_copy_vcs from suite \"d\": its mutants run in a copy that has no git"
             ]
         );
         std::fs::write(dir.path().join(FILE), s("a", ".")).unwrap();

@@ -99,6 +99,7 @@ impl Preset {
             mutants_pick_flag: String::new(),
             mutants_tests: MutantTests::All,
             mutants_memory: crate::select::memory::DEFAULT_MIB,
+            mutants_copy_vcs: false,
         };
         match p {
             Preset::Rust => Suite {
