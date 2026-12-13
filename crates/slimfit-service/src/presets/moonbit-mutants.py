@@ -19,6 +19,10 @@
 # it reads cargo-mutants'. turtles walks and copies all its `--dir` holds,
 # and fails on a link to nothing: it is given a copy of the module, as
 # `module` makes it, without slimfit's own `.slimfit` and what git ignores.
+# That copy has no git, nor has turtles' of it (it skips `.git`), unless
+# the suite sets `mutants_copy_vcs` (`SLIMFIT_MUTANTS_COPY_VCS=1`): the
+# copy then holds a `.git` file, which turtles copies with the rest, naming
+# a repository beside it whose one commit holds the copy's files.
 # Usage: moonbit-mutants.py --turtles <moon install's arguments> --output
 #        <file> --in-diff <diff> [--list --json] [-F <re>]...
 import json
@@ -136,7 +140,31 @@ def module(at):
             shutil.copytree(path, copy, symlinks=True)
         else:
             shutil.copy2(path, copy)
+    if os.environ.get("SLIMFIT_MUTANTS_COPY_VCS") == "1":
+        vcs(at)
     return str(at)
+
+
+def vcs(at):
+    """Makes `at` a git checkout of the files it holds, for tests that read
+    the repo through git (`git ls-files`, `git rev-parse --show-toplevel`):
+    a repository beside it, whose one commit holds them, named by a `.git`
+    file in it. The repository names no work tree, so a copy of `at` (as
+    turtles makes) is a checkout of it too, at its own place."""
+    repo = at.parent / f"{at.name}.git"
+    shutil.rmtree(repo, ignore_errors=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    for step in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "user.name=slimfit", "-c", "user.email=slimfit@localhost", "-c", "commit.gpgsign=false"]
+        + ["-c", "core.hooksPath=/dev/null", "commit", "-q", "--no-verify", "--allow-empty", "-m", "the module"],
+        ["config", "--unset", "core.worktree"],
+    ):
+        run = subprocess.run(["git", f"--git-dir={repo}", f"--work-tree={at}", *step], env=env, capture_output=True, text=True)
+        if run.returncode != 0:
+            fail(f"git {shlex.join(step)} in the module's copy exited {run.returncode}: {run.stderr.strip()}")
+    (at / ".git").write_text(f"gitdir: {repo.resolve()}\n")
 
 
 def listed(turtles, root, diff, test_args):

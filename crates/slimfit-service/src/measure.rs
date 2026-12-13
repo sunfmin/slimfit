@@ -334,6 +334,7 @@ impl<'a> Run<'a> {
             .env("PATH", std::env::join_paths(self.path())?)
             .env(crate::tools::OUT_ENV, &self.out)
             .env(crate::tools::TEST_ARGS_ENV, &self.suite.test_args)
+            .env(crate::tools::COPY_VCS_ENV, if self.suite.mutants_copy_vcs { "1" } else { "" })
             // Set when slimfit itself runs in a mutant's test; only `env` says it here.
             .env_remove(crate::tools::MUTANT_ENV)
             .envs(env.iter().map(|(k, v)| (k, v)))

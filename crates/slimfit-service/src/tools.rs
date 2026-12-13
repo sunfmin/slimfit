@@ -18,6 +18,9 @@ pub const TEST_ARGS_ENV: &str = "SLIMFIT_TEST_ARGS";
 /// and tests, and unset for every other command: how a suite keeps a test
 /// that touches a shared resource out of mutant runs (ADR 0007).
 pub const MUTANT_ENV: &str = "SLIMFIT_MUTANT";
+/// The environment variable that gives a suite's commands its
+/// `mutants_copy_vcs`: `1` when set, empty when not.
+pub const COPY_VCS_ENV: &str = "SLIMFIT_MUTANTS_COPY_VCS";
 /// nextest's store: a directory per profile, holding its JUnit report.
 pub const NEXTEST_STORE: &str = "target/nextest";
 /// The JUnit file name slimfit configures nextest with.

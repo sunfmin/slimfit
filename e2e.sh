@@ -66,6 +66,10 @@
 #                               own target's traces, not the other's from
 #                               before the change
 #                               ("conflicting trace metadata")
+# then with a test that lists the module with `git ls-files`:
+#   check --mutants <a pick>  → in the native suite alone: refused, the tests
+#                               failing unmutated, as the copy has no git; with
+#                               `mutants_copy_vcs = true`, killed
 # moon and turtles (our fork, as crates/slimfit-service/src/tools.rs's TURTLES pins it) are
 # looked for in ~/.moon/bin, where their installers put them.
 # Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...
@@ -290,6 +294,25 @@ GO
       "$bin" check >"$out/targets2.json" 2>>"$out/targets.log" || :
       json "sorted(d['metrics'])" <"$out/targets2.json" | grep -qx "\['moonbit', 'native'\]" \
         || { echo "e2e moonbit: a suite read another target's traces" >&2; cat "$out/targets2.json"; exit 1; }
+      # A test that lists the module through git, as tide-cli's test-names.sh
+      # does: the copy the mutants run in has no git unless mutants_copy_vcs
+      # is set, and then the tests fail with no mutant. It runs a process, so
+      # only the native suite is kept: the picks run in it alone.
+      perl -0pi -e 's/^\[\[suite\]\]\nname = "moonbit"\n(?:.+\n)*\n?//m' slimfit.toml
+      ! grep -qx 'name = "moonbit"' slimfit.toml || { echo "e2e moonbit: suite moonbit was not dropped" >&2; cat slimfit.toml; exit 1; }
+      git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm targets && git branch -f base
+      perl -pi -e 's/^  a \+ b .*$/  a + b \/\/ another change/' calc/calc.mbt
+      printf 'import {\n  "moonbitlang/core/async",\n  "moonbitlang/core/async/process",\n} for "wbtest"\n' >> calc/moon.pkg
+      printf '///|\nasync test "lists the module through git" {\n  let r = @process.run("git", ["ls-files"], stdout=Collect, stderr=Collect)\n  assert_true(r.stdout_text().contains("calc/calc.mbt"))\n}\n' > calc/git_wbtest.mbt
+      "$bin" check --mutants >"$out/list4.json" 2>"$out/list4.log" || { tail -20 "$out/list4.log"; exit 1; }
+      kill=$(json "[c['name'] for c in d['candidates']['native'] if c['function'] == 'add' and 'replace + with -' in c['name']][0]" <"$out/list4.json")
+      "$bin" check --mutants "$kill" --why "its sum" >"$out/nogit.json" 2>"$out/nogit.log" || :
+      grep -q "the tests fail on the unmutated tree" "$out/nogit.json" \
+        || { echo "e2e moonbit: a test that reads git passed in a copy with none" >&2; cat "$out/nogit.json"; tail -20 "$out/nogit.log"; exit 1; }
+      perl -0pi -e 's/^(test_args = "--target native"\n)/$1mutants_copy_vcs = true\n/m' slimfit.toml
+      "$bin" check --mutants "$kill" --why "its sum" >"$out/git.json" 2>"$out/git.log" || :
+      json "[p['outcome'] for p in d['mutated']['native']['picks']]" <"$out/git.json" | grep -qx "\['killed'\]" \
+        || { echo "e2e moonbit: mutants_copy_vcs gave the copy no git a test could list it with" >&2; cat "$out/git.json"; tail -20 "$out/git.log"; exit 1; }
     fi
     if [ "$lang" = rust ]; then
       printf '\n#[cfg(feature = "extra")]\npub fn quadruple(x: i64) -> i64 {\n    x * 4\n}\n\n#[cfg(feature = "extra")]\n#[test]\nfn quadruples() {\n    assert_eq!(quadruple(3), 12);\n}\n' >> src/lib.rs
