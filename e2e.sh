@@ -188,6 +188,9 @@ for lang in $langs; do
     json '[s["file"] for t in d["verdict"]["uncovered_lines"] for s in t["new_spans"]]' <"$out/check.json" \
       | grep -qF "$(source_of "$lang")" || { echo "e2e $lang: no new uncovered span" >&2; cat "$out/check.json" >&2; exit 1; }
     if [ "$lang" = python ] || [ "$lang" = go ] || [ "$lang" = swift ] || [ "$lang" = moonbit ] || { [ "${E2E_MUTANTS:-}" = 1 ] && [ "$lang" = rust ]; }; then
+      # What another suite's mutator leaves in slimfit's own cache, a link
+      # to nothing among it, is none of this suite's tree: turtles stopped at it.
+      [ "$lang" = moonbit ] && mkdir -p .slimfit/out/x && ln -s missing .slimfit/out/x/link
       "$bin" check --mutants >"$out/list.json" 2>"$out/list.log" || { tail -20 "$out/list.log"; exit 1; }
       pick() { json "[c['name'] for c in d['candidates']['$lang'] if c['function'].lower() == 'untested'][$1]" <"$out/list.json"; }
       first=$(pick 0) second=$(pick 1)

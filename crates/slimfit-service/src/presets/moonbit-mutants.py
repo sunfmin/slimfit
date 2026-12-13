@@ -16,7 +16,9 @@
 # the way. The suite's `test_args` give turtles
 # their `--target`. turtles' report goes beside `--output`, its outcomes to
 # `--output` in cargo-mutants' outcomes.json shape: slimfit reads both as
-# it reads cargo-mutants'.
+# it reads cargo-mutants'. turtles walks and copies all its `--dir` holds,
+# and fails on a link to nothing: it is given a copy of the module, as
+# `module` makes it, without slimfit's own `.slimfit` and what git ignores.
 # Usage: moonbit-mutants.py --turtles <moon install's arguments> --output
 #        <file> --in-diff <diff> [--list --json] [-F <re>]...
 import json
@@ -109,11 +111,40 @@ def git_diff(text):
     return "".join(out)
 
 
-def listed(turtles, diff, test_args):
-    """turtles' mutants of the lines `diff` (a file) adds, but those in
-    tests, each with its span, its cargo-mutants name and turtles' id."""
+def module(at):
+    """The module turtles is given, at `at`, made anew: a copy of each file
+    of the one here that git does not ignore, but slimfit's `.slimfit`
+    (turtles takes no path of the diff through a link). slimfit's cache,
+    and the copies other suites' mutators leave in it, are none of the
+    module's: turtles would copy them for each run, and stop at a link
+    among them to nothing. Nor is what git ignores (`_build`,
+    `.mooncakes`, another suite's build), as cargo-mutants leaves it out of
+    its copy."""
+    run = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, text=True)
+    if run.returncode != 0:
+        fail(f"git ls-files exited {run.returncode}: {run.stderr.strip()}")
+    shutil.rmtree(at, ignore_errors=True)
+    at.mkdir(parents=True)
+    for path in sorted(set(run.stdout.split("\0"))):
+        if not path or path.split("/", 1)[0] == ".slimfit" or not os.path.lexists(path):
+            continue
+        copy = at / path
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        if os.path.islink(path):
+            copy.symlink_to(os.readlink(path))
+        elif os.path.isdir(path):
+            shutil.copytree(path, copy, symlinks=True)
+        else:
+            shutil.copy2(path, copy)
+    return str(at)
+
+
+def listed(turtles, root, diff, test_args):
+    """turtles' mutants of the lines `diff` (a file) adds in the module at
+    `root`, but those in tests, each with its span, its cargo-mutants name
+    and turtles' id."""
     run = subprocess.run(
-        [turtles, "--dir", ".", "--list", "--in-diff", diff, *target(test_args)], capture_output=True, text=True
+        [turtles, "--dir", root, "--list", "--in-diff", diff, *target(test_args)], capture_output=True, text=True
     )
     sys.stderr.write(run.stderr)
     if run.returncode != 0:
@@ -184,7 +215,8 @@ def main(args):
     if git_diff(text) != text:
         diff = f"{diff}.git"
         Path(diff).write_text(git_diff(text))
-    kept = [m for m in listed(turtles, diff, test_args) if listing or any(p.fullmatch(m["name"]) for p in picks)]
+    root = module(output.parent / "turtles-module")
+    kept = [m for m in listed(turtles, root, diff, test_args) if listing or any(p.fullmatch(m["name"]) for p in picks)]
     shape = lambda m: {k: v for k, v in m.items() if k != "id"}
     if listing:
         print(json.dumps([shape(m) for m in kept], indent=1))
@@ -200,7 +232,7 @@ def main(args):
     report.unlink(missing_ok=True)
     log = Path(f"{output}.log")
     ids = ",".join(m["id"] for m in kept)
-    command = [turtles, "--dir", ".", "--only", ids, "--in-diff", diff, "--json", str(report)]
+    command = [turtles, "--dir", root, "--only", ids, "--in-diff", diff, "--json", str(report)]
     multiplier = "1000" if os.environ.get("SLIMFIT_SELECT") else "5"
     command += ["--output-dir", str(out), *target(test_args), "--jobs", "1", "--timeout-multiplier", multiplier]
     say(f"{len(kept)} mutants, each against every test: {shlex.join(command)}")
