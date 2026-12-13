@@ -1,0 +1,13 @@
+[[suite]]
+name = "app"
+preset = "swift"
+root = "app"
+
+[[suite]]
+name = "linked"
+preset = "swift"
+root = "linked"
+
+[check]
+target = "base"
+mutants_target = "base"

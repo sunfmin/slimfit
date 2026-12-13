@@ -489,4 +489,39 @@ case " $langs " in *" rust "*)
     ) || { echo "e2e rust-climbs: FAILED"; failed=1; }
   fi ;;
 esac
+# testdata/swift-outside: suite app, whose Package.swift depends on ../lib by
+# path, and suite linked, whose Sources/Shared links to ../../shared/Shared,
+# outside its root. After a change adds a function and its test to each:
+#   check --mutants <a pick in each> → each killed, not the unmutated-copy
+#                                      failure; each copy at its root's own
+#                                      path, under the repository's name
+case " $langs " in *" swift "*)
+  if [ -z "$(missing swift)" ]; then
+    dir="$work/swift-outside" out="$work/swift-outside.out"
+    mkdir "$out" && cp -R testdata/swift-outside "$dir"
+    (
+      cd "$dir"
+      commit() { git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm "$1"; }
+      start=$(date +%s)
+      git init -q && commit sample
+      "$bin" init >/dev/null 2>"$out/init.log" || { tail -20 "$out/init.log"; exit 1; }
+      commit slimfit && git branch base
+      printf '\npublic func plusOne(_ x: Int) -> Int {\n    return quadruple(x) + 1\n}\n' >> app/Sources/App/App.swift
+      perl -0pi -e 's/\n}\n$/\n\n    func testPlusOne() {\n        XCTAssertEqual(plusOne(1), 5)\n    }\n}\n/' app/Tests/AppTests/AppTests.swift
+      printf '\npublic func minusOne(_ x: Int) -> Int {\n    return sextuple(x) - 1\n}\n' >> linked/Sources/Linked/Linked.swift
+      perl -0pi -e 's/\n}\n$/\n\n    func testMinusOne() {\n        XCTAssertEqual(minusOne(1), 5)\n    }\n}\n/' linked/Tests/LinkedTests/LinkedTests.swift
+      "$bin" check --mutants >"$out/list.json" 2>"$out/list.log" || { tail -20 "$out/list.log"; exit 1; }
+      named() { json "[c['name'] for c in d['candidates']['$1'] if c['name'].endswith('$2')][0]" <"$out/list.json"; }
+      app=$(named app "replace + with - in plusOne") linked=$(named linked "replace - with + in minusOne")
+      "$bin" check --mutants "$app" "$linked" --why "its sum" "its difference" >"$out/change.json" 2>"$out/change.log" || :
+      json "[p['outcome'] for s in ('app', 'linked') for p in d['mutated'][s]['picks']]" <"$out/change.json" | grep -qx "\['killed', 'killed'\]" \
+        || { echo "e2e swift-outside: the picks were not killed" >&2; cat "$out/change.json"; tail -20 "$out/change.log"; exit 1; }
+      for s in app linked; do
+        [ -f ".slimfit/out/$s/swift-mutants-tree/swift-outside/$s/Package.swift" ] \
+          || { echo "e2e swift-outside: $s's copy is not at its root's path" >&2; exit 1; }
+      done
+      echo "e2e swift-outside: ok ($(( $(date +%s) - start ))s)"
+    ) || { echo "e2e swift-outside: FAILED"; failed=1; }
+  fi ;;
+esac
 exit $failed

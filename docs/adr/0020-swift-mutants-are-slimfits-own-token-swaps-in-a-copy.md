@@ -35,7 +35,11 @@ can run one mutant through it.
   `slimfit doctor` names `swiftc` for it.
 - Swift's test run records no test's functions, so each mutant runs every
   test (`mutants_tests = "all"`), not those of its function (ADR 0007).
-- The copy's first build is cold. A package that names another by a
-  relative path (`.package(path: "../x")`) does not build in the copy.
+- The copy's first build is cold. The copy stands for the repository: the
+  root copied at its own path under the repository's name, every other
+  entry linked to the repository's own. So a relative path dependency
+  (`.package(path: "../x")`), a link out of the root, and the root's
+  directory name, which SwiftPM takes as a path package's identity,
+  resolve as in the test run; a path that leaves the repository does not.
 - Its swaps change no type, so a swap the types refuse (`+` on strings) is
   listed, and is unviable if picked.
