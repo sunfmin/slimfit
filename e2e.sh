@@ -67,8 +67,9 @@
 #                               before the change
 #                               ("conflicting trace metadata")
 # then with a test that lists the module with `git ls-files`:
-#   check --mutants <a pick>  → refused, the tests failing unmutated: the copy
-#                               has no git; with `mutants_copy_vcs = true`, killed
+#   check --mutants <a pick>  → in the native suite alone: refused, the tests
+#                               failing unmutated, as the copy has no git; with
+#                               `mutants_copy_vcs = true`, killed
 # moon and turtles (our fork, as crates/slimfit-service/src/tools.rs's TURTLES pins it) are
 # looked for in ~/.moon/bin, where their installers put them.
 # Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...
@@ -295,7 +296,10 @@ GO
         || { echo "e2e moonbit: a suite read another target's traces" >&2; cat "$out/targets2.json"; exit 1; }
       # A test that lists the module through git, as tide-cli's test-names.sh
       # does: the copy the mutants run in has no git unless mutants_copy_vcs
-      # is set, and then the tests fail with no mutant.
+      # is set, and then the tests fail with no mutant. It runs a process, so
+      # only the native suite is kept: the picks run in it alone.
+      perl -0pi -e 's/^\[\[suite\]\]\nname = "moonbit"\n(?:.+\n)*\n?//m' slimfit.toml
+      ! grep -qx 'name = "moonbit"' slimfit.toml || { echo "e2e moonbit: suite moonbit was not dropped" >&2; cat slimfit.toml; exit 1; }
       git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm targets && git branch -f base
       perl -pi -e 's/^  a \+ b .*$/  a + b \/\/ another change/' calc/calc.mbt
       printf 'import {\n  "moonbitlang/core/async",\n  "moonbitlang/core/async/process",\n} for "wbtest"\n' >> calc/moon.pkg
