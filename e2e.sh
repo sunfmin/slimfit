@@ -66,6 +66,9 @@
 #                               own target's traces, not the other's from
 #                               before the change
 #                               ("conflicting trace metadata")
+# then with a test that lists the module with `git ls-files`:
+#   check --mutants <a pick>  → refused, the tests failing unmutated: the copy
+#                               has no git; with `mutants_copy_vcs = true`, killed
 # moon and turtles (our fork, as crates/slimfit-service/src/tools.rs's TURTLES pins it) are
 # looked for in ~/.moon/bin, where their installers put them.
 # Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...
