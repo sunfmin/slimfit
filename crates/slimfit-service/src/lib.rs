@@ -271,7 +271,8 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             // Timed as a gate times it: a test run inside `--mutants` takes the
             // time of one of the same files, or runs again.
             let m = s.measure(measure::Options { fresh, dry_run, timed: true, ..Default::default() })?;
-            let new = ratchet::ratchet(old, &m, &s.cfg.check, &loosen, reason.as_deref())?;
+            let start = landing::start_baseline(&s)?;
+            let new = ratchet::ratchet(old, &start, &m, &s.cfg.check, &loosen, reason.as_deref())?;
             let mut writes = Writes { repo: &repo, dry_run, would: Default::default() };
             // Check the sample before moving the baseline (ADR 0011).
             let sample = measure::sample::cached(&repo, &s.tree, &s.cfg)?.map(|s| s.file()).transpose()?;
@@ -315,7 +316,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
         Command::Keep { test, mutant, kind, reason } => {
             let mut s = Session::open(&head)?;
             let measurement = keep::record(&mut s, test, mutant, kind, reason)?;
-            std::fs::write(repo.join(ratchet::FILE), ratchet::render(&s.base)?)?;
+            std::fs::write(repo.join(crate::ratchet::FILE), ratchet::render(&s.base)?)?;
             Ok(json!({
                 "kept": s.base.kept,
                 "kept_files": s.base.kept_files,
@@ -932,8 +933,19 @@ preserve = "Signed amounts"
         let (out, _) = slimfit_args(repo, &["check", "--mutants", pick, "--why", "w", "--target", "base"]).unwrap();
         assert_eq!(out["mutated"]["rust"]["picks"][0]["outcome"], "survived", "{out:#}");
         slimfit(repo, "ratchet --target base --loosen survived_mutants --reason r").unwrap();
+        // The same loosening again converges: the baseline is left byte for byte as it was.
+        let loosened = std::fs::read(repo.join(crate::ratchet::FILE)).unwrap();
+        let (out, _) = slimfit(repo, "ratchet --target base --loosen survived_mutants --reason r").unwrap();
+        assert_eq!(
+            (out["changed"].as_bool(), std::fs::read(repo.join(crate::ratchet::FILE)).unwrap()),
+            (Some(false), loosened.clone())
+        );
         let (out, _) = slimfit(repo, "record-mutants --target base --picker p --author a").unwrap();
         assert!(out["record"].as_str().unwrap().starts_with(".slimfit/mutants/"), "{out:#}");
+        // The step the help prescribes next, a plain ratchet, honours the loosening the range made.
+        let (out, code) = slimfit(repo, "ratchet --target base").unwrap();
+        assert_eq!((code, out["changed"].as_bool()), (slimfit_core::EXIT_OK, Some(false)), "{out:#}");
+        assert_eq!(std::fs::read(repo.join(crate::ratchet::FILE)).unwrap(), loosened);
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "the promotion's record"]);
         check("check --target base", slimfit_core::EXIT_OK);

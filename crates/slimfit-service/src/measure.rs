@@ -1017,7 +1017,7 @@ pub(crate) mod t {
         let base = Baseline { suites: [("rust".to_string(), tight)].into(), ..Baseline::default() };
         assert!(crate::ratchet::check(&base, &m, &held, None).test_seconds.is_empty());
         let loosen = [Bound::SurvivedMutants];
-        let next = crate::ratchet::ratchet(&base, &m, &held, &loosen, Some("t")).unwrap();
+        let next = crate::ratchet::ratchet(&base, &Default::default(), &m, &held, &loosen, Some("t")).unwrap();
         assert_eq!(next.suites["rust"].test_seconds, 0.001);
         // Measurements that take no time from it reuse it as it is.
         assert_eq!((measure(&cfg, false), ran()), (m.clone(), 1));
