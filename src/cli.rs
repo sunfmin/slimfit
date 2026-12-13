@@ -278,7 +278,7 @@ enum Cmd {
     /// It writes nothing when it refuses.
     ///
     /// - An existing sample must match byte for byte. Preserve any conflict outside the repo and restore the correct sample or retry with its path clear.
-    /// - A bound got worse: `failures` and `unrecorded_mutants` always; any other unless `--loosen` names it.
+    /// - A bound got worse: `failures` and `unrecorded_mutants` always; any other unless `--loosen` names it, or the baseline already holds a loosening of it to at least now that the baseline where the change starts lacks. That loosening is the change's: a later `ratchet`, plain or loosening again, takes it and adds no second one.
     /// - `--loosen` without `--reason`; `--loosen failures` (make them pass instead), `--loosen unrecorded_mutants` (pick and record the mutants instead) and `--loosen unrecorded_growth` (record the review instead).
     /// - A flag of a change's record: those belong to `slimfit record-mutants` and `slimfit record-growth`.
     /// - {const:MEASURE_REFUSALS}
@@ -330,7 +330,7 @@ enum Cmd {
     ///
     /// - No `--picker` or `--author` (one line each), or the two equal: a second agent picks (see [the picker](help:picker)).
     /// - A measurement that ran no picks, without `--no-mutants`; `--no-mutants` without a one-line reason, or of a measurement that ran picks (their record is the one).
-    /// - A measurement `slimfit ratchet` would refuse: a test that fails, or a pick that survived, unless the baseline holds a loosening of its suite's `survived_mutants` to at least that many that the baseline where the change starts lacks (kill it, or `slimfit ratchet --loosen survived_mutants --reason "<why>"` first).
+    /// - A measurement a plain `slimfit ratchet` would refuse: a test that fails, or a pick that survived (kill it, or `slimfit ratchet --loosen survived_mutants --reason "<why>"` first).
     /// - {const:MEASURE_REFUSALS}
     ///
     /// ## What trips you up

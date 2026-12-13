@@ -188,11 +188,11 @@ fn a_line_that_flaps_neither_fails_check_nor_ratchets() {
     let cfg = CheckConfig::default();
     for (first, second) in [(&reached, &missed), (&missed, &reached)] {
         let mut base = Baseline::default();
-        base = ratchet(&base, first, &cfg, &[], None).unwrap();
+        base = ratchet(&base, &Default::default(), first, &cfg, &[], None).unwrap();
         for m in [second, first, second] {
             let v = check(&base, m, &cfg, None);
             assert!(v.ok && v.improved.is_empty(), "{v:?}");
-            base = ratchet(&base, m, &cfg, &[], None).unwrap();
+            base = ratchet(&base, &Default::default(), m, &cfg, &[], None).unwrap();
             assert_eq!(base.suites["rust"].uncovered_lines, uncovered(first));
         }
     }

@@ -502,10 +502,14 @@ fn growth_violation(h: &Held, allowance: u64) -> Option<Violation> {
 
 /// The new baseline: each bound at current where that is a gain (as `check`
 /// calls it improved), else at the baseline's; a loosened bound at current, recorded with its reason. Refuses while
-/// any other bound is violated. The picks a mutants run ran are recorded
-/// by the caller (`landing::Record`), not in the baseline.
+/// any other bound is violated, but for one a loosening the change made
+/// (in `base`, not in `start`, the baseline where the change starts)
+/// already raised to at least current: that one is not loosened again. The
+/// picks a mutants run ran are recorded by the caller (`landing::Record`),
+/// not in the baseline.
 pub fn ratchet(
     base: &Baseline,
+    start: &Baseline,
     m: &Measurement,
     cfg: &CheckConfig,
     loosen: &[Bound],
@@ -513,10 +517,13 @@ pub fn ratchet(
 ) -> Result<Baseline> {
     let verdict = check(base, m, cfg, None);
     let loosened = |b: Bound| loosen.contains(&b) && b.never_loosened().is_none();
+    let by_change = |suite: &str, b: Bound, n: f64| {
+        base.loosened.iter().any(|l| l.metric == b && l.suite == suite && l.to >= n && !start.loosened.contains(l))
+    };
     let mut faults: Vec<Fault> = verdict
         .violations
         .iter()
-        .filter(|v| !loosened(v.metric))
+        .filter(|v| !loosened(v.metric) && !by_change(&v.suite, v.metric, v.current))
         .map(|v| {
             let name = v.metric.name();
             let raise = if v.metric.never_loosened().is_some() {
@@ -567,6 +574,7 @@ pub fn ratchet(
             if loosened(bound)
                 && let (Some(from), Some(to)) = (was, cur)
                 && to > from
+                && !by_change(&s.suite, bound, to)
             {
                 loosenings.push(Loosening {
                     suite: s.suite.clone(),
@@ -585,22 +593,6 @@ pub fn ratchet(
     let mut next = Baseline::next(base, suites, m);
     next.loosened.extend(loosenings);
     Ok(next)
-}
-
-/// Whether the record of `m` may be written over `base`: as `ratchet` would
-/// take `m`, a survivor taken only where the change loosened its suite's
-/// `survived_mutants` to at least that many, in a loosening `from` (the
-/// baseline where the change starts) lacks.
-pub fn recordable(base: &Baseline, from: &Baseline, m: &Measurement, cfg: &CheckConfig) -> Result<()> {
-    let loosened = |s: &SuiteMeasurement| {
-        let n = survivors(s).unwrap_or(0.0);
-        n == 0.0
-            || base.loosened.iter().any(|l| {
-                l.metric == Bound::SurvivedMutants && l.suite == s.suite && l.to >= n && !from.loosened.contains(l)
-            })
-    };
-    let loosen = if m.suites.iter().all(loosened) { &[Bound::SurvivedMutants][..] } else { &[] };
-    ratchet(base, m, cfg, loosen, Some("loosened by the change")).map(drop)
 }
 
 #[cfg(test)]
@@ -798,7 +790,9 @@ mod t {
         // Not risen: no span named, though the change adds one.
         let same = check(&base(m(14, 10.0)), &more, &cfg, Some(&held));
         assert!(same.uncovered_lines[0].new_spans.is_empty(), "{same:?}");
-        let kept = |cur: u64| ratchet(&base(m(10, 10.0)), &measurement(m(cur, 10.0), None), &cfg, &[], None);
+        let kept = |cur: u64| {
+            ratchet(&base(m(10, 10.0)), &Baseline::default(), &measurement(m(cur, 10.0), None), &cfg, &[], None)
+        };
         assert_eq!([14, 9, 8].map(|c| kept(c).unwrap().suites["s"].uncovered_lines), [10, 10, 8]);
         // Beside the bound, what was measured: the rise shows there.
         assert_eq!(
@@ -806,7 +800,8 @@ mod t {
             Measured { uncovered_lines: 14, test_seconds: Some(10.0), untimed: None }
         );
         let f = crate::fault::of(
-            ratchet(&base(m(10, 10.0)), &more, &cfg, &[Bound::UncoveredLines], Some("x")).unwrap_err(),
+            ratchet(&base(m(10, 10.0)), &Baseline::default(), &more, &cfg, &[Bound::UncoveredLines], Some("x"))
+                .unwrap_err(),
         );
         assert!(
             f[0].fault.contains("never loosened") && f[0].fix.contains("a test that only runs them is no fix"),
@@ -824,11 +819,19 @@ mod t {
         let v = check(&base(m(10, 10.0)), &slow, &cfg, None);
         assert!(v.ok && v.violations.is_empty() && v.improved.is_empty(), "{v:?}");
         assert_eq!(v.test_seconds, [Trend::of("s", Some(10.0), 100.0)]);
-        assert_eq!(ratchet(&base(m(10, 10.0)), &slow, &cfg, &[], None).unwrap().suites["s"].test_seconds, 10.0);
+        assert_eq!(
+            ratchet(&base(m(10, 10.0)), &Baseline::default(), &slow, &cfg, &[], None).unwrap().suites["s"].test_seconds,
+            10.0
+        );
         let fast = measurement(m(10, 4.0), None);
-        assert_eq!(ratchet(&base(m(10, 10.0)), &fast, &cfg, &[], None).unwrap().suites["s"].test_seconds, 4.0);
-        let f =
-            crate::fault::of(ratchet(&base(m(10, 10.0)), &slow, &cfg, &[Bound::TestSeconds], Some("x")).unwrap_err());
+        assert_eq!(
+            ratchet(&base(m(10, 10.0)), &Baseline::default(), &fast, &cfg, &[], None).unwrap().suites["s"].test_seconds,
+            4.0
+        );
+        let f = crate::fault::of(
+            ratchet(&base(m(10, 10.0)), &Baseline::default(), &slow, &cfg, &[Bound::TestSeconds], Some("x"))
+                .unwrap_err(),
+        );
         assert!(f[0].fault.contains("never loosened") && f[0].fix.contains("--kind slow-test"), "{f:?}");
     }
 
@@ -924,13 +927,18 @@ mod t {
         let mut fast = slow.clone();
         fast.suites[0].metrics.test_seconds = 1.0;
         for cur in [&slow, &fast] {
-            assert_eq!(ratchet(&base(m(10, 10.0)), cur, &cfg, &[], None).unwrap().suites["s"].test_seconds, 10.0);
+            assert_eq!(
+                ratchet(&base(m(10, 10.0)), &Baseline::default(), cur, &cfg, &[], None).unwrap().suites["s"]
+                    .test_seconds,
+                10.0
+            );
         }
         // What was measured says why it holds no time: not measured, not dropped unsaid.
-        let measured = &ratchet(&base(m(10, 10.0)), &slow, &cfg, &[], None).unwrap().measured["s"];
+        let measured =
+            &ratchet(&base(m(10, 10.0)), &Baseline::default(), &slow, &cfg, &[], None).unwrap().measured["s"];
         assert_eq!((measured.test_seconds, measured.untimed.as_deref()), (None, Some(UNTIMED)));
         let refused = |b: &Baseline, loosen: &[Bound]| {
-            let f = crate::fault::of(ratchet(b, &slow, &cfg, loosen, None).unwrap_err());
+            let f = crate::fault::of(ratchet(b, &Baseline::default(), &slow, &cfg, loosen, None).unwrap_err());
             assert!(
                 f[0].fault.contains("ran inside `--mutants`") && f[0].fix.contains("plain `slimfit check`"),
                 "{f:?}"
@@ -956,8 +964,10 @@ mod t {
         let fixed = measurement(m(10, 10.0), None);
         let v = check(&failing, &fixed, &cfg, None);
         assert_eq!(v.improved, [Change { suite: "s".into(), metric: Bound::Failures, baseline: 2.0, current: 0.0 }]);
-        assert_eq!(ratchet(&failing, &fixed, &cfg, &[], None).unwrap().suites["s"].failures, 0);
-        let f = crate::fault::of(ratchet(&failing, &fixed, &cfg, &[Bound::Failures], Some("x")).unwrap_err());
+        assert_eq!(ratchet(&failing, &Baseline::default(), &fixed, &cfg, &[], None).unwrap().suites["s"].failures, 0);
+        let f = crate::fault::of(
+            ratchet(&failing, &Baseline::default(), &fixed, &cfg, &[Bound::Failures], Some("x")).unwrap_err(),
+        );
         assert!(f[0].fault.contains("never loosened") && f[0].fix.starts_with("make the failing tests pass"), "{f:?}");
     }
 
@@ -975,37 +985,45 @@ mod t {
                 v.violations.iter().map(|v| (v.metric, v.limit, v.current)).collect::<Vec<_>>(),
                 [(Bound::SurvivedMutants, 0.0, 2.0)]
             );
-            assert!(ratchet(&b, &two, &cfg, &[], None).is_err());
+            assert!(ratchet(&b, &Baseline::default(), &two, &cfg, &[], None).is_err());
         }
         let fixes = |r: Result<Baseline>| -> Vec<String> {
             crate::fault::of(r.unwrap_err()).into_iter().map(|f| f.fix).collect()
         };
-        let f = fixes(ratchet(&b, &two, &cfg, &[], None));
+        let f = fixes(ratchet(&b, &Baseline::default(), &two, &cfg, &[], None));
         assert!(
             f[0].ends_with("or, if the rise is right, `slimfit ratchet --loosen survived_mutants --reason \"<why>\"`")
         );
-        assert!(fixes(ratchet(&b, &two, &cfg, &[Bound::SurvivedMutants], None))[0].starts_with("add `--reason"));
+        assert!(
+            fixes(ratchet(&b, &Baseline::default(), &two, &cfg, &[Bound::SurvivedMutants], None))[0]
+                .starts_with("add `--reason")
+        );
         // Every refusal at once: each violated bound, and the missing reason.
         let worse = measurement(Metrics { failures: 1, ..m(12, 20.0) }, Some(2));
-        let f = fixes(ratchet(&b, &worse, &cfg, &[Bound::UncoveredLines], None));
+        let f = fixes(ratchet(&b, &Baseline::default(), &worse, &cfg, &[Bound::UncoveredLines], None));
         assert_eq!(f.len(), 4, "{f:?}");
         assert!(f[0].starts_with("make these tests pass") && !f[0].contains("--loosen failures"), "{f:?}");
         assert!(f[1].contains("--loosen survived_mutants") && f[2].starts_with("uncovered_lines is a trend"), "{f:?}");
         assert!(f[3].starts_with("add `--reason"), "{f:?}");
-        let next = ratchet(&b, &two, &cfg, &[Bound::SurvivedMutants], Some("equivalent")).unwrap();
+        let next =
+            ratchet(&b, &Baseline::default(), &two, &cfg, &[Bound::SurvivedMutants], Some("equivalent")).unwrap();
         let l = &next.loosened[0];
         assert_eq!((l.metric, l.from, l.to, l.reason.as_str()), (Bound::SurvivedMutants, 0.0, 2.0, "equivalent"));
         let none = measurement(m(10, 10.0), Some(0));
-        assert!(ratchet(&b, &none, &cfg, &[], None).unwrap().loosened.is_empty());
+        assert!(ratchet(&b, &Baseline::default(), &none, &cfg, &[], None).unwrap().loosened.is_empty());
         // A loosened bound that did not rise is not recorded as raised.
-        let same = ratchet(&b, &none, &cfg, &[Bound::SurvivedMutants], Some("x"));
+        let same = ratchet(&b, &Baseline::default(), &none, &cfg, &[Bound::SurvivedMutants], Some("x"));
         assert!(same.unwrap().loosened.is_empty());
-        // Recorded only once the change loosened them, to at least as many: a loosening the start held does not.
-        assert!(recordable(&next, &b, &two, &cfg).is_ok());
-        assert!(recordable(&b, &b, &two, &cfg).is_err());
-        assert!(recordable(&next, &next, &two, &cfg).is_err());
-        assert!(recordable(&next, &b, &measurement(m(10, 10.0), Some(3)), &cfg).is_err());
-        let never = ratchet(&b, &two, &cfg, &[Bound::UnrecordedMutants], Some("x")).unwrap_err();
+        // Taken unloosened once the change loosened them, to at least as many: a loosening the start held does not.
+        let plain = |base: &Baseline, start: &Baseline, m: &Measurement| ratchet(base, start, m, &cfg, &[], None);
+        assert_eq!(plain(&next, &b, &two).unwrap(), next);
+        assert!(plain(&b, &b, &two).is_err());
+        assert!(plain(&next, &next, &two).is_err());
+        assert!(plain(&next, &b, &measurement(m(10, 10.0), Some(3))).is_err());
+        // Loosened again, whatever the reason, it converges: the change's loosening already holds it.
+        let again = ratchet(&next, &b, &two, &cfg, &[Bound::SurvivedMutants], Some("equivalent")).unwrap();
+        assert_eq!(again, next);
+        let never = ratchet(&b, &Baseline::default(), &two, &cfg, &[Bound::UnrecordedMutants], Some("x")).unwrap_err();
         let f = crate::fault::of(never);
         assert!(f.iter().any(|f| f.fault.contains("never loosened") && f.fix.contains("--background")), "{f:?}");
     }

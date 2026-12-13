@@ -194,12 +194,18 @@ pub fn record_mutants(
     picker: &str,
     author: &str,
 ) -> Result<(String, String)> {
+    crate::ratchet::ratchet(&s.base, &start_baseline(s)?, m, &s.cfg.check, &[], None)?;
     let held = hold(&s.repo, &s.cfg, &s.tree, false)?;
-    let from = held.as_ref().map(|h| h.from.as_str());
-    let at_from = from.map(|f| git::files_at(&s.repo, f, &[crate::ratchet::FILE.into()])).transpose()?;
-    let at_from = at_from.into_iter().flatten().flatten().next().and_then(|t| serde_json::from_str(&t).ok());
-    crate::ratchet::recordable(&s.base, &at_from.unwrap_or_default(), m, &s.cfg.check)?;
     file_in(DIR, &Record::of(m, no_mutants, picker, author, held)?.with_firsts(&s.repo))
+}
+
+/// The baseline where the change starts, at its landing's `from`: empty
+/// when there is no branch it lands on (a target not found included: a
+/// ratchet needs none, and `check` names that fault), or no baseline there.
+pub fn start_baseline(s: &crate::session::Session) -> Result<crate::ratchet::Baseline> {
+    let Ok(Some(l)) = s.tree.landing(&s.repo, &s.cfg.check) else { return Ok(Default::default()) };
+    let text = git::files_at(&s.repo, &l.from, &[crate::ratchet::FILE.into()])?.into_iter().flatten().next();
+    Ok(text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
 }
 
 /// The `.json` files in the working copy's `dir`: (path in the repo, text).
