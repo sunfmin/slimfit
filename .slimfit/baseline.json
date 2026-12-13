@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9585,
-      "test_lines": 8911,
-      "tests": 200,
+      "prod_lines": 9582,
+      "test_lines": 8981,
+      "tests": 201,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6526,
+      "covered_lines": 6523,
       "uncovered_lines": 39
     }
   },
@@ -167,12 +167,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::answer_tests::a_record_held_at_the_base_covers_every_landing_since",
-      "hash": "98fb06ff83339b02",
-      "reason": "It lands two changes past one growth allowance and asserts each owes no record and the range one, for 6 lines; the other has one landing, no allowance, and moves the base to HEAD, which would empty this range."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::answer_tests::a_kept_span_returns_once_a_line_of_it_changes",
       "hash": "64fb6ba70ec72cdd",
       "reason": "It edits a kept span and asserts it returns and ratchet drops only its suite's verdict; the other needs two suites over the file, where the span is cut into other pieces."
@@ -188,12 +182,6 @@
       "test": "slimfit-service::gitignore_tests::gitignore_adds_the_output_dir_once",
       "hash": "882e76619156f542",
       "reason": "It asserts an entry already there, with spaces or slashes, and a last line with no newline; the stand-ins' init starts from one .gitignore."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::t::only_the_picked_mutants_of_the_landing_run",
-      "hash": "1fc5dfb3fb3b7aa2",
-      "reason": "It asserts what is listed, refused and run of the picks, and when the tests run again; the other asserts only that a fresh untimed run drops a stale failing one, which would change each count here."
     },
     {
       "suite": "rust",
@@ -350,24 +338,6 @@
       "test": "slimfit-service::ratchet::t::old_files_with_removed_fields_still_load",
       "hash": "b6d8241a0dc43c5b",
       "reason": "It asserts old baselines and cached measurements with removed fields load and render without them; a_load_above_half_the_cores_is_a_busy_host asserts host load, nothing of this"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::ratchet::t::uncovered_lines_is_a_trend_that_names_the_changes_spans",
-      "hash": "01d296dd4048456a",
-      "reason": "It asserts uncovered_lines is a trend: new spans named only with a landing, the slack, the ratchet's lower count, measured, the refused loosening; every_preset_through_its_standins asserts none of these"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::ratchet::t::test_seconds_is_a_trend_not_a_bound",
-      "hash": "e4fafb590882549a",
-      "reason": "It asserts test_seconds is a trend (check green, ratchet keeps the lower time, loosening refused with the slow-test fix); failures_are_held_to_none_and_their_fix_is_a_gain asserts failures only, so nothing maps, and a merge would hide which bound failed"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::ratchet::t::failures_are_held_to_none_and_their_fix_is_a_gain",
-      "hash": "0f1e2e657c623e83",
-      "reason": "It asserts failing tests fail the check, the fix names them, their fix is a locked-in gain, never loosened; a_test_run_inside_mutants_neither_checks_nor_moves_test_seconds asserts untimed runs only, so nothing maps"
     },
     {
       "suite": "rust",
@@ -743,7 +713,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 71,
-      "test_seconds": 57.513
+      "test_seconds": 62.625
     }
   }
 }

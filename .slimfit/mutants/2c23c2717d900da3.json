@@ -1,0 +1,16 @@
+{
+  "tree": "4bafbc9545559871442cec4f227408e4b36b8b2b+d1fba762150c532c",
+  "picker": "codex:01a26fa2-355d-7b93-9d16-e6f42e3a4d38:default",
+  "author": "claude-code:6446701d-373c-501e-9b06-670e83237ac2:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/landing.rs:206:5: replace start_baseline -> Result<crate::ratchet::Baseline> with Ok(Default::default())",
+        "why": "The promotion test uses a fresh loosening, so returning an empty baseline can pass even if the CLI would wrongly honor a loosening inherited from the landing start.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 15
+}
