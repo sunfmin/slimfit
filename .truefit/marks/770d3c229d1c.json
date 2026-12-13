@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "The copy stands for the repository: the root copied at its own path under the repository's name, every other entry linked to the repository's own.",
+  "source": "docs/adr/0020-swift-mutants-are-slimfits-own-token-swaps-in-a-copy.md:38",
+  "why": "how the Swift copy is laid out; e2e's swift-outside keeps it"
+}

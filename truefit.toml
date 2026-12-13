@@ -175,6 +175,13 @@ kept = "Only the real mutator could write the package, and it runs only in ./e2e
 kept_until = "2027-03-01"
 
 [[promise]]
+name = "a-swift-copy-stands-for-the-repository"
+says = "The copy stands for the repository: the root copied at its own path under the repository's name, every other entry linked to the repository's own"
+source = "docs/adr/0020-swift-mutants-are-slimfits-own-token-swaps-in-a-copy.md:38"
+kept = "Only the real mutator makes the copy, and it runs only in ./e2e.sh, whose swift-outside sample kills a pick in a suite reaching ../lib by path and in one linking a source directory out of its root"
+kept_until = "2027-03-01"
+
+[[promise]]
 name = "a-moon-test-kills-only-if-it-passes-unmutated"
 says = "A test kills a mutant only if it passes without it in the same copy"
 source = "docs/adr/0023-moonbit-mutants-are-turtles-driven-as-cargo-mutants.md:34"

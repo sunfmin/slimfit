@@ -356,16 +356,62 @@ if listing {
 try? FileManager.default.removeItem(atPath: output)
 if kept.isEmpty { exit(0) }
 
-// The copy: the package's files, without its build, its git or slimfit's
-// own; its own build is kept, so only what changed since recompiles.
-let here = FileManager.default.currentDirectoryPath
-let outDir = URL(fileURLWithPath: output).deletingLastPathComponent().standardizedFileURL.path
-let tree = outDir + "/swift-mutants-tree"
+// The copy stands for the repository, so what the suite reaches outside its
+// root resolves as in the test run: the root's files (without its build, its
+// git or slimfit's own) copied at the root's own path in it, under the
+// repository's own name, so SwiftPM names each package as there (it takes a
+// path package's identity from its directory); every other entry on the way a
+// link to the repository's own, so a `../<pkg>` path dependency or a link
+// out of the root reaches the same files. Its own build is kept, so only
+// what changed since recompiles.
+func real(_ path: String) -> String {
+    guard let r = realpath(path, nil) else { return path }
+    defer { free(r) }
+    return String(cString: r)
+}
+let here = real(FileManager.default.currentDirectoryPath)
+let outDir = real(URL(fileURLWithPath: output).deletingLastPathComponent().path)
+/// The repository: git's top level, or the root itself outside git.
+func repository() -> String {
+    let p = Process(), pipe = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    p.arguments = ["git", "rev-parse", "--show-toplevel"]
+    p.currentDirectoryURL = URL(fileURLWithPath: here)
+    p.standardOutput = pipe
+    p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return here }
+    let said = pipe.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    let top = real(String(decoding: said, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+    return p.terminationStatus == 0 && (here == top || here.hasPrefix(top + "/")) ? top : here
+}
+let repo = repository()
+let unlinked: Set<String> = [".build", ".git", ".slimfit"]
+let fm = FileManager.default
+let trees = outDir + "/swift-mutants-tree"
+let repoName = URL(fileURLWithPath: repo).lastPathComponent
+var tree = trees + "/" + repoName
+for stale in (try? fm.contentsOfDirectory(atPath: trees)) ?? [] where stale != repoName {
+    try? fm.removeItem(atPath: trees + "/" + stale)
+}
+for step in here.dropFirst(repo.count).split(separator: "/").map(String.init) {
+    let mirrored = repo + tree.dropFirst(trees.count + 1 + repoName.count)
+    try? fm.createDirectory(atPath: tree, withIntermediateDirectories: true)
+    for gone in (try? fm.contentsOfDirectory(atPath: tree)) ?? [] where gone != step {
+        try? fm.removeItem(atPath: tree + "/" + gone)
+    }
+    for entry in (try? fm.contentsOfDirectory(atPath: mirrored)) ?? [] where entry != step && !unlinked.contains(entry) {
+        guard (try? fm.createSymbolicLink(atPath: tree + "/" + entry, withDestinationPath: mirrored + "/" + entry)) != nil else {
+            fail("cannot link \(mirrored)/\(entry) into \(tree)")
+        }
+    }
+    tree += "/" + step
+}
 var excluded = ["/.build", "/.git", "/.slimfit"]
 if outDir.hasPrefix(here + "/") {
     excluded.append("/" + outDir.dropFirst(here.count + 1).components(separatedBy: "/")[0])
 }
-try? FileManager.default.createDirectory(atPath: tree, withIntermediateDirectories: true)
+try? fm.createDirectory(atPath: tree, withIntermediateDirectories: true)
 guard run(["rsync", "-a", "--delete"] + excluded.flatMap { ["--exclude", $0] } + ["./", tree + "/"], in: here) == true else {
     fail("cannot copy the package to \(tree)")
 }
