@@ -732,6 +732,48 @@ preserve = "Signed amounts"
         assert_eq!(slimfit(repo, "check").unwrap().1, 0);
     }
 
+    /// A loosening the baseline where the change starts already holds is an
+    /// earlier change's, not this one's: a survivor of this change is refused
+    /// by a plain `ratchet` and by `record-mutants` until it loosens it itself.
+    #[test]
+    fn a_loosening_from_before_the_change_is_not_the_changes() {
+        let (dir, mut cfg) = sample_repo();
+        let repo = dir.path();
+        cfg.suites[0].overrides.mutants_tests = Some(crate::config::MutantTests::All);
+        cfg.check.target = Some("target".into());
+        std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
+        std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        // An earlier change's loosening, as its ratchet wrote it.
+        let file = repo.join(crate::ratchet::FILE);
+        let mut base: crate::ratchet::Baseline =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        base.loosened.push(crate::ratchet::Loosening {
+            suite: "rust".into(),
+            metric: crate::ratchet::Bound::SurvivedMutants,
+            from: 0.0,
+            to: 1.0,
+            reason: "earlier".into(),
+        });
+        std::fs::write(&file, crate::ratchet::render(&base).unwrap()).unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "adopt"]);
+        git(repo, &["branch", "target"]);
+        git(repo, &["checkout", "-qb", "a"]);
+        let lib = repo.join("src/lib.rs");
+        let text = std::fs::read_to_string(&lib).unwrap();
+        std::fs::write(&lib, text + "\npub fn a_one() -> u8 {\n    1\n}\n").unwrap();
+        let survivor = "src/lib.rs:12:5: replace is_adult -> bool with true";
+        let (out, _) = slimfit_args(repo, &["check", "--mutants", survivor, "--why", "w"]).unwrap();
+        assert_eq!(out["mutated"]["rust"]["picks"][0]["outcome"], "survived", "{out:#}");
+        assert!(faults(repo, "ratchet")[0].fault.contains("survived_mutants is 1, over its bound 0"));
+        assert!(faults(repo, "record-mutants --picker p --author a")[0].fault.contains("survived_mutants"));
+        // Loosened by the change itself: its own loosening is added beside the earlier one, and taken.
+        let (out, _) = slimfit(repo, "ratchet --loosen survived_mutants --reason mine").unwrap();
+        assert_eq!(out["loosened"].as_array().unwrap().len(), 2, "{out:#}");
+        slimfit(repo, "record-mutants --picker p --author a").unwrap();
+    }
+
     /// The gate's plain `check` holds a landing that adds source lines to a
     /// record of its mutants (ADR 0008): it fails while the change adds
     /// none, and passes once it adds one, of picks or of a reason none is
