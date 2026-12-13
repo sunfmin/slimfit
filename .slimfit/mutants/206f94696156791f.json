@@ -1,0 +1,7 @@
+{
+  "tree": "d19ff3d6366d9db6d68f4daff3a959a251c959d7+2b10ce0dae4e26ac",
+  "picker": "codex:01a26e40-8d1c-7c70-af0d-af24eaab330b:default",
+  "author": "claude-code:02845f36-5cd0-5726-b648-2e3888348ea6:opus",
+  "none": "The config test already requires Go to reject the opt-in and MoonBit to accept it, and the shell candidates skip command execution entirely.",
+  "added_lines": 20
+}
