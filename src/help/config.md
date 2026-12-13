@@ -110,7 +110,7 @@ The test run is `go test -count=1 -json -coverpkg=./... -coverprofile=… ./...`
 - It tests the target `moon` picks (the module's `preferred_target`, else wasm-gc) unless its `test_args` name one, e.g. `test_args = "--target native"`; they go to both `moon test` runs, the build's and the tests', and to each mutant's (its `--target` also to turtles and `moon check`).
 - Its coverage is of this run alone: the last run's data under `_build` is cleaned first (`moon coverage clean`), and only the packages this run compiles are reported, so a kept `_build` needs no cleaning by hand.
 - moon writes no JUnit, so its tests are read from `moon test -v`'s line per test (the `moon-test` format), which gives no test's time: each test's `seconds` is 0, and the run's CPU time is shared evenly among its tests, so a slow-test task there names no test slower than another.
-- Its mutants are turtles' (`turtles`, at the version the preset pins: `slimfit doctor` names the `moon install` for it), listed and run by slimfit's driver through `uv`: each named `<file>:<line>:<column>: replace <old> with <new> in <function> [<turtles' id>]`, run in a copy of the module kept under `$SLIMFIT_OUT` with every test; one that fails `moon check` is unviable.
+- Its mutants are turtles' (`turtles`, at the version the preset pins: `slimfit doctor` names the `moon install` for it), listed and run by slimfit's driver through `uv`: each named `<file>:<line>:<column>: replace <old> with <new> in <function> [<turtles' id>]`, run in a copy of the module kept under `$SLIMFIT_OUT` with every test (turtles lists and copies the module without `.slimfit` and what git ignores); one that fails `moon check` is unviable.
 
 ## `auto_rethink` and `[[rethink]]`
 
