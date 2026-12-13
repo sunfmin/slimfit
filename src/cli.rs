@@ -311,7 +311,7 @@ enum Cmd {
     ///
     /// ## When to run it
     ///
-    /// On a change that adds source lines or removes tests, after a second agent picked its mutants (see [the picker](help:picker)) and you ran its picks, `slimfit check --mutants <name>... --why <why>...` at background priority (in factorium, `factorium worker exclusive --background -- slimfit check --mutants ...`): never in a gate, not as idle work. It reuses that measurement and writes the record; commit it with the change, or the gate's `check` fails (see [what the gate holds](help:mutants-scope)). When the picker finds nothing worth a mutant, `--no-mutants "<its why>"` records that instead, and no mutant runs. A pick that survived is killed first, or loosened with `slimfit ratchet --loosen survived_mutants --reason "<why>"`. A promotion of a repo that holds the record at its base branch records its range with `--target <mutants_target>`.
+    /// On a change that adds source lines or removes tests, after a second agent picked its mutants (see [the picker](help:picker)) and you ran its picks, `slimfit check --mutants <name>... --why <why>...` at background priority (in factorium, `factorium worker exclusive --background -- slimfit check --mutants ...`): never in a gate, not as idle work. It reuses that measurement and writes the record; commit it with the change, or the gate's `check` fails (see [what the gate holds](help:mutants-scope)). When the picker finds nothing worth a mutant, `--no-mutants "<its why>"` records that instead, and no mutant runs. A pick that survived is killed first, or loosened with `slimfit ratchet --loosen survived_mutants --reason "<why>"`. Killing it with a test edits the tree, which drops the picks' measurement: run the picks again, `slimfit check --mutants <name>... --why <why>...` with the same `--sample` and `--target`, before `record-mutants`; the record keeps each pick's first outcome, `survived`. A promotion of a repo that holds the record at its base branch records its range with `--target <mutants_target>`.
     ///
     /// ## What it reads and writes
     ///
@@ -329,7 +329,7 @@ enum Cmd {
     /// It writes nothing when it refuses.
     ///
     /// - No `--picker` or `--author` (one line each), or the two equal: a second agent picks (see [the picker](help:picker)).
-    /// - A measurement that ran no picks, without `--no-mutants`; `--no-mutants` without a one-line reason, or of a measurement that ran picks (their record is the one).
+    /// - A measurement that ran no picks, without `--no-mutants`, as after an edit, such as the test that killed a survivor, since the picks ran: run them again on this tree; `--no-mutants` without a one-line reason, or of a measurement that ran picks (their record is the one).
     /// - A measurement a plain `slimfit ratchet` would refuse: a test that fails, or a pick that survived (kill it, or `slimfit ratchet --loosen survived_mutants --reason "<why>"` first).
     /// - {const:MEASURE_REFUSALS}
     ///
