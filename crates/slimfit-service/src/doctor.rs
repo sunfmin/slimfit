@@ -20,7 +20,7 @@ pub enum Kind {
     RetiredSetting,
     /// There is no `.slimfit/baseline.json`: `slimfit check` has nothing to hold. Fix: `slimfit init` (it keeps `slimfit.toml`).
     NoBaseline,
-    /// A gate runs the project's own tests and also `slimfit check`, which is a test run: the tests run twice. Fix: take the project's test command out of that gate.
+    /// A gate runs the project's own tests and also `slimfit check`, which is a test run: the tests run twice. A cargo run of only `--test <binary>` targets that every Rust suite's `test_args` leaves out (`-E 'not binary(<binary>)'`) is a set of tests run apart, such as tests that need a program only some hosts have, and is not counted. Fix: take the project's test command out of that gate.
     TestsRunTwice,
     /// A gate or an `[idle]` step runs mutation testing (`--mutants` or a mutation tool): in a gate it holds up every landing; idle work commits nothing, so its measurement is never recorded. Fix: take it out; the agent picks the few mutants of its own change worth running (`slimfit check --mutants` lists them) and runs them at background priority, then `slimfit ratchet`, and commits the record; the gate's plain `slimfit check` holds that it did (see [what the gate holds](help:mutants-scope)).
     MutantsInGate,
@@ -192,13 +192,17 @@ const TEST_RUNNERS: &[&str] = &[
 /// environment, reports or cleans what an earlier run left.
 const LLVM_COV_NO_RUN: &[&str] = &["show-env", "report", "clean"];
 
+/// The words of a shell line, its quotes and punctuation left out.
+fn words(line: &str) -> Vec<&str> {
+    line.split(|c: char| c.is_whitespace() || "\"'`$();|&".contains(c)).filter(|w| !w.is_empty()).collect()
+}
+
 /// The test runner `line` runs tests with, if it does: a runner named with
 /// `--no-run` only builds, one with `--doc` runs only doctests (which no
 /// preset runs), and `cargo llvm-cov show-env` (or `report`, `clean`) runs
 /// nothing.
 fn runs_tests(line: &str) -> Option<&'static str> {
-    let words: Vec<&str> =
-        line.split(|c: char| c.is_whitespace() || "\"'`$();|&".contains(c)).filter(|w| !w.is_empty()).collect();
+    let words = words(line);
     if words.contains(&"--no-run") || words.contains(&"--doc") {
         return None;
     }
@@ -207,6 +211,34 @@ fn runs_tests(line: &str) -> Option<&'static str> {
         return None;
     }
     TEST_RUNNERS.iter().find(|r| line.contains(*r)).copied()
+}
+
+/// cargo's flags that pick targets other than `--test <binary>`.
+const OTHER_TARGETS: &[&str] =
+    &["--lib", "--bins", "--bin", "--tests", "--all-targets", "--example", "--examples", "--bench", "--benches"];
+
+/// Whether `line` is a cargo test run of only `--test <binary>` targets that
+/// every Rust suite's `test_args` excludes (`not binary(<binary>)`): tests
+/// the gate runs apart from `slimfit check`, not a second run of them.
+fn run_apart(line: &str, suites: &[Suite]) -> bool {
+    let words = words(line);
+    let mut binaries = Vec::new();
+    for (i, w) in words.iter().enumerate() {
+        if *w == "--test" {
+            binaries.extend(words.get(i + 1));
+        } else if let Some(b) = w.strip_prefix("--test=") {
+            binaries.push(b);
+        }
+    }
+    let rust: Vec<&Suite> = suites.iter().filter(|s| s.preset == Preset::Rust).collect();
+    let excludes = |s: &Suite, b: &str| {
+        let args: String = s.test_args.chars().filter(|c| !c.is_whitespace()).collect();
+        args.contains(&format!("notbinary({b})")) || args.contains(&format!("notbinary(={b})"))
+    };
+    !binaries.is_empty()
+        && !rust.is_empty()
+        && !words.iter().any(|w| OTHER_TARGETS.contains(w))
+        && binaries.iter().all(|b| rust.iter().all(|s| excludes(s, b)))
 }
 
 /// What in a gate's line is mutation testing.
@@ -250,7 +282,7 @@ pub fn diagnose(repo: &Path, host: &Host) -> Vec<Finding> {
             }
         }
     };
-    out.extend(gates(repo));
+    out.extend(gates(repo, &suites));
     if repo.join(config::FILE).exists() {
         match ratchet::load(repo) {
             Ok(_) if repo.join(ratchet::FILE).exists() => {}
@@ -284,7 +316,7 @@ pub fn diagnose(repo: &Path, host: &Host) -> Vec<Finding> {
 /// The commands a factorium gate or idle step runs, by where they are
 /// written: each `[gate]` entry and `[idle]` step of `factorium.toml`, and the
 /// lines of each repository script it names (not the scripts those name).
-fn gates(repo: &Path) -> Vec<Finding> {
+fn gates(repo: &Path, suites: &[Suite]) -> Vec<Finding> {
     let Ok(text) = std::fs::read_to_string(repo.join("factorium.toml")) else { return Vec::new() };
     let Ok(t) = toml::from_str::<toml::Table>(&text) else { return Vec::new() };
     let mut out = Vec::new();
@@ -301,7 +333,10 @@ fn gates(repo: &Path) -> Vec<Finding> {
         out.extend(mutation(&lines, &format!("in the `{key}` gate, holding up every landing")));
         let checks = lines.iter().any(|(_, l)| l.contains("slimfit check"));
         for (place, line) in lines.iter().filter(|(_, l)| !l.contains("slimfit")) {
-            if checks && let Some(r) = runs_tests(line) {
+            if checks
+                && !run_apart(line, suites)
+                && let Some(r) = runs_tests(line)
+            {
                 out.push(finding(
                     Kind::TestsRunTwice,
                     None,
@@ -574,6 +609,29 @@ mod tests {
         let f = diagnose(r.path(), &host(&every_tool()));
         assert_eq!(kinds(&f), vec![Kind::TestsRunTwice], "{f:#?}");
         assert!(f[0].what.contains("`cargo llvm-cov`"), "{f:#?}");
+    }
+
+    /// A cargo run of only the `--test` binary every Rust suite's
+    /// `test_args` excludes runs tests apart from `slimfit check`, not
+    /// twice; one that also runs other targets, or a binary the filter
+    /// keeps, still runs tests twice.
+    #[test]
+    fn a_gate_running_only_the_excluded_binary_runs_tests_apart() {
+        let cfg = "[[suite]]\nname = \"rust\"\npreset = \"rust\"\ntest_args = \"-E 'not binary(render_pages)'\"\n";
+        let gate = |line: &str| {
+            let script = format!("#!/bin/sh\nslimfit check\nif true; then {line}; fi\n");
+            let r = repo(&[
+                (config::FILE, cfg),
+                ("factorium.toml", "[gate]\nfast = \"./gate.sh\"\n"),
+                ("gate.sh", &script),
+            ]);
+            kinds(&diagnose(r.path(), &host(&every_tool())))
+        };
+        assert_eq!(gate("cargo nextest run -p crochet --test render_pages --no-fail-fast"), vec![]);
+        assert_eq!(gate("cargo nextest run -p crochet --test=render_pages"), vec![]);
+        assert_eq!(gate("cargo nextest run -p crochet --test render_pages --lib"), vec![Kind::TestsRunTwice]);
+        assert_eq!(gate("cargo nextest run -p crochet --test render_pages --test cli"), vec![Kind::TestsRunTwice]);
+        assert_eq!(gate("cargo nextest run -p crochet"), vec![Kind::TestsRunTwice]);
     }
 
     /// Mutants in a gate, written in its entry or its script, or in an
