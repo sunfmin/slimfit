@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9610,
-      "test_lines": 8999,
-      "tests": 202,
+      "prod_lines": 9777,
+      "test_lines": 9245,
+      "tests": 208,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6548,
+      "covered_lines": 6652,
       "uncovered_lines": 39
     }
   },
@@ -161,12 +161,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::answer_tests::a_change_that_removes_tests_owes_picks_over_their_lines",
-      "hash": "2f99c3f982dfb798",
-      "reason": "It deletes tests and asserts the picks owed over the lines they ran, the hunks the tool is given and the record of removed tests; the other removes none, and its tool stand-in has one verdict whatever the tests."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::answer_tests::a_kept_span_returns_once_a_line_of_it_changes",
       "hash": "64fb6ba70ec72cdd",
       "reason": "It edits a kept span and asserts it returns and ratchet drops only its suite's verdict; the other needs two suites over the file, where the span is cut into other pieces."
@@ -212,18 +206,6 @@
       "test": "slimfit-service::manual_tests::the_manual_names_nothing_the_reader_cannot_open",
       "hash": "7f5ef52accef4e08",
       "reason": "It asserts the whole manual names no file or record of slimfit's repository; the other asserts which keys it names. All they share is building the manual."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::manual_tests::help_names_every_output_key_in_order",
-      "hash": "aee941298cb5c6ef",
-      "reason": "It asserts each key help names is one the code writes; the other asserts which page each command line answers. All they share is building the manual."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::doctor::tests::a_missing_tool_is_named_with_its_install",
-      "hash": "3e5873c9ace9b4a5",
-      "reason": "It takes each preset's tool away in turn and asserts the one finding and its install; the stand-ins' hosts lack few of them, and none a JDK alone."
     },
     {
       "suite": "rust",
@@ -296,18 +278,6 @@
       "test": "slimfit-service::select::moon::tests::every_other_moon_is_the_real_one",
       "hash": "22f46f6ea2bb6da1",
       "reason": "It asserts runs_tests' verdict on each argument list and without_shims' PATH; every_preset_through_its_standins runs neither decision with these arguments, so its assertions map to none there; it is a pure millisecond test"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::manual_tests::the_manual_names_the_accept_command_and_the_diff_limited_languages",
-      "hash": "f26613f1050fef3c",
-      "reason": "It asserts the index names the accept command and mutants-scope names the diff-limited languages; help_names_every_output_key_in_order asserts output keys only, so neither assertion maps, and folding these into the key-list test would hide which fact of the manual failed"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::manual_tests::the_config_topic_lists_each_presets_markers_and_globs",
-      "hash": "ab3db3ffaf590b90",
-      "reason": "It asserts the config topic's preset rows (go's and moonbit's markers and globs, the excludes line); a_failure_names_every_fault_with_its_fix checks command-line faults, a setup that shares nothing with it, so nothing maps"
     },
     {
       "suite": "rust",
@@ -713,7 +683,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 71,
-      "test_seconds": 65.915
+      "test_seconds": 61.304
     }
   }
 }

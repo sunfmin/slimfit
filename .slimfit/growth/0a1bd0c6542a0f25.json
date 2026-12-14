@@ -1,0 +1,10 @@
+{
+  "tree": "50c0008dba85a84722678bf6a58e74a13488ddf6+d1fba762150c532c",
+  "lines": 70,
+  "serves": "slimfit#346",
+  "considered": "Reusing Firsts::of's place matching (moved to place/same_mutant, shared by of, unrun and with_gone), mutants::listed for the names (no second lister), and the existing Pick, Record and Rate shapes with one gone field rather than a new MutantStatus",
+  "reviewer": "codex:01a27586-4e8b-7640-9af5-91492bb1a9bd:default",
+  "author": "claude-code:b173238f-d264-510c-9a5c-740bf7411270:opus",
+  "cut": "In crates/slimfit-service/src/measure.rs and measure/mutants.rs, have measure::listed call the existing mutants::listed and project its candidate names there, deleting the forwarding names function. In crates/slimfit-service/src/model.rs, add Pick::new(name, why) with empty outcomes and gone set to false, then reuse it in measure.rs, measure/mutants.rs, measure/sample.rs, landing.rs and lib.rs to remove repeated initializers. In landing.rs, let unrun borrow its entries from Firsts and copy only the name and reason of a pick actually recorded as gone. Workspace access was unavailable, so I reviewed the supplied diff.",
+  "answer": "Made all three: measure::listed now projects mutants::listed's candidates and the forwarding names fn is deleted; Pick::new replaces the eight repeated initializers; unrun borrows (&str, &str, &First) from Firsts and with_gone copies only a gone pick's name and why. Growth went from 85 to 70 net; the rest is the gone logic, its test and the help."
+}

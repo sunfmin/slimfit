@@ -47,13 +47,7 @@ impl Mutants {
         if names.is_empty() {
             return Ok(Mutants::None);
         }
-        Ok(Mutants::Picks(
-            names
-                .into_iter()
-                .zip(why)
-                .map(|(name, why)| Pick { name, why, outcome: None, first_outcome: None })
-                .collect(),
-        ))
+        Ok(Mutants::Picks(names.into_iter().zip(why).map(|(name, why)| Pick::new(name, why)).collect()))
     }
 }
 
@@ -138,7 +132,12 @@ pub fn candidates(repo: &Path, cfg: &Config, tree: &landing::Tree) -> Result<BTr
 /// files that add a source line, as a diff the tool lists the mutants of,
 /// and the lines the tests it removes ran. Refuses with no
 /// branch to land on, rather than list more than the change.
-fn listed(repo: &Path, cfg: &Config, tree: &landing::Tree, scratch: &Path) -> Result<BTreeMap<String, Listed>> {
+pub(super) fn listed(
+    repo: &Path,
+    cfg: &Config,
+    tree: &landing::Tree,
+    scratch: &Path,
+) -> Result<BTreeMap<String, Listed>> {
     let Some(l) = tree.landing(repo, &cfg.check)? else {
         return Err(fault(
             format!(
@@ -741,10 +740,7 @@ mod t {
     }
 
     fn picks(names: &[&str]) -> Vec<Pick> {
-        names
-            .iter()
-            .map(|n| Pick { name: n.to_string(), why: String::new(), outcome: None, first_outcome: None })
-            .collect()
+        names.iter().map(|n| Pick::new(*n, "")).collect()
     }
 
     const CORNER: &str = "src/lib.rs:13:5: replace corner -> Point with Default::default()";
