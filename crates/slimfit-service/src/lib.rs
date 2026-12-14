@@ -119,6 +119,7 @@ pub fn manual(help: agent_help::Help) -> agent_help::Help {
         .constant("MEASURE_REFUSALS", measure::refusals_help())
         .constant("CACHE_PITFALL", measure::CACHE_HELP)
         .constant("PRESETS", preset::table())
+        .constant("TYPESCRIPT_TEST", Preset::Typescript.suite().test_command)
         .constant("SUITE_FIELDS", preset::fields())
 }
 
