@@ -1092,12 +1092,15 @@ fn xcodegen(sub: &str, args: &[String], dir: &Path) -> Result<Work, Refusal> {
     if !dir.join("project.yml").is_file() {
         return Err("No project spec found at project.yml".into());
     }
-    let project = dir.join(XCODE_PROJECT);
-    let prepare: Box<dyn FnOnce()> = Box::new(move || {
-        std::fs::create_dir_all(&project).unwrap();
-        std::fs::write(project.join("project.pbxproj"), "").unwrap();
-    });
-    Ok(Work { prepare: vec![prepare], ..Work::default() })
+    Ok(Work { prepare: vec![empty(dir.join(XCODE_PROJECT).join("project.pbxproj"))], ..Work::default() })
+}
+
+/// Writes an empty file at `path`, and the directories it is in.
+fn empty(path: PathBuf) -> Box<dyn FnOnce()> {
+    Box::new(move || {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    })
 }
 
 /// `xcodebuild -project <p> -scheme <s> -destination <d> -derivedDataPath <dir>
@@ -1115,28 +1118,18 @@ fn xcodebuild(args: &[String], dir: &Path) -> Result<Work, Refusal> {
         return Err("no -enableCodeCoverage YES".into());
     }
     let derived = dir.join(need(args, "-derivedDataPath")?).join("Build");
-    let bundle = derived.join("Products/Debug/CalcTests.xctest/Contents/MacOS");
+    let binary = derived.join("Products/Debug/CalcTests.xctest/Contents/MacOS/CalcTests");
     match args.last().map(String::as_str) {
-        Some("build-for-testing") => {
-            let prepare: Box<dyn FnOnce()> = Box::new(move || {
-                std::fs::create_dir_all(&bundle).unwrap();
-                std::fs::write(bundle.join("CalcTests"), "").unwrap();
-            });
-            Ok(Work { prepare: vec![prepare], ..Work::default() })
-        }
+        Some("build-for-testing") => Ok(Work { prepare: vec![empty(binary)], ..Work::default() }),
         Some("test-without-building") => {
-            if !bundle.join("CalcTests").is_file() {
+            if !binary.is_file() {
                 return Err("There are no test bundles available to test.".into());
             }
             let result = dir.join(need(args, "-resultBundlePath")?);
             if result.exists() {
                 return Err(format!("Existing file at -resultBundlePath \"{}\"", result.display()));
             }
-            let prepare: Box<dyn FnOnce()> = Box::new(move || {
-                let profile = derived.join("ProfileData/00006050-001A21422604C01C");
-                std::fs::create_dir_all(&profile).unwrap();
-                std::fs::write(profile.join("Coverage.profdata"), "").unwrap();
-            });
+            let prepare = empty(derived.join("ProfileData/00006050-001A21422604C01C/Coverage.profdata"));
             // The result bundle, a file standing for its directory, is its report.
             Ok(Work { prepare: vec![prepare], files: vec![(result, String::new())], ..Work::default() })
         }

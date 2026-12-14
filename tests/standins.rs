@@ -140,9 +140,9 @@ const XCODE: Lang = Lang {
     test_steps: &["xcodegen generate", "xcodebuild test-without-building", "xcrun xcresulttool", "xcrun llvm-cov"],
     runs_tests: "xcodebuild test-without-building",
     reach_steps: &[],
-    // `swiftc` compiles the Swift preset's mutator, which runs it.
-    mutants_tool: "swiftc",
-    mutants_step: "swift-mutants",
+    // The Swift preset's mutator.
+    mutants_tool: SWIFT.mutants_tool,
+    mutants_step: SWIFT.mutants_step,
     source: "Calc/Calc.swift",
     mutates: Some((|s| s.replace("return a + b", "return a + b // a change"), XCODE_PICK)),
 };

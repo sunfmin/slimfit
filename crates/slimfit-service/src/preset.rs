@@ -169,16 +169,7 @@ impl Preset {
                      \"$bin/Contents/MacOS/$(basename \"$bin\" .xctest)\" > \"$SLIMFIT_OUT/lcov.info\"; exit $rc"
                 ),
                 tests_report: report(TestsFormat::Junit, "$SLIMFIT_OUT/xunit*.xml"),
-                // The mutator is written out and compiled, then run; the flags slimfit gives follow.
-                mutants_command: format!(
-                    "d=\"$SLIMFIT_OUT/swift-mutants\"; mkdir -p \"$d\" && cat > \"$d/main.swift\" <<'DRIVER'\n{SWIFT_MUTANTS}DRIVER\n\
-                     (cd \"$d\" && swiftc -swift-version {SWIFT_MUTANTS_SWIFT} -o swift-mutants main.swift) && \
-                     \"$d/swift-mutants\" --output \"$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}\""
-                ),
-                mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}")),
-                mutants_diff_flag: "--in-diff".into(),
-                mutants_pick_flag: "-F".into(),
-                ..base(&["Sources/**/*.swift"], &["Tests/**"])
+                ..swift_mutants("", "", base(&["Sources/**/*.swift"], &["Tests/**"]))
             },
             Preset::Xcode => {
                 let script = XCODE_SCRIPT.replace("{XCODEBUILD}", &XCODEBUILD.replace("{XCODE_DERIVED}", XCODE_DERIVED));
@@ -190,18 +181,13 @@ impl Preset {
                         .replace("{XCRESULT_TESTS}", XCRESULT_TESTS)
                         .replace("{XCODE_DERIVED}", XCODE_DERIVED),
                     tests_report: report(TestsFormat::XcresultTests, &format!("$SLIMFIT_OUT/{XCRESULT_TESTS}")),
-                    // The Swift preset's mutator, building and testing with xcodebuild
-                    // in its copy, whose own build directory stays warm.
-                    mutants_command: format!(
-                        "{script}d=\"$SLIMFIT_OUT/swift-mutants\"; mkdir -p \"$d\" && cat > \"$d/main.swift\" <<'DRIVER'\n{SWIFT_MUTANTS}DRIVER\n\
-                         (cd \"$d\" && swiftc -swift-version {SWIFT_MUTANTS_SWIFT} -o swift-mutants main.swift) && \
-                         \"$d/swift-mutants\" --build \"sh '$x' build-for-testing\" --test \"sh '$x' test-without-building\" \
-                         --output \"$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}\""
-                    ),
-                    mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}")),
-                    mutants_diff_flag: "--in-diff".into(),
-                    mutants_pick_flag: "-F".into(),
-                    ..base(&["**/*.swift"], &["**/*Tests/**", "Tests/**"])
+                    // Its mutants build and test with xcodebuild in the mutator's copy,
+                    // whose own build directory stays warm.
+                    ..swift_mutants(
+                        &script,
+                        "--build \"sh '$x' build-for-testing\" --test \"sh '$x' test-without-building\" ",
+                        base(&["**/*.swift"], &["**/*Tests/**", "Tests/**"]),
+                    )
                 }
             }
             Preset::Kotlin => Suite {
@@ -390,6 +376,22 @@ const RUST_MUTANTS: &str = "{RUST_ARGS}eval \"set -- $test\" && n=$# && \
     cargo mutants --workspace --test-workspace=true --no-shuffle --test-tool nextest --baseline skip \
     ${SLIMFIT_SELECT:+--timeout 14400} \
     --output \"$SLIMFIT_OUT\" \"$@\"";
+
+/// `suite` with the Swift mutator as its mutants tool (ADR 0020), written out
+/// after `prefix` and compiled, then run with `args`; the flags slimfit gives follow.
+fn swift_mutants(prefix: &str, args: &str, suite: Suite) -> Suite {
+    Suite {
+        mutants_command: format!(
+            "{prefix}d=\"$SLIMFIT_OUT/swift-mutants\"; mkdir -p \"$d\" && cat > \"$d/main.swift\" <<'DRIVER'\n{SWIFT_MUTANTS}DRIVER\n\
+             (cd \"$d\" && swiftc -swift-version {SWIFT_MUTANTS_SWIFT} -o swift-mutants main.swift) && \
+             \"$d/swift-mutants\" {args}--output \"$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}\""
+        ),
+        mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}")),
+        mutants_diff_flag: "--in-diff".into(),
+        mutants_pick_flag: "-F".into(),
+        ..suite
+    }
+}
 
 fn strings(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()

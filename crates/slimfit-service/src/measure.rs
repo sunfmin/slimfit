@@ -480,16 +480,16 @@ fn expand(pattern: &str) -> Result<Vec<PathBuf>> {
 /// path suffix.
 pub struct Resolver {
     repo: String,
-    /// The repository's real path, where it is reached through a link: a
-    /// tool may name its files by either (xcodebuild by `/tmp`, not `/private/tmp`).
-    real: Option<String>,
+    /// The repository's real path: a tool may name its files through a link
+    /// (xcodebuild by `/tmp`, not `/private/tmp`).
+    real: String,
     files: Vec<String>,
 }
 
 impl Resolver {
     pub fn new(repo: &Path, totals: &Totals) -> Self {
         let dir = |p: &Path| format!("{}/", p.to_string_lossy());
-        let real = repo.canonicalize().ok().map(|r| dir(&r)).filter(|r| *r != dir(repo));
+        let real = repo.canonicalize().map_or_else(|_| dir(repo), |r| dir(&r));
         Self { repo: dir(repo), real, files: totals.files.keys().cloned().collect() }
     }
 
@@ -504,7 +504,7 @@ impl Resolver {
         let p = crate::workspace::fold(Path::new(p)).to_string_lossy().into_owned();
         let real = || {
             let r = std::fs::canonicalize(&p).ok()?.to_string_lossy().into_owned();
-            Some(r.strip_prefix(&self.repo).or_else(|| r.strip_prefix(self.real.as_deref()?))?.to_string())
+            Some(r.strip_prefix(&self.real)?.to_string())
         };
         let p = match p.strip_prefix(&self.repo) {
             Some(inside) => inside.to_string(),
