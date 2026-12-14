@@ -38,6 +38,12 @@
 #                             X.Y.Z+<commits>.g<commit>[.dirty], check the
 #                             formula, publish nothing
 #
+# The formula's desc is Cargo.toml's description, its one home; build (so dry
+# and cut) refuses one that is empty, over 80 characters, starts with the
+# tool's name, says `binary` or `parses a command`, or ends with a period. The
+# formula's first line in its class is `# audience: agent` exactly when
+# skills/slimfit/SKILL.md is here: the owner's global CLAUDE.md lists the tool.
+#
 # DIST names another directory than dist/.
 set -eu
 cd "$(dirname "$0")/.."
@@ -64,10 +70,32 @@ check_tag() {
     case "$1" in v*.*.*.*) usage ;; esac
 }
 
+# desc: Cargo.toml's description, refused unless it is a desc the tap takes.
+desc() {
+    desc=$(sed -n 's/^description = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+    lower=$(printf '%s' "$desc" | tr '[:upper:]' '[:lower:]')
+    why=
+    case "$lower" in
+    "") why="is empty" ;;
+    slimfit*) why="starts with the tool's name" ;;
+    *binary* | *"parses a command"*) why="says how it is built, 'binary' or 'parses a command', not what it does" ;;
+    *.) why="ends with a period" ;;
+    esac
+    [ -n "$why" ] || [ ${#desc} -le 80 ] || why="is ${#desc} characters, over 80"
+    [ -z "$why" ] || {
+        echo "release: Cargo.toml's description '$desc' $why" >&2
+        exit 1
+    }
+}
+
 # build <release or empty> <outdir>: the universal binary and the formula in
 # <outdir>; answers (in $version) the version the binary says. An empty
 # release builds the development form.
 build() {
+    desc
+    audience=
+    [ ! -f skills/slimfit/SKILL.md ] || audience="
+  # audience: agent"
     rustup target add $TARGETS >/dev/null 2>&1 || true
     # build.rs takes a set SLIMFIT_RELEASE, even an empty one, as the version.
     if [ -n "$1" ]; then export SLIMFIT_RELEASE="$1"; else unset SLIMFIT_RELEASE; fi
@@ -91,8 +119,8 @@ build() {
         exit 1
     }
     cat >"$2/slimfit.rb" <<FORMULA
-class Slimfit < Formula
-  desc "Keep a codebase small and its tests few, fast and strong"
+class Slimfit < Formula$audience
+  desc "$desc"
   homepage "$REPO"
   url "@URL@"
   sha256 "@SHA256@"
