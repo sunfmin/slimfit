@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9582,
-      "test_lines": 8981,
-      "tests": 201,
+      "prod_lines": 9674,
+      "test_lines": 9161,
+      "tests": 205,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6523,
+      "covered_lines": 6578,
       "uncovered_lines": 39
     }
   },
@@ -221,12 +221,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::doctor::tests::a_missing_tool_is_named_with_its_install",
-      "hash": "3e5873c9ace9b4a5",
-      "reason": "It takes each preset's tool away in turn and asserts the one finding and its install; the stand-ins' hosts lack few of them, and none a JDK alone."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::doctor::tests::a_retired_setting_is_accepted_and_named_by_its_line",
       "hash": "5a0a182bd563aad3",
       "reason": "It asserts a retired setting loads, and is named by its line with its fix; the other asserts the load at which a host is busy."
@@ -296,18 +290,6 @@
       "test": "slimfit-service::select::moon::tests::every_other_moon_is_the_real_one",
       "hash": "22f46f6ea2bb6da1",
       "reason": "It asserts runs_tests' verdict on each argument list and without_shims' PATH; every_preset_through_its_standins runs neither decision with these arguments, so its assertions map to none there; it is a pure millisecond test"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::manual_tests::the_manual_names_the_accept_command_and_the_diff_limited_languages",
-      "hash": "f26613f1050fef3c",
-      "reason": "It asserts the index names the accept command and mutants-scope names the diff-limited languages; help_names_every_output_key_in_order asserts output keys only, so neither assertion maps, and folding these into the key-list test would hide which fact of the manual failed"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::manual_tests::the_config_topic_lists_each_presets_markers_and_globs",
-      "hash": "ab3db3ffaf590b90",
-      "reason": "It asserts the config topic's preset rows (go's and moonbit's markers and globs, the excludes line); a_failure_names_every_fault_with_its_fix checks command-line faults, a setup that shares nothing with it, so nothing maps"
     },
     {
       "suite": "rust",
@@ -524,6 +506,24 @@
       "test": "slimfit-service::select::tests::plans_each_listed_functions_tests",
       "hash": "2e2618e34fa38927",
       "reason": "It asserts in milliseconds which tests plan assigns to each listed function (const fn and an unnamed function unknown, each timeout from its duration); every_preset_through_its_standins is the slow integration run of the binary and asserts no plan's functions or timeouts"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::doctor::tests::a_missing_tool_is_named_with_its_install",
+      "hash": "77d1139330d01b86",
+      "reason": "It takes each preset's tool away in turn and asserts the one finding and its install; the stand-ins' hosts lack few of them, and none a JDK alone."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::manual_tests::the_manual_names_the_accept_command_and_the_diff_limited_languages",
+      "hash": "1a78d543a1be242f",
+      "reason": "It asserts the index names the accept command and mutants-scope names the diff-limited languages; help_names_every_output_key_in_order asserts output keys only, so neither assertion maps, and folding these into the key-list test would hide which fact of the manual failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::manual_tests::the_config_topic_lists_each_presets_markers_and_globs",
+      "hash": "ca18be197e156494",
+      "reason": "It asserts the config topic's preset rows (go's, moonbit's and xcode's markers and globs, the excludes line); a_failure_names_every_fault_with_its_fix checks command-line faults, a setup that shares nothing with it, so nothing maps"
     }
   ],
   "kept_files": [
@@ -713,7 +713,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 71,
-      "test_seconds": 56.903
+      "test_seconds": 64.539
     }
   }
 }

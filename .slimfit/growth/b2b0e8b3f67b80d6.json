@@ -1,0 +1,10 @@
+{
+  "tree": "d360c97a08d2f2298f68c37ead378a97e30e198d+d1fba762150c532c",
+  "lines": 92,
+  "serves": "slimfit#339",
+  "considered": "the Swift preset's command and mutator (now shared through swift_mutants and --build/--test), its xcrun llvm-cov export, a JUnit converter in shell in place of the xcresult-tests reader",
+  "reviewer": "codex:01a2750d-8607-7492-9e8c-36652dcc1eb0:default",
+  "author": "claude-code:9f7c5b3b-b7ec-5260-b578-883c38fd0579:opus",
+  "cut": "In crates/slimfit-service/src/preset.rs, share the Swift mutator command template, report, and flags between Swift and Xcode, passing Xcode's wrapper and build and test arguments into the shared command. In crates/slimfit-service/src/measure.rs, keep the lexical and canonical repository prefixes, then strip the canonical prefix directly on fallback instead of retrying the lexical prefix after canonicalization. In examples/standin/main.rs, reuse one deferred empty-file writer for the fake project, test executable, and coverage profile. In tests/standins.rs, inherit the mutator tool and step from SWIFT.",
+  "answer": "Made all four: swift_mutants() builds both presets' mutants fields; Resolver keeps the real prefix and strips only it after canonicalizing; standin empty() writes the project, the test binary and the profile; XCODE takes SWIFT's mutants_tool and mutants_step. The rest is the preset's own scripts, its tests-report reader and their tests."
+}

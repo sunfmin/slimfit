@@ -1,0 +1,22 @@
+{
+  "tree": "d360c97a08d2f2298f68c37ead378a97e30e198d+d1fba762150c532c",
+  "picker": "codex:01a27503-19be-7153-a35d-e3fbda1c2c83:default",
+  "author": "claude-code:9f7c5b3b-b7ec-5260-b578-883c38fd0579:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/preset.rs:390:9: delete field mutants_diff_flag from struct Suite expression in swift_mutants",
+        "why": "The expected candidate names could also come from filtering the full list in slimfit, leaving the Xcode mutator's missing native diff flag undetected.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/preset.rs:391:9: delete field mutants_pick_flag from struct Suite expression in swift_mutants",
+        "why": "The Xcode test picks both eligible mutants, so it may miss a regression that also runs an eligible mutant the caller omitted.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 111
+}
