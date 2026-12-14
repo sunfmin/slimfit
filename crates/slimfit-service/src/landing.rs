@@ -324,7 +324,7 @@ pub fn remember_firsts(repo: &Path, head: Option<&str>, m: &Measurement) -> Resu
 
 /// A pick run since the last record that the record's own run left out:
 /// its suite, name and first run.
-type Unrun = (String, String, First);
+type Unrun<'a> = (&'a str, &'a str, &'a First);
 
 impl Record {
     /// Sets each pick's `first_outcome`: the first seen of its mutant since
@@ -341,7 +341,7 @@ impl Record {
     /// The picks run since the last record that this record's run left out,
     /// on a commit HEAD still `holds` (not on a branch since left): none for
     /// a record of none picked.
-    fn unrun(&self, firsts: &Firsts, holds: impl Fn(&str) -> bool) -> Vec<Unrun> {
+    fn unrun<'a>(&self, firsts: &'a Firsts, holds: impl Fn(&str) -> bool) -> Vec<Unrun<'a>> {
         if self.none.is_some() {
             return vec![];
         }
@@ -353,7 +353,7 @@ impl Record {
             out.extend(
                 seen.iter()
                     .filter(|(n, f)| !ran(suite, n) && holds(&f.head))
-                    .map(|(n, f)| (suite.clone(), n.clone(), f.clone())),
+                    .map(|(n, f)| (suite.as_str(), n.as_str(), f)),
             );
         }
         out
@@ -366,11 +366,11 @@ impl Record {
     /// copy and left uncommitted.
     fn with_gone(mut self, unrun: Vec<Unrun>, listed: &BTreeMap<String, Vec<String>>) -> Self {
         for (suite, name, first) in unrun {
-            if listed.get(&suite).is_some_and(|ns| ns.iter().any(|n| same_mutant(n, &name))) {
+            if listed.get(suite).is_some_and(|ns| ns.iter().any(|n| same_mutant(n, name))) {
                 continue;
             }
-            let gone = Pick { name, why: first.why, outcome: None, first_outcome: Some(first.outcome), gone: true };
-            self.picks.entry(suite).or_default().push(gone);
+            let gone = Pick { first_outcome: Some(first.outcome), gone: true, ..Pick::new(name, &first.why) };
+            self.picks.entry(suite.to_string()).or_default().push(gone);
         }
         self
     }
@@ -795,16 +795,7 @@ mod t {
         use crate::model::{Mutated, SuiteMeasurement};
         let d = tempfile::tempdir().unwrap();
         let ran = |picks: &[(&str, MutantStatus)]| {
-            let picks = picks
-                .iter()
-                .map(|(n, s)| Pick {
-                    name: n.to_string(),
-                    why: String::new(),
-                    outcome: Some(*s),
-                    first_outcome: None,
-                    gone: false,
-                })
-                .collect();
+            let picks = picks.iter().map(|(n, s)| Pick { outcome: Some(*s), ..Pick::new(*n, "") }).collect();
             let s = SuiteMeasurement {
                 suite: "s".into(),
                 metrics: Default::default(),
@@ -860,19 +851,13 @@ mod t {
             ]),
         )]));
         // Rerun after an edit above moved `g`: only `f` and `h` are left out.
-        let rerun = Pick {
-            name: "a.rs:10:5: replace g with ()".into(),
-            why: "w".into(),
-            outcome: Some(Killed),
-            first_outcome: None,
-            gone: false,
-        };
+        let rerun = Pick { outcome: Some(Killed), ..Pick::new("a.rs:10:5: replace g with ()", "w") };
         let record = Record { picks: BTreeMap::from([("s".into(), vec![rerun])]), ..Default::default() };
         let unrun = record.unrun(&firsts, |c| c == "c");
         // Run on a commit HEAD no longer holds: another change's.
         assert!(record.unrun(&firsts, |_| false).is_empty());
         assert_eq!(
-            unrun.iter().map(|u| u.1.as_str()).collect::<Vec<_>>(),
+            unrun.iter().map(|u| u.1).collect::<Vec<_>>(),
             ["a.rs:12:5: replace h with ()", "a.rs:3:5: replace f with ()"]
         );
         // `f` deleted, `h` still listed: `f` is recorded gone, `h` left out.
@@ -907,7 +892,7 @@ mod t {
     fn a_record_names_its_picks_or_why_none_and_a_picker_other_than_its_author() {
         use crate::model::{Mutated, SuiteMeasurement};
         let m = |picked: bool| {
-            let pick = Pick { name: "n".into(), why: "w".into(), outcome: None, first_outcome: None, gone: false };
+            let pick = Pick::new("n", "w");
             let picks = if picked { vec![pick] } else { vec![] };
             let s = SuiteMeasurement {
                 suite: "s".into(),

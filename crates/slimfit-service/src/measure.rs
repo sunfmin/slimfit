@@ -164,7 +164,8 @@ pub fn current(repo: &Path, tree: &crate::landing::Tree, cfg: &Config, opts: &Op
 /// written in the repo.
 pub fn listed(repo: &Path, tree: &crate::landing::Tree, cfg: &Config) -> Result<BTreeMap<String, Vec<String>>> {
     let scratch = Scratch::new(repo, true)?;
-    mutants::names(repo, cfg, tree, &scratch.0)
+    let listed = mutants::listed(repo, cfg, tree, &scratch.0)?;
+    Ok(listed.into_iter().map(|(s, l)| (s, l.candidates.into_iter().map(|c| c.name).collect())).collect())
 }
 
 fn save(repo: &Path, tree: &crate::landing::Tree, m: &Measurement, fresh: bool) -> Result<()> {
@@ -914,16 +915,7 @@ pub(crate) mod t {
 
     /// Picks, each with a reason.
     pub(crate) fn picks(names: &[&str]) -> Vec<Pick> {
-        names
-            .iter()
-            .map(|n| Pick {
-                name: n.to_string(),
-                why: format!("why {n}"),
-                outcome: None,
-                first_outcome: None,
-                gone: false,
-            })
-            .collect()
+        names.iter().map(|n| Pick::new(*n, format!("why {n}"))).collect()
     }
 
     /// The measurement with `names` picked, and the arguments the mutation

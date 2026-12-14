@@ -2065,8 +2065,7 @@ mod manual_tests {
         assert_eq!(named(crate::listing::ENTRY_HELP), keys(&entry));
         let function = crate::listing::Function { file: "", function: "", mutants: 1, removed: vec![0] };
         assert_eq!(named(crate::listing::FUNCTION_HELP), keys(&function));
-        let pick =
-            model::Pick { name: String::new(), why: String::new(), outcome: None, first_outcome: None, gone: false };
+        let pick = model::Pick::new("", "");
         assert_eq!(named(model::PICK_HELP)[..3], keys(&pick)[..]);
         let check = slimfit::help().command_help(&["check"]).unwrap();
         assert!(check.contains(crate::listing::ENTRY_HELP) && check.contains(model::PICK_HELP), "{check}");

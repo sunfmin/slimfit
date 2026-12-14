@@ -171,6 +171,13 @@ pub struct Pick {
     pub gone: bool,
 }
 
+impl Pick {
+    /// A pick not run yet.
+    pub fn new(name: impl Into<String>, why: impl Into<String>) -> Self {
+        Pick { name: name.into(), why: why.into(), outcome: None, first_outcome: None, gone: false }
+    }
+}
+
 /// What a [`Pick`] prints, as the command pages name it.
 pub const PICK_HELP: &str = "each with `name`, `why` (the reason it was picked) and `outcome` (`killed`, \
      `survived` or `unviable`; `null` when the run reported none), and in a record `first_outcome` (its outcome on the first run of the change, before a survivor was answered; absent in records from before it was kept) and `gone: true` when its code was deleted since that first run (then `outcome` is `null`)";
