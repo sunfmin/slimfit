@@ -132,6 +132,20 @@ const SWIFT: Lang = Lang {
     source: "Sources/Calc/Calc.swift",
     mutates: Some((|s| s.replace("return a + b", "return a + b // a change"), SWIFT_PICK)),
 };
+const XCODE: Lang = Lang {
+    name: "xcode",
+    test_tools: &["xcodebuild", "xcodegen", "xcrun"],
+    // Each xcodebuild generates the project from `project.yml` first.
+    build_steps: &["xcodegen generate", "xcodebuild build-for-testing"],
+    test_steps: &["xcodegen generate", "xcodebuild test-without-building", "xcrun xcresulttool", "xcrun llvm-cov"],
+    runs_tests: "xcodebuild test-without-building",
+    reach_steps: &[],
+    // The Swift preset's mutator.
+    mutants_tool: SWIFT.mutants_tool,
+    mutants_step: SWIFT.mutants_step,
+    source: "Calc/Calc.swift",
+    mutates: Some((|s| s.replace("return a + b", "return a + b // a change"), XCODE_PICK)),
+};
 const PYTHON: Lang = Lang {
     name: "python",
     test_tools: &["uv"],
@@ -162,8 +176,21 @@ const MOONBIT: Lang = Lang {
 
 /// The tools the stand-in binary answers to, and what slimfit and the
 /// presets' shell lines need from the host.
-const STANDINS: &[&str] =
-    &["cargo", "cargo-nextest", "llvm-profdata", "llvm-cov", "go", "swift", "swiftc", "xcrun", "npx", "uv", "moon"];
+const STANDINS: &[&str] = &[
+    "cargo",
+    "cargo-nextest",
+    "llvm-profdata",
+    "llvm-cov",
+    "go",
+    "swift",
+    "swiftc",
+    "xcrun",
+    "xcodebuild",
+    "xcodegen",
+    "npx",
+    "uv",
+    "moon",
+];
 const HOST: &[&str] = &[
     "sh", "git", "find", "head", "basename", "mv", "cat", "sed", "grep", "xargs", "getconf", "cut", "sort", "mkdir",
     "nice",
@@ -393,6 +420,7 @@ fn every_preset_through_its_standins() {
 
     go();
     swift();
+    xcode();
     python();
     moonbit();
     redundant_test_walk();
@@ -633,10 +661,10 @@ fn faults_reach_the_agent(s: &Sample, lang: &Lang) {
     s.fault(mutants, None);
     // cargo's `nextest` writes nothing: `cargo-nextest` does. Nor does
     // `moon coverage clean`, which only deletes the last run's data, or
-    // `moon test --dry-run`, which only prints its plan.
-    for step in
-        lang.test_steps.iter().filter(|s| !["cargo nextest", "moon coverage clean", "moon test --dry-run"].contains(*s))
-    {
+    // `moon test --dry-run`, which only prints its plan, or `xcodegen
+    // generate`, which writes the project.
+    let writes_none = ["cargo nextest", "moon coverage clean", "moon test --dry-run", "xcodegen generate"];
+    for step in lang.test_steps.iter().filter(|s| !writes_none.contains(*s)) {
         s.fault(step, no_report);
         s.error(
             args,
@@ -1579,6 +1607,41 @@ fn swift() {
     let recorded = s.ok(&["record-mutants", "--picker", "p:1:m", "--author", "a:2:m"]);
     let records = std::fs::read_dir(s.repo.join(".slimfit/mutants")).unwrap().count();
     assert_eq!(records, 1, "{recorded:#}");
+}
+
+/// A change's mutants of the Xcode sample's real list (the Swift sample's
+/// code, at XcodeGen's layout): its tests catch the first, and miss the second.
+const XCODE_PICK: &str = "Calc/Calc.swift:2:14: replace + with - in add";
+const XCODE_SURVIVOR: &str = "Calc/Calc.swift:11:47: replace >= with <= in isAdult";
+
+/// The Xcode sample: XcodeGen's `project.yml`, no `Package.swift`. `init`
+/// finds it and measures it through xcodebuild; a change's mutants are the
+/// Swift mutator's, run by name with xcodebuild building and testing.
+fn xcode() {
+    let s = Sample::new(&XCODE);
+    measures_through_its_tools(&s, &XCODE, false);
+    assert!(s.read("slimfit.toml").contains("preset = \"xcode\""), "{}", s.read("slimfit.toml"));
+    git(&s.repo, &["commit", "-qam", "measured"]);
+    git(&s.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    s.take();
+    faults_reach_the_agent(&s, &XCODE);
+    let source = s.repo.join(XCODE.source);
+    let changed = std::fs::read_to_string(&source).unwrap().replace("age >= 18 }", "age >= 18 } // a change");
+    std::fs::write(&source, changed).unwrap();
+    let listed = s.ok(&["check", "--mutants"]);
+    let names: Vec<&str> =
+        listed["candidates"]["xcode"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, [XCODE_PICK, XCODE_SURVIVOR], "{listed:#}");
+    let (code, check, _) =
+        s.slimfit(&["check", "--mutants", XCODE_PICK, XCODE_SURVIVOR, "--why", "the sum", "the bound"]);
+    let outcomes: Vec<&str> =
+        check["mutated"]["xcode"]["picks"].as_array().unwrap().iter().map(|p| p["outcome"].as_str().unwrap()).collect();
+    assert_eq!((code, outcomes), (1, vec!["killed", "survived"]), "{check:#}");
+    // The mutator builds and tests each mutant with the preset's xcodebuild.
+    let run = s.take().into_iter().rfind(|c| c.step == XCODE.mutants_step).unwrap();
+    let at = |flag: &str| run.args.iter().position(|a| a == flag).map(|i| run.args[i + 1].clone());
+    assert!(at("--build").unwrap().ends_with("xcodebuild.sh' build-for-testing"), "{:?}", run.args);
+    assert!(at("--test").unwrap().ends_with("xcodebuild.sh' test-without-building"), "{:?}", run.args);
 }
 
 /// Go's sample also: a command line the tool would not take is refused by

@@ -148,6 +148,8 @@ const fn tool(needle: &'static str, exe: Option<&'static str>, install: &'static
 const GO_INSTALL: &str = "`brew install go`";
 /// Swift, for its tests and the mutator its preset compiles.
 const SWIFT_INSTALL: &str = "install Xcode, or a Swift toolchain from swift.org";
+/// Xcode, for an Xcode project's tests: Command Line Tools have no `xcodebuild`.
+const XCODE_INSTALL: &str = "install Xcode from the App Store, then `xcode-select -s /Applications/Xcode.app`";
 
 const TOOLS: &[Tool] = &[
     tool("cargo ", Some("cargo"), "install Rust: `curl https://sh.rustup.rs -sSf | sh`"),
@@ -160,6 +162,7 @@ const TOOLS: &[Tool] = &[
     tool("swift test", Some("swift"), SWIFT_INSTALL),
     // The Swift preset's mutator, compiled from source (ADR 0020).
     tool("swiftc ", Some("swiftc"), SWIFT_INSTALL),
+    tool("xcodebuild ", Some("xcodebuild"), XCODE_INSTALL),
     tool("npx ", Some("npx"), "install Node.js: `brew install node`"),
     tool("uv run", Some("uv"), "`brew install uv`"),
     tool("moon ", Some("moon"), "install MoonBit: `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash`"),
@@ -730,8 +733,14 @@ mod tests {
         assert_eq!(named, ["cargo-llvm-cov", "cargo-nextest", "cargo-mutants"], "{f:#?}");
         assert!(f[0].what.contains("test command") && f[2].what.contains("mutants command"), "{f:#?}");
         assert!(f[0].fix.contains("cargo install cargo-llvm-cov"), "{f:#?}");
-        let presets =
-            [("go", "go"), ("swift", "swiftc"), ("kotlin", "a JDK"), ("moonbit", "moon"), ("moonbit", "turtles")];
+        let presets = [
+            ("go", "go"),
+            ("swift", "swiftc"),
+            ("xcode", "xcodebuild"),
+            ("kotlin", "a JDK"),
+            ("moonbit", "moon"),
+            ("moonbit", "turtles"),
+        ];
         for (preset, missing) in presets {
             let r = repo(&[(config::FILE, &format!("[[suite]]\nname = \"s\"\npreset = \"{preset}\"\n"))]);
             let bin = every_tool();

@@ -1,7 +1,7 @@
 //! Stand-ins for the tools slimfit drives, for slimfit's own tests: one
 //! binary, linked under each tool's name (`cargo`, `cargo-nextest`,
-//! `llvm-profdata`, `llvm-cov`, `go`, `swift`, `swiftc`, `xcrun`, `npx`,
-//! `gradlew`, `uv`, `moon`) into a directory placed
+//! `llvm-profdata`, `llvm-cov`, `go`, `swift`, `swiftc`, `xcrun`,
+//! `xcodebuild`, `xcodegen`, `npx`, `gradlew`, `uv`, `moon`) into a directory placed
 //! first on PATH, under a Go test binary's (`<package>.test`) where `go
 //! test -c` builds one, and under the Go and Swift presets' mutators
 //! (`go-mutants`, `swift-mutants`) where `go build` and `swiftc` build them. It reads the arguments as the real tool does, refuses
@@ -123,6 +123,8 @@ fn main() {
         t if t.ends_with(".test") => format!("{t} {}", args.first().map_or("", |a| a.split('=').next().unwrap_or(""))),
         "uv" => format!("uv {}", uv_program(args).map(|(p, _)| p).unwrap_or_default()),
         "moon" => moon_step(args),
+        // Its action comes last, after the values of its options.
+        "xcodebuild" => format!("xcodebuild {}", args.last().map_or("", String::as_str)),
         _ => format!("{tool} {sub}"),
     };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from);
@@ -143,6 +145,8 @@ fn main() {
         "swiftc" => swiftc(args),
         "swift-mutants" => mutator(args, &dir, &state.reports, SWIFT_MUTANTS_OUTCOMES),
         "xcrun" => xcrun(args, &dir),
+        "xcodebuild" => xcodebuild(args, &dir),
+        "xcodegen" => xcodegen(&sub, args, &dir),
         "gradlew" => gradlew(args),
         "npx" => npx(&sub, args),
         "uv" => uv(args, &dir, &state.reports, !state.copy_fails.is_empty()),
@@ -1053,9 +1057,19 @@ fn swift(sub: &str, args: &[String], dir: &Path) -> Result<Work, Refusal> {
 
 /// `xcrun llvm-cov export -format=lcov -instr-profile=<p> <binary>`: the
 /// LCOV on stdout, when the profile and the binary exist.
+/// `xcrun xcresulttool get test-results tests --compact --path <bundle>`:
+/// the tests' JSON on stdout, when the result bundle exists.
 fn xcrun(args: &[String], dir: &Path) -> Result<Work, Refusal> {
+    if args.starts_with(&["xcresulttool", "get", "test-results", "tests"].map(String::from)) {
+        has(args, "--compact")?;
+        let bundle = need(args, "--path")?;
+        if !dir.join(&bundle).exists() {
+            return Err(format!("Error: File or directory doesn't exist at path: {bundle}."));
+        }
+        return Ok(Work { stdout: Some(XCRESULT_TESTS.into()), ..Work::default() });
+    }
     if args.first().map(String::as_str) != Some("llvm-cov") || args.get(1).map(String::as_str) != Some("export") {
-        return Err("only `xcrun llvm-cov export` stands in".into());
+        return Err("only `xcrun llvm-cov export` and `xcrun xcresulttool get test-results tests` stand in".into());
     }
     has(args, "-format=lcov")?;
     let profile = need(args, "-instr-profile")?;
@@ -1066,6 +1080,61 @@ fn xcrun(args: &[String], dir: &Path) -> Result<Work, Refusal> {
         }
     }
     Ok(Work { stdout: Some("lcov.info".into()), ..Work::default() })
+}
+
+/// The sample's project, as `xcodegen generate` writes it from `project.yml`.
+const XCODE_PROJECT: &str = "Calc.xcodeproj";
+
+/// `xcodegen generate --quiet`: the project of `project.yml`.
+fn xcodegen(sub: &str, args: &[String], dir: &Path) -> Result<Work, Refusal> {
+    sub_is(sub, "generate")?;
+    has(args, "--quiet")?;
+    if !dir.join("project.yml").is_file() {
+        return Err("No project spec found at project.yml".into());
+    }
+    Ok(Work { prepare: vec![empty(dir.join(XCODE_PROJECT).join("project.pbxproj"))], ..Work::default() })
+}
+
+/// Writes an empty file at `path`, and the directories it is in.
+fn empty(path: PathBuf) -> Box<dyn FnOnce()> {
+    Box::new(move || {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    })
+}
+
+/// `xcodebuild -project <p> -scheme <s> -destination <d> -derivedDataPath <dir>
+/// -enableCodeCoverage YES ... <action>`: `build-for-testing` builds the
+/// test bundle; `test-without-building -resultBundlePath <bundle>` runs the
+/// bundle built, writing the result bundle and the coverage profile.
+fn xcodebuild(args: &[String], dir: &Path) -> Result<Work, Refusal> {
+    let project = need(args, "-project")?;
+    if !dir.join(&project).join("project.pbxproj").is_file() {
+        return Err(format!("'{project}' does not exist."));
+    }
+    need(args, "-scheme")?;
+    need(args, "-destination")?;
+    if value(args, "-enableCodeCoverage").as_deref() != Some("YES") {
+        return Err("no -enableCodeCoverage YES".into());
+    }
+    let derived = dir.join(need(args, "-derivedDataPath")?).join("Build");
+    let binary = derived.join("Products/Debug/CalcTests.xctest/Contents/MacOS/CalcTests");
+    match args.last().map(String::as_str) {
+        Some("build-for-testing") => Ok(Work { prepare: vec![empty(binary)], ..Work::default() }),
+        Some("test-without-building") => {
+            if !binary.is_file() {
+                return Err("There are no test bundles available to test.".into());
+            }
+            let result = dir.join(need(args, "-resultBundlePath")?);
+            if result.exists() {
+                return Err(format!("Existing file at -resultBundlePath \"{}\"", result.display()));
+            }
+            let prepare = empty(derived.join("ProfileData/00006050-001A21422604C01C/Coverage.profdata"));
+            // The result bundle, a file standing for its directory, is its report.
+            Ok(Work { prepare: vec![prepare], files: vec![(result, String::new())], ..Work::default() })
+        }
+        a => Err(format!("no action {a:?}")),
+    }
 }
 
 /// `./gradlew <task>...`: each task's report where its plugin writes it.

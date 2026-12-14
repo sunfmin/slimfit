@@ -1,0 +1,70 @@
+{
+  "outcomes" : [
+    {
+      "scenario" : "Baseline",
+      "summary" : "Success"
+    },
+    {
+      "scenario" : {
+        "Mutant" : {
+          "file" : "Calc/Calc.swift",
+          "function" : {
+            "function_name" : "add",
+            "span" : {
+              "end" : {
+                "line" : 3
+              },
+              "start" : {
+                "line" : 1
+              }
+            }
+          },
+          "genre" : "SwiftMutants",
+          "name" : "Calc/Calc.swift:2:14: replace + with - in add",
+          "replacement" : "-",
+          "span" : {
+            "end" : {
+              "line" : 2
+            },
+            "start" : {
+              "column" : 14,
+              "line" : 2
+            }
+          }
+        }
+      },
+      "summary" : "CaughtMutant"
+    },
+    {
+      "scenario" : {
+        "Mutant" : {
+          "file" : "Calc/Calc.swift",
+          "function" : {
+            "function_name" : "isAdult",
+            "span" : {
+              "end" : {
+                "line" : 11
+              },
+              "start" : {
+                "line" : 11
+              }
+            }
+          },
+          "genre" : "SwiftMutants",
+          "name" : "Calc/Calc.swift:11:47: replace >= with <= in isAdult",
+          "replacement" : "<=",
+          "span" : {
+            "end" : {
+              "line" : 11
+            },
+            "start" : {
+              "column" : 47,
+              "line" : 11
+            }
+          }
+        }
+      },
+      "summary" : "MissedMutant"
+    }
+  ]
+}

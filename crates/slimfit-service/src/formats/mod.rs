@@ -26,6 +26,10 @@ pub enum TestsFormat {
     /// line per test, `[<module>] test <file>:<line> ("<name>") ok` (or
     /// `failed: …`), is read. It gives no test's time.
     MoonTest,
+    /// `xcrun xcresulttool get test-results tests`: an Xcode result bundle's
+    /// tests (XCTest's and Swift Testing's), as JSON. A test is
+    /// `<bundle>/<its identifier>`, as `-only-testing:` names it.
+    XcresultTests,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

@@ -1,0 +1,23 @@
+name: Calc
+options:
+  deploymentTarget:
+    macOS: "14.0"
+targets:
+  Calc:
+    type: library.static
+    platform: macOS
+    sources: [Calc]
+  CalcTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [CalcTests]
+    dependencies:
+      - target: Calc
+schemes:
+  Calc:
+    build:
+      targets:
+        Calc: all
+    test:
+      gatherCoverageData: true
+      targets: [CalcTests]
