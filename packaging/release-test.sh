@@ -12,8 +12,8 @@
 # built; the formula says `# audience: agent` exactly when the skill is here.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-t=$(mktemp -d)
-trap 'rm -rf "$t"' EXIT
+. "$here/../run-tmp.sh"
+t=$TMPDIR
 mkdir -p "$t/bin" "$t/repo/packaging" "$t/repo/skills/slimfit"
 cp "$here/release.sh" "$t/repo/packaging/"
 good="Keeps a codebase small and its tests few, fast and strong"
@@ -52,9 +52,11 @@ mkdir "$t/tap"
 echo binary >"$t/tap/slimfit"
 tar -czf "$t/tap/slimfit.tar.gz" -C "$t/tap" slimfit
 sum=$(shasum -a 256 "$t/tap/slimfit.tar.gz" | cut -d' ' -f1)
+# TMPDIR can contain spaces or other characters reserved in a file URL.
+archive=$(jq -nr --arg path "$t/tap/slimfit.tar.gz" '$path | split("/") | map(@uri) | join("/")')
 formula() {
     printf 'class Slimfit < Formula\n  url "file://%s"\n  sha256 "%s"\n  version "%s"\nend\n' \
-        "$t/tap/slimfit.tar.gz" "$2" "$1" >"$t/gh.formula"
+        "$archive" "$2" "$1" >"$t/gh.formula"
 }
 formula 1.2.3 "$sum"
 # gh: `workflow run` makes run <n+1>, which `run view` reports as $RUN_ENDS,

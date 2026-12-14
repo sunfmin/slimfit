@@ -28,6 +28,6 @@ limit = 2700
 # gates. Measured cold, at load 18-25: `slimfit next --all` 113s wall.
 # `agent-cli next --all` on this repo: 0.007s wall, 2026-12-04.
 [idle]
-tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all && truefit next --all && docfit next --all && agent-cli next --all"
+tasks = ". ./run-tmp.sh && slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all && truefit next --all && docfit next --all && agent-cli next --all"
 every = 86400
 limit = 3600

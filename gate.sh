@@ -2,6 +2,7 @@
 # The fast gate: run before every commit.
 set -eu
 cd "$(dirname "$0")"
+. ./run-tmp.sh
 [ -d "$HOME/.cargo/bin" ] && PATH="$HOME/.cargo/bin:$PATH"
 
 cargo fmt --all --check
