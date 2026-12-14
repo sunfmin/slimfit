@@ -693,7 +693,10 @@ fn reached(
         };
         match &t.functions {
             Some(names) => names.iter().filter_map(|n| at.get(n.as_str())).for_each(|(f, l)| ran(f, *l)),
-            None => every.iter().for_each(|(f, l)| ran(f, *l)),
+            None => {
+                every.iter().for_each(|(f, l)| ran(f, *l));
+                reach.unreadable.insert(i);
+            }
         }
         let mut lines: BTreeMap<String, Vec<u32>> = BTreeMap::new();
         for (raw, ls) in &t.lines {
@@ -1161,7 +1164,7 @@ pub(crate) mod t {
 
     /// Every function of a source file's coverage is keyed by its first
     /// line, with the tests that ran it by symbol; a test whose profile was
-    /// unreadable ran them all; test code is left out, of functions and of
+    /// unreadable ran them all, and is named so; test code is left out, of functions and of
     /// lines. A test's own function is found by its path and hashed.
     #[test]
     fn reach_keys_each_source_function_by_its_first_line() {
@@ -1200,6 +1203,7 @@ pub(crate) mod t {
         assert_eq!(reach.functions["src/a.rs"], [(1, vec![0, 1]), (2, vec![1])].into());
         assert_eq!(reach.tests.iter().map(ReachTest::id).collect::<Vec<_>>(), ["calc::tests::t", "calc::y", "calc::z"]);
         let lines = |ls: &[u32]| BTreeMap::from([("src/a.rs".to_string(), ls.to_vec())]);
+        assert_eq!(reach.unreadable, [1].into());
         assert_eq!(reach.lines.unwrap(), [lines(&[1]), BTreeMap::new(), lines(&[2])]);
         let source = reach.tests[0].source.clone().unwrap();
         assert_eq!((source.file.as_str(), source.line), ("src/a.rs", 5));
