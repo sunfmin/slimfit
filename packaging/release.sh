@@ -41,8 +41,10 @@
 # The formula's desc is Cargo.toml's description, its one home; build (so dry
 # and cut) refuses one that is empty, over 80 characters, starts with the
 # tool's name, says `binary` or `parses a command`, or ends with a period. The
-# formula's first line in its class is `# audience: agent` exactly when
+# formula's first lines in its class are `# audience: agent`, then
+# `# agent-when: <the skill's description>`, exactly when
 # skills/slimfit/SKILL.md is here: the owner's global CLAUDE.md lists the tool.
+# Build refuses a skill whose description does not begin with `Use when`.
 #
 # DIST names another directory than dist/.
 set -eu
@@ -88,14 +90,47 @@ desc() {
     }
 }
 
+SKILL=skills/slimfit/SKILL.md
+
+# when: the skill's description, on one line (in $when), refused unless it
+# begins with `Use when`: when an agent should reach for slimfit. The
+# frontmatter's description is on its line, quoted or not, or folded (`>` or
+# `|`) over the indented lines after it, joined by spaces.
+when() {
+    when=$(awk '
+        NR == 1 && $0 == "---" { front = 1; next }
+        front && $0 == "---" { exit }
+        front && folded && /^[ \t]/ { sub(/^[ \t]+/, ""); text = text (text == "" ? "" : " ") $0; next }
+        front && folded { exit }
+        front && /^description:/ {
+            v = $0; sub(/^description:[ \t]*/, "", v)
+            if (v ~ /^[>|][-+]?$/) { folded = 1; next }
+            if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2)
+            text = v; exit
+        }
+        END { print text }
+    ' "$SKILL")
+    case "$when" in
+    "Use when"*) ;;
+    *)
+        echo "release: $SKILL's description does not begin with \`Use when\`, saying when an agent should reach for slimfit: $when" >&2
+        exit 1
+        ;;
+    esac
+}
+
 # build <release or empty> <outdir>: the universal binary and the formula in
 # <outdir>; answers (in $version) the version the binary says. An empty
 # release builds the development form.
 build() {
     desc
     audience=
-    [ ! -f skills/slimfit/SKILL.md ] || audience="
-  # audience: agent"
+    [ ! -f "$SKILL" ] || {
+        when
+        audience="
+  # audience: agent
+  # agent-when: $when"
+    }
     rustup target add $TARGETS >/dev/null 2>&1 || true
     # build.rs takes a set SLIMFIT_RELEASE, even an empty one, as the version.
     if [ -n "$1" ]; then export SLIMFIT_RELEASE="$1"; else unset SLIMFIT_RELEASE; fi

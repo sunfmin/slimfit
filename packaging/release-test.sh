@@ -9,7 +9,9 @@
 # at the formula's sha256, universal and Developer ID signed; a tag it pushed is gone from origin when it ends, and a tag
 # origin already had on HEAD stays. The formula's desc is Cargo.toml's
 # description, and one the tap does not take is refused before anything is
-# built; the formula says `# audience: agent` exactly when the skill is here.
+# built; the formula says `# audience: agent` and `# agent-when:` the skill's
+# description exactly when the skill is here, and refuses a description that
+# does not begin with `Use when`.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../run-tmp.sh"
@@ -18,7 +20,8 @@ mkdir -p "$t/bin" "$t/repo/packaging" "$t/repo/skills/slimfit"
 cp "$here/release.sh" "$t/repo/packaging/"
 good="Keeps a codebase small and its tests few, fast and strong"
 printf '[package]\nname = "slimfit"\ndescription = "%s"\n' "$good" >"$t/repo/Cargo.toml"
-echo skill >"$t/repo/skills/slimfit/SKILL.md"
+when="Use when a task asks to keep a codebase small"
+printf -- '---\nname: slimfit\ndescription: %s\n---\nskill\n' "$when" >"$t/repo/skills/slimfit/SKILL.md"
 cat >"$t/bin/cargo" <<'EOF'
 #!/bin/sh
 # check: each call recorded; one for $CARGO_FAILS fails.
@@ -143,9 +146,16 @@ run_build() { PATH="$t/bin:$PATH" packaging/release.sh build v1.2.3 "$t/built" >
 run_build || fail "build fails"
 grep -qx "  desc \"$good\"" "$t/built/slimfit.rb" || fail "the formula's desc is not Cargo.toml's: $(grep desc "$t/built/slimfit.rb")"
 [ "$(sed -n 2p "$t/built/slimfit.rb")" = "  # audience: agent" ] || fail "the formula's first line in its class is not '# audience: agent'"
+[ "$(sed -n 3p "$t/built/slimfit.rb")" = "  # agent-when: $when" ] || fail "the formula's second line in its class is not '# agent-when: $when'"
+# A skill whose description does not say when: build refuses it, naming the rule.
+cp skills/slimfit/SKILL.md "$t/SKILL.good"
+printf -- '---\nname: slimfit\ndescription: Keeps a codebase small\n---\n' >skills/slimfit/SKILL.md
+if run_build; then fail "build takes a skill whose description does not begin with 'Use when'"; fi
+grep -q 'does not begin with `Use when`' "$t/out" || fail "build does not say the skill's description lacks 'Use when'"
+cp "$t/SKILL.good" skills/slimfit/SKILL.md
 mv skills skills.away
 run_build || fail "build fails without the skill"
-grep -q audience "$t/built/slimfit.rb" && fail "the formula says '# audience: agent' without the skill"
+grep -q -e audience -e agent-when "$t/built/slimfit.rb" && fail "the formula says '# audience: agent' or '# agent-when:' without the skill"
 mv skills.away skills
 # A desc the tap does not take: the dry run refuses it, naming the rule, and builds nothing.
 for bad in "|is empty" "The x binary: parses a command|binary" "slimfit keeps code small|tool's name" \
