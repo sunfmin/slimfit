@@ -1,0 +1,7 @@
+{
+  "tree": "3ef3ed1c90a73a85931f5b8805590da7988e6f84+d1fba762150c532c",
+  "picker": "codex:01a274ff-da03-7142-a4c7-60d2b3ca1da1:default",
+  "author": "claude-code:e47dc083-5e3c-50ec-8e38-b178985f92ee:opus",
+  "none": "The shown assertions already distinguish the buildable mutants by checking both target spellings, mixed targets, a second binary the suite keeps, and an untargeted run.",
+  "added_lines": 32
+}
