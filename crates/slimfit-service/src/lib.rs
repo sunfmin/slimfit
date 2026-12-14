@@ -1120,6 +1120,8 @@ preserve = "Signed amounts"
         let record: Value = serde_json::from_str(&record).unwrap();
         assert_eq!(record["removed_tests"], json!({ "rust": ["src/lib.rs:33: adds_again"] }), "{record:#}");
         assert_eq!(record["picks"]["rust"][0]["outcome"], "killed", "{record:#}");
+        // The survivor of the change left above, run on the same HEAD: the change still lists it, so it is not gone.
+        assert_eq!(record["picks"]["rust"].as_array().unwrap().len(), 1, "{record:#}");
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "b"]);
         let (out, code) = slimfit(repo, "check").unwrap();
