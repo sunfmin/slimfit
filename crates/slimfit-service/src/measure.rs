@@ -508,8 +508,7 @@ impl Resolver {
         };
         let p = match p.strip_prefix(&self.repo) {
             Some(inside) => inside.to_string(),
-            None if p.starts_with('/') => real().unwrap_or(p),
-            None => p,
+            None => real().unwrap_or(p),
         };
         let p = p.as_str();
         if p.starts_with('/') {

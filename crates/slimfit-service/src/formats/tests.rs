@@ -121,11 +121,11 @@ fn xcresult_tests(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
         for n in nodes {
             match n.kind.as_str() {
                 "Test Case" => {
-                    let passed = match n.result.as_deref() {
-                        Some("Skipped") => continue,
-                        Some(r) => r == "Passed" || r == "Expected Failure",
-                        None => false,
-                    };
+                    let result = n.result.as_deref().unwrap_or_default();
+                    if result == "Skipped" {
+                        continue;
+                    }
+                    let passed = result == "Passed" || result == "Expected Failure";
                     let id = format!("{bundle}/{}", n.identifier.as_deref().unwrap_or(&n.name));
                     out.push(TestCase { id, seconds: n.seconds.unwrap_or(0.0), passed, cpu: 0.0 });
                 }
