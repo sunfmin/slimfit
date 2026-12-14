@@ -14,6 +14,9 @@ pub enum Preset {
     Rust,
     Go,
     Swift,
+    /// Swift (or Objective-C) built by an Xcode project, whose tests run
+    /// under `xcodebuild test`: no `Package.swift`.
+    Xcode,
     Kotlin,
     Typescript,
     Python,
@@ -32,6 +35,7 @@ impl Preset {
             Preset::Rust => "Rust",
             Preset::Go => "Go",
             Preset::Swift => "Swift",
+            Preset::Xcode => "Xcode",
             Preset::Kotlin => "Kotlin",
             Preset::Typescript => "TypeScript",
             Preset::Python => "Python",
@@ -39,9 +43,16 @@ impl Preset {
         }
     }
 
-    /// The preset whose project root a file of this name marks.
-    pub fn marked_by(file_name: &str) -> Option<Preset> {
-        MARKERS.iter().find(|(m, _)| *m == file_name).map(|(_, p)| *p)
+    /// The preset whose project root the file at `path` marks, and that
+    /// root: the file's directory, but an Xcode project's (`<name>.xcodeproj/project.pbxproj`)
+    /// is the directory holding the project.
+    pub fn marked_by(path: &str) -> Option<(&str, Preset)> {
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        if name == XCODE_PROJECT_FILE {
+            let (parent, project) = dir.rsplit_once('/').unwrap_or(("", dir));
+            return project.ends_with(".xcodeproj").then_some((parent, Preset::Xcode));
+        }
+        MARKERS.iter().find(|(m, _)| *m == name).map(|(_, p)| (dir, *p))
     }
 
     /// Where the language's tools are looked for after PATH, in order: where
@@ -169,6 +180,30 @@ impl Preset {
                 mutants_pick_flag: "-F".into(),
                 ..base(&["Sources/**/*.swift"], &["Tests/**"])
             },
+            Preset::Xcode => {
+                let script = XCODE_SCRIPT.replace("{XCODEBUILD}", &XCODEBUILD.replace("{XCODE_DERIVED}", XCODE_DERIVED));
+                Suite {
+                    // Builds the tests, coverage on, as the test run then runs them.
+                    build_command: format!("{script}sh \"$x\" build-for-testing"),
+                    test_command: XCODE_TEST
+                        .replace("{XCODE_SCRIPT}", &script)
+                        .replace("{XCRESULT_TESTS}", XCRESULT_TESTS)
+                        .replace("{XCODE_DERIVED}", XCODE_DERIVED),
+                    tests_report: report(TestsFormat::XcresultTests, &format!("$SLIMFIT_OUT/{XCRESULT_TESTS}")),
+                    // The Swift preset's mutator, building and testing with xcodebuild
+                    // in its copy, whose own build directory stays warm.
+                    mutants_command: format!(
+                        "{script}d=\"$SLIMFIT_OUT/swift-mutants\"; mkdir -p \"$d\" && cat > \"$d/main.swift\" <<'DRIVER'\n{SWIFT_MUTANTS}DRIVER\n\
+                         (cd \"$d\" && swiftc -swift-version {SWIFT_MUTANTS_SWIFT} -o swift-mutants main.swift) && \
+                         \"$d/swift-mutants\" --build \"sh '$x' build-for-testing\" --test \"sh '$x' test-without-building\" \
+                         --output \"$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}\""
+                    ),
+                    mutants_report: report(MutantsFormat::CargoMutants, &format!("$SLIMFIT_OUT/{SWIFT_MUTANTS_OUTCOMES}")),
+                    mutants_diff_flag: "--in-diff".into(),
+                    mutants_pick_flag: "-F".into(),
+                    ..base(&["**/*.swift"], &["**/*Tests/**", "Tests/**"])
+                }
+            }
             Preset::Kotlin => Suite {
                 // No daemon: the tests then run in this command's process tree,
                 // where their CPU time is counted (ADR 0010).
@@ -248,6 +283,8 @@ const MARKERS: &[(&str, Preset)] = &[
     ("Cargo.toml", Preset::Rust),
     ("go.mod", Preset::Go),
     ("Package.swift", Preset::Swift),
+    // XcodeGen's spec; a project itself is `<name>.xcodeproj/project.pbxproj`.
+    ("project.yml", Preset::Xcode),
     ("settings.gradle.kts", Preset::Kotlin),
     ("settings.gradle", Preset::Kotlin),
     ("build.gradle.kts", Preset::Kotlin),
@@ -261,7 +298,10 @@ const MARKERS: &[(&str, Preset)] = &[
 /// globs, then the `excludes` they share.
 pub(crate) fn table() -> String {
     let row = |p: &Preset| {
-        let markers: Vec<String> = MARKERS.iter().filter(|(_, q)| q == p).map(|(m, _)| m.to_string()).collect();
+        let mut markers: Vec<String> = MARKERS.iter().filter(|(_, q)| q == p).map(|(m, _)| m.to_string()).collect();
+        if *p == Preset::Xcode {
+            markers.push("*.xcodeproj".into());
+        }
         let (s, name) = (p.suite(), p.language().to_lowercase());
         format!("\n| `{name}` | {} | {} | {} |", quoted(&markers), quoted(&s.sources), quoted(&s.tests))
     };
@@ -311,6 +351,16 @@ const GO_MUTANTS: &str = include_str!("presets/go-mutants.go");
 /// only, compiled with `swiftc`, which takes cargo-mutants' flags and writes
 /// its shapes (ADR 0020, see the program).
 const SWIFT_MUTANTS: &str = include_str!("presets/swift-mutants.swift");
+/// The file of an Xcode project (`<name>.xcodeproj`, a directory) that marks
+/// its root, the directory holding it.
+const XCODE_PROJECT_FILE: &str = "project.pbxproj";
+/// The Xcode preset's `xcodebuild`, which its build, test and mutants
+/// commands each write out, then run with an action.
+const XCODEBUILD: &str = include_str!("presets/xcodebuild.sh");
+const XCODE_SCRIPT: &str = "x=\"$SLIMFIT_OUT/xcodebuild.sh\"; cat > \"$x\" <<'XCODEBUILD'\n{XCODEBUILD}XCODEBUILD\n";
+/// The Xcode preset's test command: the tests' result bundle read by
+/// `xcresulttool`, and the coverage of every binary the build made.
+const XCODE_TEST: &str = include_str!("presets/xcode-test.sh");
 /// The Rust preset's mutants command. cargo-mutants builds each mutant in a
 /// copy of the tree with no `target`, so its first build compiled every
 /// dependency (94-115s on factorium). `cargo llvm-cov show-env` gives the

@@ -259,16 +259,16 @@ impl SuiteConfig {
 }
 
 /// One suite per project root found among `files`: the shallowest marker of
-/// each language wins, and nothing nested under a found root of the same
-/// language starts a second suite.
+/// each language wins, nothing nested under a found root of the same
+/// language starts a second suite, and a Swift package's root starts no
+/// Xcode suite (its tests are the package's).
 pub fn detect(files: &[String]) -> Vec<SuiteConfig> {
     let mut found: Vec<(String, Preset)> = Vec::new();
-    let mut candidates: Vec<(&str, Preset)> = files
+    let marked: Vec<(&str, Preset)> = files.iter().filter_map(|f| Preset::marked_by(f)).collect();
+    let mut candidates: Vec<(&str, Preset)> = marked
         .iter()
-        .filter_map(|f| {
-            let (dir, name) = f.rsplit_once('/').unwrap_or(("", f));
-            Preset::marked_by(name).map(|p| (dir, p))
-        })
+        .copied()
+        .filter(|(dir, p)| *p != Preset::Xcode || !marked.contains(&(dir, Preset::Swift)))
         .filter(|(dir, _)| !dir.split('/').any(|c| c == "node_modules" || c == "testdata"))
         .collect();
     candidates.sort_by_key(|(dir, _)| (dir.matches('/').count() + usize::from(!dir.is_empty()), dir.to_string()));
@@ -404,6 +404,23 @@ mod tests {
         );
     }
 
+    /// XcodeGen's spec or a project marks an Xcode suite at the directory
+    /// holding it, one per root; a Swift package's root is the Swift
+    /// preset's alone.
+    #[test]
+    fn detects_an_xcode_project_beside_no_package() {
+        let found = detect(&files(&[
+            "project.yml",
+            "Calc.xcodeproj/project.pbxproj",
+            "tools/Tool.xcodeproj/project.pbxproj",
+            "pkg/Package.swift",
+            "pkg/Pkg.xcodeproj/project.pbxproj",
+            "misc/project.pbxproj",
+        ]));
+        let got: Vec<(&str, Preset)> = found.iter().map(|s| (s.root.as_str(), s.preset)).collect();
+        assert_eq!(got, vec![(".", Preset::Xcode), ("pkg", Preset::Swift)]);
+    }
+
     /// Every fault of slimfit.toml at once, each with its fix.
     #[test]
     fn load_names_every_fault_with_its_fix() {
@@ -418,7 +435,7 @@ mod tests {
         assert!(f[0].fault.starts_with("cannot read") && f[0].fix.starts_with("`slimfit init` writes it"), "{f:?}");
         let f = faults(Some("[[suite]]\nname = \"a\"\npreset = \"cobol\"\n"));
         assert!(f[0].fault.starts_with("slimfit.toml is not valid") && f[0].fault.contains("cobol"), "{f:?}");
-        assert!(f[0].fix.contains("preset (rust, go, swift, kotlin, typescript, python or moonbit)"), "{f:?}");
+        assert!(f[0].fix.contains("preset (rust, go, swift, xcode, kotlin, typescript, python or moonbit)"), "{f:?}");
         let f = faults(Some("suite = []\n"));
         assert!(f[0].fix.starts_with("add one: `[[suite]]`"), "{f:?}");
         let s = |name: &str, root: &str| format!("[[suite]]\nname = \"{name}\"\npreset = \"go\"\nroot = \"{root}\"\n");

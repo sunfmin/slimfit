@@ -15,6 +15,7 @@ use crate::model::{Measurement, MutantStatus, SuiteMeasurement};
 use crate::preset::Preset;
 use crate::ratchet::{Baseline, check, ratchet};
 use crate::tasks::{TaskKind, of_measurement};
+use crate::tools::XCRESULT_TESTS;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -299,6 +300,47 @@ fn swift_sample() {
     );
     assert_eq!(killed.mutants[0].status, MutantStatus::Killed);
     assert_eq!(killed.mutants[0].file, "Sources/Calc/Calc.swift");
+}
+
+/// The Swift sample's code in XcodeGen's layout, run by `xcodebuild test`:
+/// its tests are xcresulttool's, each under its bundle, and the Swift
+/// mutator lists and runs its mutants as in a package.
+#[test]
+fn xcode_sample() {
+    let s = measure(
+        "xcode",
+        Preset::Xcode,
+        (TestsFormat::XcresultTests, &[XCRESULT_TESTS]),
+        (CoverageFormat::Lcov, &["lcov.info"]),
+        (MutantsFormat::CargoMutants, &["swift-mutants.json"]),
+    );
+    assert_the_five_situations(&s, Preset::Xcode, "Calc/Calc.swift", 11);
+    assert!(s.tests.iter().any(|t| t.id == "CalcTests/CalcTests/testSlow()"), "{:?}", s.tests);
+    let listed = formats::read_mutants_list(&read("xcode", &["mutants.list.json"])[0]).unwrap();
+    let adult = listed.iter().find(|c| c.line == 11).unwrap();
+    assert_eq!(adult.name, "Calc/Calc.swift:11:47: replace >= with <= in isAdult");
+}
+
+/// An Xcode result bundle's tests of each kind, as xcresulttool gives them:
+/// XCTest's and Swift Testing's, a parameterized one once; a skipped test is
+/// left out and an expected failure passes.
+#[test]
+fn xcresult_tests_of_each_outcome() {
+    let tests =
+        formats::read_tests(TestsFormat::XcresultTests, &read("xcode", &["xcresult-tests-outcomes.json"])).unwrap();
+    let got: Vec<(&str, bool)> = tests.iter().map(|t| (t.id.as_str(), t.passed)).collect();
+    let want = [
+        ("CalcTests/CalcTests/testAdds()", true),
+        ("CalcTests/CalcTests/testAddsAgain()", true),
+        ("CalcTests/CalcTests/testIsAdult()", true),
+        ("CalcTests/CalcTests/testSlow()", true),
+        ("CalcTests/MoreTests/testExpectedFailure()", true),
+        ("CalcTests/MoreTests/testFails()", false),
+        ("CalcTests/Clamping/adult()", true),
+        ("CalcTests/Clamping/adults(age:)", true),
+        ("CalcTests/Clamping/fails()", false),
+    ];
+    assert_eq!(got, want, "{tests:?}");
 }
 
 /// moon writes no JUnit: its `-v` line per test is read, with no time, and

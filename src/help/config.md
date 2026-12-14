@@ -43,7 +43,7 @@ root = "server"
 | `build_command` | run first, so the tests' CPU time leaves the build out; empty when the test command builds for itself |
 | `test_command` | runs the tests once, with coverage, and writes the reports below |
 | `test_args` | arguments to the test runner, such as a profile, a filterset or a feature; only the {const:TEST_ARGS_READERS} presets read them, see below |
-| `tests_report` | the tests and their outcomes: a `format` (`junit`, `go-test-json` or `moon-test`) and a `path` |
+| `tests_report` | the tests and their outcomes: a `format` (`junit`, `go-test-json`, `moon-test` or `xcresult-tests`) and a `path` |
 | `coverage_report` | the lines that ran: a `format` (`lcov`, `go-cover`, `jacoco` or `cobertura`) and a `path` |
 | `reach_report` | which functions and lines each test ran, where the test run records it; an empty `path` when it does not |
 | `mutants_command` | the mutation tool's command, to which slimfit adds its flags |
@@ -105,6 +105,18 @@ How each mutant is built, and where, is in [costs](help:costs); what a test or a
 ## Go
 
 The test run is `go test -count=1 -json -coverpkg=./... -coverprofile=… ./...`, then each top-level test again on its own, for its own lines and time (see [costs](help:costs)). It reads no `test_args`. A line is covered when any test of the suite runs it, in whatever package: code asserted only through another package's tests (an API's handlers, a shared test helper) is not uncovered. Each test's own run counts them so too, so a mutant runs the tests of other packages that ran its function, as [mutants scope](help:mutants-scope) says.
+
+## Xcode
+
+For an app or library an Xcode project builds, whose tests run only under `xcodebuild` (no `Package.swift`: a root with one is the Swift preset's alone). Its marker is XcodeGen's `project.yml` or a `<name>.xcodeproj`. It needs Xcode itself (Command Line Tools have no `xcodebuild`), and XcodeGen (`brew install xcodegen`) where `project.yml` is.
+
+- Each command writes `xcodebuild.sh` into `$SLIMFIT_OUT` and runs it with an action. With `project.yml` it first runs `xcodegen generate`, so a gitignored project is made fresh. It then runs `xcodebuild` on the `.xcworkspace` at the root, else the `.xcodeproj`, with the scheme of the same name and `-destination platform=macOS`, into `-derivedDataPath .build/DerivedData` (inside the root, out of every glob), coverage on and `CODE_SIGNING_ALLOWED=NO`.
+- `test_args` are `xcodebuild`'s, in the shell's syntax, after those: `-scheme`, `-workspace` or `-project`, `-destination`, `-testPlan`, `-only-testing:<target>`, `-skip-testing:`, `-configuration Release`, a build setting. Naming one replaces the default. They go to the build, the test run and each mutant's.
+- The build command is `build-for-testing`; the test command `test-without-building` into `$SLIMFIT_OUT/tests.xcresult`. Its tests are what `xcrun xcresulttool get test-results tests` reads from that bundle (the `xcresult-tests` format): each test case, XCTest's or Swift Testing's, named `<bundle>/<class>/<test>()` as `-only-testing:` names it, a skipped one left out, an expected failure passing. Its coverage is `xcrun llvm-cov export` of the run's `Coverage.profdata` over every app's, framework's and test bundle's binary under `.build/DerivedData/Build/Products`, as LCOV.
+- Its mutants are the Swift preset's mutator's, in a copy of the root kept under `$SLIMFIT_OUT`, each built with `build-for-testing` and run with every test by `test-without-building`; the copy keeps its own `.build/DerivedData` warm.
+- The default `sources` are every `.swift` file; its `tests` every `*Tests` directory (`CalcTests/`, `CalcUITests/`) and `Tests/`. A repo whose tests sit elsewhere sets `tests`.
+
+Measured on a sample project (XcodeGen, one static library, one XCTest bundle, 4 tests; Xcode 27.2): `slimfit init` ran build and tests in 12s from a cold `.build` (the build alone took 82s under a load of 227); its `test_seconds` were 0.27, the CPU time of `xcodebuild`'s tree, while one test sleeps 0.6s. `slimfit check --mutants` with two picks took 34s: the copy's cold build and unmutated run, then 16s for both mutants, one killed and one surviving.
 
 ## MoonBit
 

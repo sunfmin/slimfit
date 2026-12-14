@@ -52,6 +52,11 @@ pub const GO_MUTANTS_OUTCOMES: &str = "go-mutants.json";
 /// toolchain (ADR 0020). Where it writes the outcomes, under `$SLIMFIT_OUT`.
 pub const SWIFT_MUTANTS_SWIFT: &str = "5";
 pub const SWIFT_MUTANTS_OUTCOMES: &str = "swift-mutants.json";
+/// The Xcode preset's build directory (`xcodebuild -derivedDataPath`), under
+/// the suite's root, and its tests as `xcresulttool get test-results tests`
+/// gives them, under `$SLIMFIT_OUT`.
+pub const XCODE_DERIVED: &str = ".build/DerivedData";
+pub const XCRESULT_TESTS: &str = "xcresult-tests.json";
 /// The MoonBit preset's reports, under `$SLIMFIT_OUT`: `moon test -v`'s
 /// output (moon writes no JUnit) and `moon coverage report`'s Cobertura.
 pub const MOON_TEST: &str = "moon-test.txt";

@@ -11,6 +11,7 @@ pub fn read(format: TestsFormat, texts: &[String]) -> Result<Vec<TestCase>> {
             TestsFormat::Junit => out.extend(junit(t)?.into_iter().map(TestCase::from)),
             TestsFormat::GoTestJson => go_test_json(t, &mut out)?,
             TestsFormat::MoonTest => out.extend(moon_tests(t).map(|(test, _)| test)),
+            TestsFormat::XcresultTests => xcresult_tests(t, &mut out)?,
         }
     }
     Ok(out)
@@ -91,6 +92,50 @@ fn go_test_json(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
         seen.insert(id.clone(), TestCase { id, seconds, passed, cpu: 0.0 });
     }
     out.extend(seen.into_values());
+    Ok(())
+}
+
+/// Each test case under its bundle, skipped ones left out; an expected
+/// failure (`XCTExpectFailure`) passes. A test case's children (its runs,
+/// arguments, failures) are part of it.
+fn xcresult_tests(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
+    #[derive(serde::Deserialize)]
+    struct Report {
+        #[serde(rename = "testNodes")]
+        nodes: Vec<Node>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Node {
+        name: String,
+        #[serde(rename = "nodeType")]
+        kind: String,
+        #[serde(rename = "nodeIdentifier")]
+        identifier: Option<String>,
+        #[serde(rename = "durationInSeconds")]
+        seconds: Option<f64>,
+        result: Option<String>,
+        #[serde(default)]
+        children: Vec<Node>,
+    }
+    fn walk(nodes: &[Node], bundle: &str, out: &mut Vec<TestCase>) {
+        for n in nodes {
+            match n.kind.as_str() {
+                "Test Case" => {
+                    let passed = match n.result.as_deref() {
+                        Some("Skipped") => continue,
+                        Some(r) => r == "Passed" || r == "Expected Failure",
+                        None => false,
+                    };
+                    let id = format!("{bundle}/{}", n.identifier.as_deref().unwrap_or(&n.name));
+                    out.push(TestCase { id, seconds: n.seconds.unwrap_or(0.0), passed, cpu: 0.0 });
+                }
+                k if k.ends_with("test bundle") => walk(&n.children, &n.name, out),
+                _ => walk(&n.children, bundle, out),
+            }
+        }
+    }
+    let report: Report = serde_json::from_str(text).context("xcresulttool's test results")?;
+    walk(&report.nodes, "", out);
     Ok(())
 }
 

@@ -12,8 +12,10 @@
 // from the package first): an unmutated test run first (its time sets each
 // mutant's timeout), then per mutant a build (one that fails is unviable)
 // and every test. Their outcomes go to `--output` in cargo-mutants'
-// outcomes.json shape.
+// outcomes.json shape. A build and a test run are SwiftPM's, or the shell
+// commands `--build` and `--test` give (the Xcode preset's `xcodebuild`).
 // Usage: swift-mutants --output <file> --in-diff <diff> [--list --json] [-F <re>]...
+//        [--build <sh> --test <sh>]
 import Foundation
 
 struct Mutant {
@@ -301,6 +303,7 @@ func run(_ args: [String], in dir: String, limit: Double? = nil, log: FileHandle
 }
 
 var diffPath = "", output = "", listing = false
+var build = ["swift", "build", "--build-tests"], test = ["swift", "test", "--skip-build"]
 var picks: [NSRegularExpression] = []
 var args = Array(CommandLine.arguments.dropFirst())
 while !args.isEmpty {
@@ -318,6 +321,8 @@ while !args.isEmpty {
         picks.append(r)
     case "--list": listing = true
     case "--json": break
+    case "--build": build = ["sh", "-c", next()]
+    case "--test": test = ["sh", "-c", next()]
     default: fail("no such argument \"\(a)\"")
     }
 }
@@ -427,9 +432,9 @@ let log = output + ".baseline.log"
 guard FileManager.default.createFile(atPath: log, contents: nil), let logged = FileHandle(forWritingAtPath: log) else {
     fail("cannot write \(log)")
 }
-let built = run(["swift", "build", "--build-tests"], in: tree, log: logged) == true
+let built = run(build, in: tree, log: logged) == true
 let began = Date()
-guard built, run(["swift", "test", "--skip-build"], in: tree, log: logged) == true else {
+guard built, run(test, in: tree, log: logged) == true else {
     say("the tests fail on the unmutated copy \(tree)")
     outcomes.append(["scenario": "Baseline", "summary": "Failure", "log_path": log])
     finish()
@@ -444,12 +449,12 @@ for m in kept {
     text.replaceSubrange(m.offset..<(m.offset + m.old.utf8.count), with: Array(m.new.utf8))
     guard FileManager.default.createFile(atPath: path, contents: Data(text)) else { fail("cannot write \(path)") }
     let summary: String
-    if run(["swift", "build", "--build-tests"], in: tree) != true {
+    if run(build, in: tree) != true {
         say("\(m.name): does not build")
         summary = "Unviable"
     } else {
         say("\(m.name): every test runs, under \(Int(limit))s")
-        switch run(["swift", "test", "--skip-build"], in: tree, limit: limit) {
+        switch run(test, in: tree, limit: limit) {
         case nil: summary = "Timeout"
         case false?: summary = "CaughtMutant"
         case true?: summary = "MissedMutant"

@@ -480,12 +480,17 @@ fn expand(pattern: &str) -> Result<Vec<PathBuf>> {
 /// path suffix.
 pub struct Resolver {
     repo: String,
+    /// The repository's real path, where it is reached through a link: a
+    /// tool may name its files by either (xcodebuild by `/tmp`, not `/private/tmp`).
+    real: Option<String>,
     files: Vec<String>,
 }
 
 impl Resolver {
     pub fn new(repo: &Path, totals: &Totals) -> Self {
-        Self { repo: format!("{}/", repo.to_string_lossy()), files: totals.files.keys().cloned().collect() }
+        let dir = |p: &Path| format!("{}/", p.to_string_lossy());
+        let real = repo.canonicalize().ok().map(|r| dir(&r)).filter(|r| *r != dir(repo));
+        Self { repo: dir(repo), real, files: totals.files.keys().cloned().collect() }
     }
 
     /// The text of `file`, a path in the repository.
@@ -497,7 +502,16 @@ impl Resolver {
         let p = raw.strip_prefix("file://").unwrap_or(raw);
         // A crate whose `[lib] path` climbs out of it names its files `core/../src/a.rs`.
         let p = crate::workspace::fold(Path::new(p)).to_string_lossy().into_owned();
-        let p = p.strip_prefix(&self.repo).unwrap_or(&p);
+        let real = || {
+            let r = std::fs::canonicalize(&p).ok()?.to_string_lossy().into_owned();
+            Some(r.strip_prefix(&self.repo).or_else(|| r.strip_prefix(self.real.as_deref()?))?.to_string())
+        };
+        let p = match p.strip_prefix(&self.repo) {
+            Some(inside) => inside.to_string(),
+            None if p.starts_with('/') => real().unwrap_or(p),
+            None => p,
+        };
+        let p = p.as_str();
         if p.starts_with('/') {
             return None; // outside the repository: std, dependencies
         }
@@ -1253,6 +1267,26 @@ pub(crate) mod t {
         // By the file it reaches, not the longest suffix its text shares.
         assert_eq!(r.resolve("/r/svc/other/x/../a.go").as_deref(), Some("svc/other/a.go"));
         assert_eq!(r.resolve("./svc/other/x/../a.go").as_deref(), Some("svc/other/a.go"));
+    }
+
+    /// A file named through a link to the repository, or the repository
+    /// through a link to it, is the repository's.
+    #[test]
+    fn resolver_follows_a_link_to_the_repository() {
+        let d = tempfile::tempdir().unwrap();
+        let real = d.path().canonicalize().unwrap();
+        std::fs::create_dir_all(real.join("repo/src")).unwrap();
+        std::fs::write(real.join("repo/src/a.swift"), "").unwrap();
+        std::os::unix::fs::symlink(real.join("repo"), real.join("link")).unwrap();
+        let mut totals = Totals::default();
+        totals.files.insert("src/a.swift".into(), (Kind::Source, Default::default()));
+        let by_link = Resolver::new(&real.join("link"), &totals);
+        let file = real.join("repo/src/a.swift").to_string_lossy().into_owned();
+        assert_eq!(by_link.resolve(&file).as_deref(), Some("src/a.swift"));
+        let by_real = Resolver::new(&real.join("repo"), &totals);
+        let linked = real.join("link/src/a.swift").to_string_lossy().into_owned();
+        assert_eq!(by_real.resolve(&linked).as_deref(), Some("src/a.swift"));
+        assert_eq!(by_real.resolve("/rustc/library/core/src/x.rs"), None);
     }
 
     /// A later suite's span loses only the lines an earlier suite leaves

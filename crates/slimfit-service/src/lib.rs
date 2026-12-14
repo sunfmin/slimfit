@@ -507,7 +507,7 @@ mod answer_tests {
         assert!(f[0].fix.contains(crate::listing::EXPAND), "{f:?}");
         let f = faults(dir.path(), "init");
         assert!(
-            f[0].fault.starts_with("no Rust, Go, Swift, Kotlin, TypeScript, Python or MoonBit project found"),
+            f[0].fault.starts_with("no Rust, Go, Swift, Xcode, Kotlin, TypeScript, Python or MoonBit project found"),
             "{f:?}"
         );
         assert!(f[0].fix.starts_with("write slimfit.toml by hand: a `[[suite]]` with name, preset"), "{f:?}");
@@ -2120,6 +2120,7 @@ mod manual_tests {
         let config = slimfit::help().topic_help("config").unwrap();
         assert_eq!(line(&config, "| `go`"), "| `go` | `go.mod` | `**/*.go` | `**/*_test.go`, `**/testdata/**` |");
         assert!(line(&config, "| `moonbit`").starts_with("| `moonbit` | `moon.mod`, `moon.mod.json` | `**/*.mbt` |"));
+        assert!(line(&config, "| `xcode`").starts_with("| `xcode` | `project.yml`, `*.xcodeproj` | `**/*.swift` |"));
         assert!(line(&config, "Every preset's `excludes`").contains("`**/node_modules/**`"));
     }
 
@@ -2131,6 +2132,9 @@ mod manual_tests {
         let index = help.index().unwrap();
         assert!(index.contains("Run the task's accept command (`slimfit check`)"), "{index}");
         let scope = help.topic_help("mutants-scope").unwrap();
-        assert!(scope.contains("(Rust, Go, Swift, Python and MoonBit: the suite's `mutants_diff_flag`"), "{scope}");
+        assert!(
+            scope.contains("(Rust, Go, Swift, Xcode, Python and MoonBit: the suite's `mutants_diff_flag`"),
+            "{scope}"
+        );
     }
 }
