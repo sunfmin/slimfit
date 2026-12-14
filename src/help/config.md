@@ -115,6 +115,10 @@ The test run is `go test -count=1 -json -coverpkg=./... -coverprofile=… ./...`
 - Its mutants are turtles' (`turtles`, at the version the preset pins: `slimfit doctor` names the `moon install` for it), listed and run by slimfit's driver through `uv`: each named `<file>:<line>:<column>: replace <old> with <new> in <function> [<turtles' id>]`, run in a copy of the module kept under `$SLIMFIT_OUT` with every test (turtles lists and copies the module without `.slimfit` and what git ignores); one that fails `moon check` is unviable.
 - That copy has no git, as cargo-mutants' has none without `--copy-vcs`: a test that reads the repo through git (`git ls-files`, `git rev-parse --show-toplevel`, a script that lists tests so) fails there with no mutant, and every pick is refused as `the tests fail on the unmutated tree`. Set `mutants_copy_vcs = true` on such a suite: the copy then holds a `.git` file naming a repository beside it, under `$SLIMFIT_OUT`, whose one commit holds the copy's files, so git answers in it as at the module's root. It has none of the repo's history or branches.
 
+## TypeScript
+
+The test run is `{const:TYPESCRIPT_TEST}`. It needs vitest and its V8 coverage provider in the repo's dev dependencies (`npm install -D vitest @vitest/coverage-v8`): without a provider vitest exits with no `coverage/lcov.info`, and the suite measures nothing. `npx` runs it under Node, whatever the repo's own runtime: a Bun or pnpm repo, or one whose tests need Bun's APIs, sets the suite's `test_command` to its own runner with the same flags, e.g. `bun run --bun vitest run` or `pnpm exec vitest run` followed by them.
+
 ## `auto_rethink` and `[[rethink]]`
 
 For the whole repository set `auto_rethink = true` before the first table. Remove it or set it to `false` (the default) to stop discovery. [Rethink](help:rethink) explains how a passing Given/When/Then scenario and per-test coverage supply a module or feature without a declaration. Preview with `slimfit next --all --kind rethink`.
