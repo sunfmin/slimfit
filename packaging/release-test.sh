@@ -7,13 +7,18 @@
 # GitHub never gave it a runner, and fails with its annotations and its log
 # when it fails otherwise, and fails too when what the tap published is not the version,
 # at the formula's sha256, universal and Developer ID signed; a tag it pushed is gone from origin when it ends, and a tag
-# origin already had on HEAD stays.
+# origin already had on HEAD stays. The formula's desc is Cargo.toml's
+# description, and one the tap does not take is refused before anything is
+# built; the formula says `# audience: agent` exactly when the skill is here.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
-mkdir -p "$t/bin" "$t/repo/packaging"
+mkdir -p "$t/bin" "$t/repo/packaging" "$t/repo/skills/slimfit"
 cp "$here/release.sh" "$t/repo/packaging/"
+good="Keeps a codebase small and its tests few, fast and strong"
+printf '[package]\nname = "slimfit"\ndescription = "%s"\n' "$good" >"$t/repo/Cargo.toml"
+echo skill >"$t/repo/skills/slimfit/SKILL.md"
 cat >"$t/bin/cargo" <<'EOF'
 #!/bin/sh
 # check: each call recorded; one for $CARGO_FAILS fails.
@@ -130,6 +135,29 @@ want="check -p slimfit --all-features --locked --quiet --target aarch64-apple-da
 check -p slimfit --all-features --locked --quiet --target x86_64-apple-darwin"
 [ "$(cat "$t/cargo.calls")" = "$want" ] || fail "check ran '$(cat "$t/cargo.calls")'"
 if run_check x86_64-apple-darwin; then fail "check passes a target that does not compile"; fi
+
+# The formula: Cargo.toml's description, and the marker while the skill is here.
+run_build() { PATH="$t/bin:$PATH" packaging/release.sh build v1.2.3 "$t/built" >"$t/out" 2>&1; }
+run_build || fail "build fails"
+grep -qx "  desc \"$good\"" "$t/built/slimfit.rb" || fail "the formula's desc is not Cargo.toml's: $(grep desc "$t/built/slimfit.rb")"
+[ "$(sed -n 2p "$t/built/slimfit.rb")" = "  # audience: agent" ] || fail "the formula's first line in its class is not '# audience: agent'"
+mv skills skills.away
+run_build || fail "build fails without the skill"
+grep -q audience "$t/built/slimfit.rb" && fail "the formula says '# audience: agent' without the skill"
+mv skills.away skills
+# A desc the tap does not take: the dry run refuses it, naming the rule, and builds nothing.
+for bad in "|is empty" "The x binary: parses a command|binary" "slimfit keeps code small|tool's name" \
+    "Keeps a codebase small.|period" \
+    "$good and then some more words to run it past eighty|over 80"; do
+    sed "s/^description = .*/description = \"${bad%|*}\"/" "$t/repo/Cargo.toml" >"$t/Cargo.bad"
+    cp "$t/repo/Cargo.toml" "$t/Cargo.good"
+    cp "$t/Cargo.bad" Cargo.toml
+    rm -rf "$t/dry"
+    if PATH="$t/bin:$PATH" DIST="$t/dry" packaging/release.sh dry >"$t/out" 2>&1; then fail "dry takes the desc '${bad%|*}'"; fi
+    cp "$t/Cargo.good" Cargo.toml
+    grep -q "${bad#*|}" "$t/out" || fail "dry does not say '${bad#*|}' of '${bad%|*}'"
+    [ ! -e "$t/dry" ] || fail "dry built with the desc '${bad%|*}'"
+done
 
 echo 0 >"$t/gh.n"
 run_cut "completed success" || fail "a run that succeeds fails the cut"

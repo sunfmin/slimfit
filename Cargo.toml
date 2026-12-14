@@ -2,6 +2,7 @@
 name = "slimfit"
 version = "0.1.0"
 edition = "2024"
+description = "Keeps a codebase small and its tests few, fast and strong"
 
 [dependencies]
 agent-help.workspace = true
