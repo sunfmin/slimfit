@@ -1,0 +1,7 @@
+{
+  "tree": "2c33dc76db642a0b3220f71f35ed100fc655ca3b+d1fba762150c532c",
+  "picker": "codex:01a27536-6620-7733-b9c5-728ac9c5125a:default",
+  "author": "claude-code:15e10cd7-b4e8-502c-8776-09361d8bd44d:opus",
+  "none": "The diff’s tests assert the unreadable indexes, exact Go test selections with and without unreadable profiles, and the arguments and exit status of the all-package rerun.",
+  "added_lines": 10
+}

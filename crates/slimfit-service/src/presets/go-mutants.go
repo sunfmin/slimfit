@@ -11,8 +11,8 @@
 // package (one that fails is unviable), then its tests, only those the
 // plan slimfit names in `$SLIMFIT_SELECT` gives the mutant's function
 // (ADR 0007), in one `go test` of each package they are in, under the sum
-// of their timeouts; every test of the mutant's package where the plan
-// does not know. slimfit stands before `go` on PATH, so
+// of their timeouts; every test of the suite (`./...`) where the plan does
+// not know. slimfit stands before `go` on PATH, so
 // that run fails only for a test that passes without the overlay
 // (src/select/go.rs). Their outcomes go to `--output` in
 // cargo-mutants' outcomes.json shape.
@@ -206,7 +206,7 @@ type plan struct {
 }
 
 // The tests `m` runs, by index into the plan's, and why; nil: every test
-// of its package.
+// of the suite.
 func chosen(p *plan, m mutant) ([]int, string) {
 	if p == nil {
 		return nil, "no plan: every test runs"
@@ -286,10 +286,11 @@ type testRun struct {
 
 // The `go test`s of the plan's `tests`, each test in the package the test
 // run named it by, since a test of another package may run the mutated
-// function too; nil `tests`: one, of every test of `pkg`, the mutant's.
+// function too; nil `tests`: one, of every test of the suite, for the
+// same reason.
 func runs(p *plan, tests []int, pkg string) []testRun {
 	if tests == nil {
-		every := testRun{pkg: pkg}
+		every := testRun{pkg: "./..."}
 		if p != nil {
 			for _, t := range p.Tests {
 				every.timeout += t.Timeout

@@ -718,7 +718,8 @@ mod t {
         };
         let mut cur = measurement(m(8, 4.0), None);
         let tests = vec![test("same", "h"), test("edited", "h2")];
-        cur.suites[0].reach = Some(Reach { tests, functions: BTreeMap::new(), lines: None });
+        cur.suites[0].reach =
+            Some(Reach { tests, functions: BTreeMap::new(), lines: None, unreadable: Default::default() });
         // The span at 1 as kept, the one at 5 edited, the one at 9 covered since.
         cur.suites[0].untested = vec![span(1, "h"), span(5, "h2")];
         let suites: BTreeMap<String, Metrics> = [("s".to_string(), m(9, 5.0))].into();

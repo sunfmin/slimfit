@@ -2,7 +2,7 @@
 //! read into. Paths are relative to the repository root.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TestCase {
@@ -315,6 +315,10 @@ pub struct Reach {
     /// 0006). `None` when the test run records functions only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lines: Option<Vec<BTreeMap<String, Vec<u32>>>>,
+    /// The tests whose profile could not be read, by index into `tests`:
+    /// what they ran is unknown. A test that ran no source line is not one.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub unreadable: BTreeSet<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

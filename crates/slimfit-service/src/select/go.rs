@@ -45,14 +45,16 @@ fn runs_tests(args: &[OsString]) -> bool {
     args.first().is_some_and(|a| a == "test") && args.iter().any(|a| a == OVERLAY)
 }
 
-/// A mutant's `go test` (`args`, its package last), by `go`, which answers
+/// A mutant's `go test` (`args`, its package, or `./...`, last), by `go`, which answers
 /// its exit and stdout, with the plan at `path`: its exit, as
 /// [`super::unmutated::judge`] answers it. `go test` ends each run at the
 /// `-timeout` in `args`.
 fn tested(path: &Path, args: &[OsString], mut go: impl FnMut(&[OsString]) -> Result<(i32, String)>) -> Result<i32> {
     let (exit, listed) = go(&["list".into(), "-find".into(), args.last().cloned().unwrap_or_default()])?;
     ensure!(exit == 0, "go list exited {exit}");
-    let package = listed.trim();
+    // `-skip` names tests, not packages: under `./...` it leaves out a
+    // test of that name in each package.
+    let packages: BTreeSet<&str> = listed.lines().map(str::trim).collect();
     let mut run = |args: &[OsString], more: &[OsString]| {
         let (exit, events) = go(&[&args[..1], &["-json".into()], more, &args[1..]].concat())?;
         Ok(ran(exit, &events))
@@ -83,7 +85,7 @@ fn tested(path: &Path, args: &[OsString], mut go: impl FnMut(&[OsString]) -> Res
                 return Ok(alone);
             }
         };
-        let here: Vec<&Test> = left.iter().filter(|t| t.binary == package).collect();
+        let here: Vec<&Test> = left.iter().filter(|t| packages.contains(t.binary.as_str())).collect();
         run(&args, &if here.is_empty() { vec![] } else { only("-skip", &here) })
     });
     Ok(judged?.0)
@@ -201,6 +203,30 @@ mod tests {
             assert_eq!(failing_unmutated(dir.path()), ["m/a::A"]);
             assert_eq!(test(dir.path(), "b", &[(FIRST, 1, bad), ("-run ^(A)$ -failfast", 0, "pass:A")]), 1);
         }
+    }
+
+    /// A mutant whose tests are not known runs every package's (`./...`):
+    /// a test known to fail with no mutant, in any of them, is left out.
+    #[test]
+    fn every_package_leaves_out_a_test_that_fails_unmutated() {
+        let dir = tempfile::tempdir().unwrap();
+        let runs = [
+            (FIRST, 1, "run:A fail:A"),
+            ("-run ^(A)$ -failfast", 1, "fail:A"),
+            ("-skip ^(A)$ -overlay o -run ^(A|B|C)$", 0, "pass:B pass:C"),
+        ];
+        assert_eq!(test(dir.path(), "a", &runs), 0);
+        let args = ["test", OVERLAY, "o", "-failfast", "./..."].map(OsString::from);
+        let mut made = vec![];
+        let exit = tested(&dir.path().join("plan.json"), &args, |args| {
+            let args: Vec<&str> = args.iter().map(|a| a.to_str().unwrap()).collect();
+            if args[0] == "list" {
+                return Ok((0, "m/a\nm/b\n".into()));
+            }
+            made.push(args.join(" "));
+            Ok((0, events("b", "pass:B")))
+        });
+        assert_eq!((exit.unwrap(), made), (0, vec!["test -json -skip ^(A)$ -overlay o -failfast ./...".to_string()]));
     }
 
     /// Of tests that fail together, each is asked alone until one passes.
