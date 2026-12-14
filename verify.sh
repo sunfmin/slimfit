@@ -30,6 +30,7 @@
 # crate, so an exemption counts however it is written.
 set -e
 cd "$(dirname "$0")"
+. ./run-tmp.sh
 formula=sunfmin/tap/flux-toolchain
 # brew where the PATH has it, or in either place it installs to.
 brew=$(command -v brew 2>/dev/null) || brew=
@@ -113,8 +114,7 @@ check() {
         cargo flux "$@" --manifest-path "$manifest" || return
     done
 }
-log=$(mktemp)
-trap 'rm -f "$log" "$log".*' EXIT
+log=$TMPDIR/flux
 # Flux's output passes through as it comes, but for its summaries and its
 # timing reports: each crate's verdict and its slowest functions are said once
 # Flux has ended, so no dependency's summary reads as the crate's.
