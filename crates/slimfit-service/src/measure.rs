@@ -159,6 +159,14 @@ pub fn current(repo: &Path, tree: &crate::landing::Tree, cfg: &Config, opts: &Op
     Ok(m)
 }
 
+/// The names of the change's mutants each suite's tool lists now, by
+/// suite, as `check --mutants` lists them: nothing builds, and nothing is
+/// written in the repo.
+pub fn listed(repo: &Path, tree: &crate::landing::Tree, cfg: &Config) -> Result<BTreeMap<String, Vec<String>>> {
+    let scratch = Scratch::new(repo, true)?;
+    mutants::names(repo, cfg, tree, &scratch.0)
+}
+
 fn save(repo: &Path, tree: &crate::landing::Tree, m: &Measurement, fresh: bool) -> Result<()> {
     let out = repo.join(OUT);
     std::fs::write(out.join("measurement.json"), serde_json::to_string_pretty(m)?)?;
@@ -908,7 +916,13 @@ pub(crate) mod t {
     pub(crate) fn picks(names: &[&str]) -> Vec<Pick> {
         names
             .iter()
-            .map(|n| Pick { name: n.to_string(), why: format!("why {n}"), outcome: None, first_outcome: None })
+            .map(|n| Pick {
+                name: n.to_string(),
+                why: format!("why {n}"),
+                outcome: None,
+                first_outcome: None,
+                gone: false,
+            })
             .collect()
     }
 

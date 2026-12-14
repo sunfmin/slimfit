@@ -17,7 +17,7 @@ Every candidate listed runs when picked alone. cargo-mutants runs every field de
 3. Run its picks as given: `slimfit check --mutants <name>... --why <why>...` at background priority (see [mutants scope](help:mutants-scope)).
 4. `slimfit record-mutants --picker <its id> --author <yours>` writes the record, both ids in it; when it picked none, `slimfit record-mutants --no-mutants "<its why>" --picker <its id> --author <yours>`.
 
-A pick that survives fails as `survived_mutants`: the author kills it, with a fast test through the interface or simpler code, before landing; or loosens it with a reason when it changes nothing observable.
+A pick that survives fails as `survived_mutants`: the author kills it, with a fast test through the interface or simpler code, before landing; or loosens it with a reason when it changes nothing observable. Either way the author runs the picks again; a pick whose code the simpler code deleted is left out of that run, and its record keeps it as `gone`, by its first outcome.
 
 ## What slimfit holds of it
 

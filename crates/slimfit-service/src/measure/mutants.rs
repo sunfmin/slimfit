@@ -51,7 +51,7 @@ impl Mutants {
             names
                 .into_iter()
                 .zip(why)
-                .map(|(name, why)| Pick { name, why, outcome: None, first_outcome: None })
+                .map(|(name, why)| Pick { name, why, outcome: None, first_outcome: None, gone: false })
                 .collect(),
         ))
     }
@@ -233,6 +233,17 @@ pub(super) fn list_suite(
         c.removed_tests = reached.tests(&c.file, c.line..=c.end.max(c.line));
     }
     Ok(Listed { lines, candidates, climbing })
+}
+
+/// The names of the change's mutants each suite's tool lists, by suite.
+pub(super) fn names(
+    repo: &Path,
+    cfg: &Config,
+    tree: &landing::Tree,
+    scratch: &Path,
+) -> Result<BTreeMap<String, Vec<String>>> {
+    let listed = listed(repo, cfg, tree, scratch)?;
+    Ok(listed.into_iter().map(|(s, l)| (s, l.candidates.into_iter().map(|c| c.name).collect())).collect())
 }
 
 /// The change's picks, per suite: each suite's share, taken as it is measured.
@@ -743,7 +754,7 @@ mod t {
     fn picks(names: &[&str]) -> Vec<Pick> {
         names
             .iter()
-            .map(|n| Pick { name: n.to_string(), why: String::new(), outcome: None, first_outcome: None })
+            .map(|n| Pick { name: n.to_string(), why: String::new(), outcome: None, first_outcome: None, gone: false })
             .collect()
     }
 

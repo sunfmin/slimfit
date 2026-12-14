@@ -297,7 +297,16 @@ fn run(
         let (ranks, picks): (Vec<usize>, Vec<Pick>) = (drawn.iter().enumerate())
             .filter(|(r, (x, _))| x == s && (stop || *r < n))
             .map(|(r, (_, c))| {
-                (r, Pick { name: c.name.clone(), why: "sampled".into(), outcome: None, first_outcome: None })
+                (
+                    r,
+                    Pick {
+                        name: c.name.clone(),
+                        why: "sampled".into(),
+                        outcome: None,
+                        first_outcome: None,
+                        gone: false,
+                    },
+                )
             })
             .unzip();
         let known = ran.iter().filter(|(_, o)| built(o)).map(|(r, _)| *r).collect();

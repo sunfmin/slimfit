@@ -164,11 +164,16 @@ pub struct Pick {
     /// records from before slimfit kept it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_outcome: Option<MutantStatus>,
+    /// In a record: its code is gone from the change, deleted since its
+    /// first run (an answer to a survivor), so the last run had no such
+    /// mutant and `outcome` is `None`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
 }
 
 /// What a [`Pick`] prints, as the command pages name it.
 pub const PICK_HELP: &str = "each with `name`, `why` (the reason it was picked) and `outcome` (`killed`, \
-     `survived` or `unviable`; `null` when the run reported none), and in a record `first_outcome` (its outcome on the first run of the change, before a survivor was answered; absent in records from before it was kept)";
+     `survived` or `unviable`; `null` when the run reported none), and in a record `first_outcome` (its outcome on the first run of the change, before a survivor was answered; absent in records from before it was kept) and `gone: true` when its code was deleted since that first run (then `outcome` is `null`)";
 
 /// The picked mutants a run of the change ran, and what they came to.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

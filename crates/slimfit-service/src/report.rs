@@ -55,6 +55,9 @@ pub struct Rate {
     pub first_unknown: u64,
     /// Sampled survivors the baseline then kept as equivalent: in no other count.
     pub equivalent: u64,
+    /// Picks whose code was deleted after their first run: counted by that
+    /// run alone.
+    pub gone: u64,
 }
 
 /// What a [`Rate`] prints, as the command pages name it.
@@ -63,18 +66,19 @@ pub const RATE_HELP: &str = "`ran` (built and ran: killed or survived), `survive
      their first run, before the change's author could answer them: one killed since counts here too, so it counts \
      the gaps the picks found) and `first_unknown` (picks in records from before the first run's outcome was kept; \
      a sample runs once, so its one run is its first) and `equivalent` (sampled survivors the baseline then kept as \
-     equivalent with slimfit keep --mutant: counted in none of the above, so a kept survivor leaves the survivors and still shows)";
+     equivalent with slimfit keep --mutant: counted in none of the above, so a kept survivor leaves the survivors and still shows) and `gone` (picks whose code was deleted after their first run, an answer to a survivor: counted among the first-run survivors or not by that run alone, in no other count)";
 
 impl Rate {
     /// Counts a mutant by its last `outcome`, and by its `first` (`None`:
-    /// not known).
-    fn add(&mut self, outcome: Option<MutantStatus>, first: Option<MutantStatus>) {
+    /// not known); one `gone` (no last run) by its first alone.
+    fn add(&mut self, outcome: Option<MutantStatus>, first: Option<MutantStatus>, gone: bool) {
         match first {
             Some(MutantStatus::Survived) => self.first_survived += 1,
             None => self.first_unknown += 1,
             Some(_) => {}
         }
         match outcome {
+            _ if gone => self.gone += 1,
             Some(MutantStatus::Killed) => self.ran += 1,
             Some(MutantStatus::Survived) => (self.ran, self.survived) = (self.ran + 1, self.survived + 1),
             Some(MutantStatus::Unviable) | None => self.unviable += 1,
@@ -98,7 +102,7 @@ fn survival<'a>(
             let Ok(r) = serde_json::from_str::<Record>(text) else { continue };
             let by = if r.picked_by_another() { Source::Picker } else { Source::Author };
             for pick in r.picks.values().flatten() {
-                out.entry(by).or_default().add(pick.outcome, pick.first_outcome);
+                out.entry(by).or_default().add(pick.outcome, pick.first_outcome, pick.gone);
             }
         } else if p.starts_with(&samples) {
             let Ok(s) = serde_json::from_str::<sample::Sample>(text) else { continue };
@@ -109,7 +113,7 @@ fn survival<'a>(
                     continue;
                 }
                 // A sample runs once: its one outcome is its first (none: not a survivor).
-                rate.add(d.outcome, Some(d.outcome.unwrap_or(MutantStatus::Unviable)));
+                rate.add(d.outcome, Some(d.outcome.unwrap_or(MutantStatus::Unviable)), false);
             }
         }
     }
@@ -334,8 +338,9 @@ mod t {
         };
         commit(&[(ratchet::FILE, r#"{"suites":{"rust":{"tests":3,"uncovered_lines":9}}}"#)]);
         let picked = r#"{"picks":{"rust":[{"name":"m","why":"w","outcome":"killed"}]}}"#;
-        // A second agent's: one from before first outcomes were kept, one that survived its first run and was then killed.
-        let second = r#"{"picker":"p","author":"a","picks":{"rust":[{"name":"n","why":"w","outcome":"survived"},{"name":"k","why":"w","outcome":"killed","first_outcome":"survived"}]}}"#;
+        // A second agent's: one from before first outcomes were kept, one that survived its first run and was then
+        // killed, and one that survived its first run and was then answered by deleting its code.
+        let second = r#"{"picker":"p","author":"a","picks":{"rust":[{"name":"n","why":"w","outcome":"survived"},{"name":"k","why":"w","outcome":"killed","first_outcome":"survived"},{"name":"g","why":"w","outcome":null,"first_outcome":"survived","gone":true}]}}"#;
         commit(&[
             (
                 ratchet::FILE,
@@ -372,12 +377,13 @@ mod t {
             [None, None, Some(&Records { with_picks: 2, without_picks: 1, older: 1, ..Default::default() })]
         );
         // Survival by who chose the mutants, side by side: a second agent's picks, the author's and the sample;
-        // and on the first run, a survivor since killed counted, unknown in records from before it was kept.
+        // and on the first run, a survivor since killed or deleted counted, unknown in records from before it was kept;
+        // a deleted one is in no count of a last run.
         let survival = serde_json::to_value(&h[2].mutants_survival).unwrap();
         let want = serde_json::json!({
-            "picker": { "ran": 2, "survived": 1, "rate": 0.5, "unviable": 0, "first_survived": 1, "first_unknown": 1, "equivalent": 0 },
-            "author": { "ran": 1, "survived": 0, "rate": 0.0, "unviable": 0, "first_survived": 0, "first_unknown": 1, "equivalent": 0 },
-            "sampled": { "ran": 2, "survived": 1, "rate": 0.5, "unviable": 1, "first_survived": 1, "first_unknown": 0, "equivalent": 0 },
+            "picker": { "ran": 2, "survived": 1, "rate": 0.5, "unviable": 0, "first_survived": 2, "first_unknown": 1, "equivalent": 0, "gone": 1 },
+            "author": { "ran": 1, "survived": 0, "rate": 0.0, "unviable": 0, "first_survived": 0, "first_unknown": 1, "equivalent": 0, "gone": 0 },
+            "sampled": { "ran": 2, "survived": 1, "rate": 0.5, "unviable": 1, "first_survived": 1, "first_unknown": 0, "equivalent": 0, "gone": 0 },
         });
         assert_eq!((survival, h[1].mutants_survival.is_none()), (want, true));
         // The sample's survivor kept as equivalent, wherever it is now: counted apart, in no other count.

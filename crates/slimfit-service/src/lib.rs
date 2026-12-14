@@ -247,7 +247,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             let m =
                 s.measure(measure::Options { mutants: scope, fresh, timed: !with_mutants, ..Default::default() })?;
             if m.with_mutants {
-                landing::remember_firsts(&repo, &m)?;
+                landing::remember_firsts(&repo, s.tree.wt.head.commit.as_deref(), &m)?;
             }
             let landing = landing::hold(&repo, &s.cfg, &s.tree, m.with_mutants)?;
             let v = ratchet::check(&s.base, &m, &s.cfg.check, landing.as_ref());
@@ -2063,7 +2063,8 @@ mod manual_tests {
         assert_eq!(named(crate::listing::ENTRY_HELP), keys(&entry));
         let function = crate::listing::Function { file: "", function: "", mutants: 1, removed: vec![0] };
         assert_eq!(named(crate::listing::FUNCTION_HELP), keys(&function));
-        let pick = model::Pick { name: String::new(), why: String::new(), outcome: None, first_outcome: None };
+        let pick =
+            model::Pick { name: String::new(), why: String::new(), outcome: None, first_outcome: None, gone: false };
         assert_eq!(named(model::PICK_HELP)[..3], keys(&pick)[..]);
         let check = slimfit::help().command_help(&["check"]).unwrap();
         assert!(check.contains(crate::listing::ENTRY_HELP) && check.contains(model::PICK_HELP), "{check}");
