@@ -22,6 +22,7 @@ mod mutants;
 mod place;
 mod removed;
 pub mod sample;
+mod turtles;
 
 use mutants::{Change, Mutation, Picked};
 pub use mutants::{Mutants, candidates, left_out};
@@ -334,6 +335,7 @@ impl<'a> Run<'a> {
                 format!("set `{label}_command` in the suite's [[suite]] in slimfit.toml"),
             ));
         }
+        let _swept = label.starts_with("mutants").then(|| turtles::Swept::around(self.suite.preset));
         let log = self.out.join(format!("{label}.log"));
         let file = std::fs::File::create(&log)?;
         let status = Command::new("sh")
