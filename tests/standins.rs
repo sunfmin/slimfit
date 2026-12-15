@@ -752,11 +752,20 @@ fn rust(s: &Sample, printed: &mut Vec<(&'static str, Value)>) {
     let mutant = run("keep", &["--mutant", "src/lib.rs:12:9: replace >= with < in is_adult", "--reason", "r"], 0);
     let k = &mutant["kept_mutants"][0];
     assert_eq!((&k["mutant"], k["hash"].is_string()), (&"src/lib.rs: replace >= with < in is_adult".into(), true));
-    // Another mutant beside it; keeping the first again, wherever it moved, replaces its verdict alone.
+    // Others beside it, one of the same change elsewhere in its function; keeping the first again replaces its verdict alone.
     run("keep", &["--mutant", "src/lib.rs:16:5: replace negate -> i64 with 0", "--reason", "r"], 0);
-    let again = run("keep", &["--mutant", "src/lib.rs:13:9: replace >= with < in is_adult", "--reason", "again"], 0);
+    run("keep", &["--mutant", "src/lib.rs:12:19: replace >= with < in is_adult", "--reason", "twin"], 0);
+    let again = run("keep", &["--mutant", "src/lib.rs:12:9: replace >= with < in is_adult", "--reason", "again"], 0);
     let reasons: Vec<&Value> = again["kept_mutants"].as_array().unwrap().iter().map(|k| &k["reason"]).collect();
-    assert_eq!(reasons, [&Value::from("r"), &Value::from("again")], "{again:#}");
+    assert_eq!(reasons, ["r", "twin", "again"], "{again:#}");
+    // One from before verdicts held a place is read, and replaced by the one on its mutant.
+    let mut old: Value = serde_json::from_str(&s.read(".slimfit/baseline.json")).unwrap();
+    let verdicts = old["kept_mutants"].as_array_mut().unwrap();
+    verdicts.retain_mut(|k| k.as_object_mut().unwrap().remove("at") == Some("2:9".into()));
+    std::fs::write(&baseline, old.to_string()).unwrap();
+    let placed = run("keep", &["--mutant", "src/lib.rs:12:9: replace >= with < in is_adult", "--reason", "r"], 0);
+    let ats: Vec<&Value> = placed["kept_mutants"].as_array().unwrap().iter().map(|k| &k["at"]).collect();
+    assert_eq!(ats, ["2:9"], "{placed:#}");
     s.error(&["keep", "--mutant", "no place", "--reason", "r"], &["is not a mutant's name"]);
     s.error(&["keep", "--mutant", "src/lib.rs:1:1: x", "--kind", "slow-test", "--reason", "r"], &["--kind"]);
     s.error(&["keep", "--mutant", "nope.rs:1:1: x", "--reason", "r"], &["no suite counts nope.rs"]);

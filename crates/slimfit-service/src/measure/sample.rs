@@ -44,13 +44,17 @@ pub struct Sample {
 /// What a [`Sample`] prints, as the command pages name it.
 pub const SAMPLE_HELP: &str = "`tip` (the commit it was drawn at, which seeds the draw), `from` (the commit the \
      changes it was drawn from start at), `pool` (the mutants of those changes no record picked) and `drawn` (per \
-     suite, each drawn mutant's `name` and `outcome`), and, when there are any, `failing_unmutated` (per suite, as in `mutated`)";
+     suite, each drawn mutant's `name`, `outcome` and `at`, its `<line>:<column>` counted from its function's first line), and, when there are any, `failing_unmutated` (per suite, as in `mutated`)";
 
 /// A drawn mutant and its outcome (`None`: the run reported none).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Drawn {
     pub name: String,
     pub outcome: Option<MutantStatus>,
+    /// Its place in its function ([`super::InFunction::at`]), which a kept
+    /// verdict names it by; absent from records before samples kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
 }
 
 impl Sample {
@@ -96,15 +100,15 @@ impl Sampled {
 }
 
 /// The (suite, name) of each of `candidates` that `kept` keeps as
-/// equivalent: the same change, its function's text (as `hash` hashes it
-/// now) unchanged since.
+/// equivalent: the same change at the same place in its function (as
+/// `within` finds it now), whose text is unchanged since.
 pub fn equivalent(
     candidates: &[(String, Candidate)],
     kept: &[crate::keep::KeptMutant],
-    hash: impl Fn(&str, &Candidate) -> String,
+    within: impl Fn(&str, &Candidate) -> Option<super::InFunction>,
 ) -> BTreeSet<(String, String)> {
     (candidates.iter())
-        .filter(|(s, c)| kept.iter().any(|k| k.holds(s, &c.name, &hash(s, c))))
+        .filter(|(s, c)| within(s, c).is_some_and(|now| kept.iter().any(|k| k.holds(s, &c.name, &now))))
         .map(|(s, c)| (s.clone(), c.name.clone()))
         .collect()
 }
@@ -249,11 +253,14 @@ pub fn sample(
         sample.drawn.iter().flat_map(|(s, d)| d.iter().map(move |d| (s.as_str(), d.name.as_str()))).collect();
     let candidates: Vec<(String, Candidate)> =
         order.iter().filter(|(s, c)| drawn.contains(&(s.as_str(), c.name.as_str()))).cloned().collect();
-    let equivalent = equivalent(&candidates, kept, |s, c| {
-        let Ok(st) = tree.suite(cfg, s) else { return String::new() };
-        super::function_hash(st.suite.preset, &st.resolver.read(&c.file).unwrap_or_default(), c.line)
-    });
+    let equivalent = equivalent(&candidates, kept, |s, c| within(tree, cfg, s, c));
     Ok(Sampled { sample, candidates, equivalent })
+}
+
+/// Where candidate `c` of `suite` is in its function, in `tree`.
+fn within(tree: &landing::Tree, cfg: &Config, suite: &str, c: &Candidate) -> Option<super::InFunction> {
+    let st = tree.suite(cfg, suite).ok()?;
+    super::in_function(st.suite.preset, &st.resolver.read(&c.file)?, &c.name)
 }
 
 /// Whether the last sample taken in `repo` drew mutant `name`, wherever it
@@ -314,7 +321,8 @@ fn run(
         }
         let (s, c) = &drawn[r];
         viable += usize::from(built(&outcome));
-        sample.drawn.entry(s.clone()).or_default().push(Drawn { name: c.name.clone(), outcome });
+        let at = within(tree, cfg, s, c).map(|w| w.at);
+        sample.drawn.entry(s.clone()).or_default().push(Drawn { name: c.name.clone(), outcome, at });
     }
     Ok(sample)
 }
@@ -371,7 +379,7 @@ mod t {
     /// A sample counts what built apart from what did not, or said nothing.
     #[test]
     fn a_sample_counts_its_outcomes() {
-        let d = |outcome| Drawn { name: String::new(), outcome };
+        let d = |outcome| Drawn { name: String::new(), outcome, at: None };
         use MutantStatus::*;
         let drawn = vec![d(Some(Killed)), d(Some(Survived)), d(Some(Unviable)), d(None), d(Some(Killed))];
         let s = Sample { drawn: [("rust".to_string(), drawn)].into(), ..Default::default() };
@@ -386,7 +394,7 @@ mod t {
     fn a_name_unplaced_keeps_its_file_and_change() {
         assert_eq!(unplaced("src/x:y.rs:12:9: replace >= with < in f"), "src/x:y.rs: replace >= with < in f");
         assert_eq!(unplaced("odd"), "odd");
-        assert_eq!(placed("src/x:y.rs:12:9: replace >= with < in f"), Some(("src/x:y.rs", 12)));
+        assert_eq!(placed("src/x:y.rs:12:9: replace >= with < in f"), Some(("src/x:y.rs", 12, 9)));
         assert_eq!((placed("odd"), placed("a.rs:x:9: f")), (None, None));
     }
 }

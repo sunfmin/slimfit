@@ -758,12 +758,30 @@ pub fn function_text(preset: Preset, text: &str, line: u32) -> Option<String> {
     cut(text, line)
 }
 
-/// A hash of the text of the function line `line` (1-based) of `text` is
-/// in, as the language's reader cuts it (the innermost `fn`, top-level
-/// `func` or `def` whose text holds the line): what a kept mutant's verdict
-/// holds to. The whole file's text where the preset has no reader, or the
-/// line is in no function.
-pub fn function_hash(preset: Preset, text: &str, line: u32) -> String {
+/// Where a mutant is, as an edit above its function leaves it: what a kept
+/// mutant's verdict holds to.
+#[derive(Debug, PartialEq)]
+pub struct InFunction {
+    /// The hash of its function's text.
+    pub hash: String,
+    /// Its `<line>:<column>`, the line counted from its function's first, 1.
+    pub at: String,
+}
+
+/// Where mutant `name` is in its function: the one the line its name gives
+/// is in, in `text`, as the language's reader cuts it (the innermost `fn`,
+/// top-level `func` or `def` whose text holds the line); the whole file
+/// where the preset has no reader, or the line is in no function. `None`
+/// for a name that gives no place.
+pub fn in_function(preset: Preset, text: &str, name: &str) -> Option<InFunction> {
+    let (_, line, column) = crate::model::placed(name)?;
+    let (above, function) = function_around(preset, text, line).unwrap_or((0, text.to_string()));
+    Some(InFunction { hash: crate::test_shape::fnv(&function), at: format!("{}:{column}", line.saturating_sub(above)) })
+}
+
+/// The text of the function line `line` (1-based) of `text` is in, and how
+/// many lines are above it.
+fn function_around(preset: Preset, text: &str, line: u32) -> Option<(u32, String)> {
     let lines: Vec<&str> = text.lines().collect();
     type Cut = fn(&str, u32) -> Option<String>;
     let (starts, cut): (fn(&str) -> bool, Cut) = match preset {
@@ -772,14 +790,13 @@ pub fn function_hash(preset: Preset, text: &str, line: u32) -> String {
         Preset::Python => {
             (|l| l.trim_start().trim_start_matches("async ").starts_with("def "), python_source::def_text)
         }
-        _ => return crate::test_shape::fnv(text),
+        _ => return None,
     };
     let upto = (line as usize).min(lines.len());
-    let found = (0..upto).rev().filter(|&i| starts(lines[i])).find_map(|i| {
+    (0..upto).rev().filter(|&i| starts(lines[i])).find_map(|i| {
         let t = cut(text, i as u32 + 1)?;
-        (i + t.lines().count() >= line as usize).then_some(t)
-    });
-    crate::test_shape::fnv(found.as_deref().unwrap_or(text))
+        (i + t.lines().count() >= line as usize).then_some((i as u32, t))
+    })
 }
 
 /// Runs of zero-hit lines, not interrupted by a hit line (lines the report
@@ -1441,10 +1458,11 @@ pub(crate) mod t {
     /// A mutant's function is the innermost one whose text holds its line,
     /// as each language's reader cuts it: an edit in it changes the hash,
     /// one outside it does not; past any function, or in a language with
-    /// no reader, it is the whole file.
+    /// no reader, it is the whole file. Its line counts from that text's first.
     #[test]
     fn a_mutant_is_hashed_by_its_function() {
-        let fh = |preset, text: &str, line| function_hash(preset, text, line);
+        let within = |preset, text: &str, line| in_function(preset, text, &format!("a:{line}:5: m")).unwrap();
+        let fh = |preset, text: &str, line| within(preset, text, line).hash;
         let rust = "fn f() {\n    fn g() { 1 }\n    x < y\n}\nfn h() {}\n";
         assert_eq!(fh(Preset::Rust, rust, 3), crate::test_shape::fnv("fn f() {\n    fn g() { 1 }\n    x < y\n}"));
         assert_eq!(fh(Preset::Rust, rust, 2), crate::test_shape::fnv("    fn g() { 1 }"));
@@ -1458,6 +1476,9 @@ pub(crate) mod t {
         let py = "class A:\n    async def f(self):\n        return x < y\n\ndef g():\n    pass\n";
         assert_eq!(fh(Preset::Python, py, 3), crate::test_shape::fnv("    async def f(self):\n        return x < y"));
         assert_eq!(fh(Preset::Typescript, go, 4), crate::test_shape::fnv(go));
+        let at = |preset, text: &str, line| within(preset, text, line).at;
+        assert_eq!((at(Preset::Rust, rust, 2), at(Preset::Rust, rust, 3)), ("1:5".into(), "3:5".into()));
+        assert_eq!((at(Preset::Go, go, 4), at(Preset::Typescript, go, 4)), ("2:5".into(), "4:5".into()));
     }
 }
 

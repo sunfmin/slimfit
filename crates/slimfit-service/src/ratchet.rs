@@ -704,6 +704,7 @@ mod t {
             kept_mutants: vec![KeptMutant {
                 suite: "s".into(),
                 mutant: "a: m".into(),
+                at: None,
                 hash: "h".into(),
                 reason: "r".into(),
             }],
