@@ -1,0 +1,46 @@
+{
+  "after": ".slimfit/rethink/5fb6c2d633d26972.json",
+  "reviewer": "claude-code:814c74df-44bc-4f36-8eaf-745ffee7cece:opus",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "Kept::keeps and Kept::holds (crates/slimfit-service/src/keep.rs:283-300), called by redundant (crates/slimfit-service/src/tasks.rs:386) and slow (tasks.rs:550)",
+      "cost": "A reader must learn two verdict kinds, two kinds of evidence and the 1.5x KEPT_SLOWDOWN rule. keeps takes six arguments besides self, and a redundant-test caller passes CPU times that its verdict does not use.",
+      "value": "It meets the required behaviour: load that scales all tests equally cancels out of cpu / total, an edit reopens a redundant-test verdict, and an edit alone does not reopen a slow-test verdict. Deleting it would make every answered candidate return in slimfit next, or push the two rules into both task builders. The recorded reason would also stop answering a task.",
+      "alternative": "The blind design reached the same model: a reasoned answer to one kind of finding, valid while its evidence holds, with staleness calculated and not stored. It proposed 2x where the code uses 1.5x, and nothing I read shows 2x is better. Splitting Kept into two types could remove the unused arguments, but would add a type and a baseline migration for only two callers.",
+      "impact": "Keeping it changes nothing for users, the baseline format or existing verdicts, and needs no migration.",
+      "verify": "Read a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text (keep.rs:457) and a_test_kept_as_slow_returns_once_its_share_grows (tasks.rs:1217). The latter covers 2 of 4 s becoming 6 of 12 s, and the boundary at 3.0 and 3.01 of 4 s. To challenge the share rule, compare per-test shares of one unchanged tree measured idle and under load.",
+      "counterexample": "I tried to break the share rule with uneven load. ADR 0010 records that slow cores raise CPU time, with an unchanged tree going from 8.816 s to 12.005 s. That is a suite total, so it does not show that one test's share crosses 1.5x. A comment beside the test would be simpler, but could not detect either trigger."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The share comparison within(cpu / total, kept / of) in Kept::keeps (crates/slimfit-service/src/keep.rs:293-295), with KEPT_SLOWDOWN = 0.5 (keep.rs:275)",
+      "cost": "A share cannot exceed 100%, so a slow test kept at two thirds of its suite or more can never pass 1.5x its kept share. That verdict never reopens on time, however slow the test becomes, and the help at src/cli.rs:425 does not mention this limit.",
+      "value": "The plain share is easy to explain, cancels uniform load and works for tests with a small share. Any replacement should retain those properties.",
+      "alternative": "The blind design has the same flaw, and its 2x rule is worse because it stops working from a 50% share. Comparing the test with the rest of the suite, cpu / (total - cpu), also cancels uniform load and has no ceiling. It needs a defined answer when the rest of the suite takes no time. The smaller option is to keep the formula and document the limit.",
+      "impact": "User-visible change for the user's decision: with the ratio to the rest of the suite and the same 1.5x factor, some kept tests would return earlier. The 36% test would return at about 46% of the suite instead of about 55%. The stored seconds and suite_seconds are sufficient, so the baseline needs no migration, but the help and the expectations at tasks.rs:1245 would change. Documenting the limit alone changes no behaviour.",
+      "verify": "Add a case to a_test_kept_as_slow_returns_once_its_share_grows with a verdict kept at 8 of 10 s and measured at 98 of 100 s. By the current formula no slow-test task should appear. Then check whether any project using slimfit has a slow-test keep with seconds / suite_seconds of at least 0.667.",
+      "counterexample": "A test kept at 8 s of 10 s that grows to 98 s of 100 s moves from 80% to 98%, below the 120% threshold, so it stays hidden. Against the change: the largest slow-test keep in this repository's baseline is 10.726 of 29.409 s, about 36%, so the ceiling is not reached here. A rising-trend task may also expose the growth, but for the suite and not the test."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The hash of a slow-test Kept: written by keep (crates/slimfit-service/src/keep.rs:186-189, 210), bypassed by Kept::holds (keep.rs:285) and printed as kept by the Keep command (crates/slimfit-service/src/lib.rs:322)",
+      "cost": "A slow-test verdict may store a text hash that never decides whether it holds. Readers must learn why it is sometimes present and always ignored, and KEPT_HELP (keep.rs:429) has to explain its absence. The comment on slow (tasks.rs:543-544) still says kept tests must be unchanged, which contradicts the code.",
+      "value": "The hash records which text the maintainer judged, which could help someone auditing an old reason. For redundant-test verdicts it is essential and must stay.",
+      "alternative": "The blind design stores only the evidence each kind uses: share for slow, fingerprint for redundant. Here that means writing hash only for redundant-test verdicts and correcting the comment on slow. Leaving the stored field alone and correcting only the comment is a smaller change with no compatibility effect.",
+      "impact": "Compatibility break for the user's decision: new slow-test verdicts would lose an output and baseline field that KEPT_HELP documents. Old baselines would still load because hash is optional, and no migration is needed. When a verdict returns would not change. Correcting the comment affects no user.",
+      "verify": "Trace every Kept::holds and Kept::keeps call, then run the existing keep, tasks and ratchet tests with hash set to None on slow-test verdicts. keep.rs:478-479 and tasks.rs:1257-1258 already cover unhashed slow verdicts. Ask whether any external consumer reads the field.",
+      "counterexample": "I looked for a reader that would make the slow-test hash necessary. Baseline::next (crates/slimfit-service/src/ratchet.rs:78) and slow (tasks.rs:549-550) both pass the current hash, but holds accepts a SlowTest verdict whatever its text. An outside script reading the baseline or the command's JSON could still use it, and I cannot rule that out."
+    },
+    {
+      "verdict": "keep",
+      "reference": "The path from Command::Keep (crates/slimfit-service/src/lib.rs:317-320) through keep::record (crates/slimfit-service/src/keep.rs:18) to the baseline, then Baseline::next (crates/slimfit-service/src/ratchet.rs:70-81)",
+      "cost": "Verdicts share .slimfit/baseline.json with bounds and trends, so ratchet must know how to carry them over. A renamed test loses its verdict at the next ratchet where the suite records reach. The seconds-only fallback at keep.rs:296 remains for verdicts without suite_seconds.",
+      "value": "The reason and accepted evidence live in one committed file, while current times and text come from the measurement. Kept::holds is shared by task filtering and ratchet cleanup, so the identity and text rule is written once. Ratchet copies surviving verdicts unchanged, so gradual growth is judged against the originally accepted share.",
+      "alternative": "The blind design also wanted one reviewed file, a baseline that never moves by itself, and findings filtered by valid keeps. It proposed reporting records of missing tests for deletion, whereas ratchet drops them automatically, which is less work for the maintainer. It also asked for atomic writes; lib.rs:320 uses a plain std::fs::write, but the file is committed, so an interrupted write can be restored from git apart from uncommitted verdicts.",
+      "impact": "Keeping this structure needs no migration and preserves older verdicts. Removing the fallback or moving verdicts to another file would be a compatibility break needing the user's decision, and I propose neither.",
+      "verify": "Follow Baseline::next and its test around ratchet.rs:685-740, which keeps the unchanged test and drops the edited and deleted ones. For the fallback, see by_seconds at tasks.rs:1241-1249: 3.0 s is still kept against 2.0 s and 3.01 s is proposed again.",
+      "counterexample": "I tried to justify removing the seconds-only fallback, since all three slow-test verdicts in this repository's baseline have suite_seconds. Other projects may hold older ones. Without the fallback the (None, _) style default could keep them forever, or they would all return at once, so it protects compatibility at the cost of one match arm."
+    }
+  ]
+}

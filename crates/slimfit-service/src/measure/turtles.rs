@@ -25,8 +25,9 @@ impl Swept {
         // SAFETY: reads this process's user.
         let user = unsafe { libc::geteuid() };
         for entry in std::fs::read_dir("/tmp").into_iter().flatten().flatten() {
-            let ours = entry.metadata().is_ok_and(|m| m.uid() == user);
-            if !ours || !entry.file_name().to_str().and_then(maker).is_some_and(ended) {
+            // Its name first: /tmp may hold tens of thousands of others' entries, and each stat costs.
+            let left = entry.file_name().to_str().and_then(maker).is_some_and(ended);
+            if !left || !entry.metadata().is_ok_and(|m| m.uid() == user) {
                 continue;
             }
             let path = entry.path();

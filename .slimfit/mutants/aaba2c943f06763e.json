@@ -1,0 +1,39 @@
+{
+  "tree": "5c46bf76fb2fea675a366d171004a3f01d6e1824+d1fba762150c532c",
+  "picker": "agy:de615914-8c38-4ebe-959c-4ee4b82d5667:gemini-4-neon-high",
+  "author": "claude-code:59d424e8-f242-5afb-b06e-b3038e228b28:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/measure.rs:788:9: delete match arm Preset::Go in function_around",
+        "why": "Dropping the Go arm falls through to None and survives if no test asserts function_around on Go source after switching to function_text.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure.rs:789:9: delete match arm Preset::Python in function_around",
+        "why": "Dropping the Python arm falls through to None and survives if no test asserts function_around on Python source after switching to function_text.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/sample.rs:138:31: replace == with != in draw",
+        "why": "Inverting the suite equality in dedup_by leaves unique pools unchanged and survives unless a test passes duplicate (suite, name) candidates to draw.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/turtles.rs:30:65: replace == with != in Swept::sweep",
+        "why": "Inverting the uid check in the reordered guard skips entries owned by the current user and survives if no test asserts Swept::sweep removes an orphaned entry.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/landing.rs:967: a_text_hashes_as_fnv_1a"
+    ]
+  },
+  "added_lines": 15
+}

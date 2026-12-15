@@ -9,6 +9,7 @@ use crate::git;
 use crate::loc::{Classifier, FileLines, Kind, Totals};
 use crate::measure::Resolver;
 use crate::model::{Measurement, MutantStatus, Pick};
+use crate::test_shape::fnv;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::cell::OnceCell;
@@ -45,16 +46,6 @@ pub fn fork(repo: &Path, check: &CheckConfig) -> Option<(String, String)> {
 
 /// Lines by file (repository relative): number → text.
 pub type Lines = BTreeMap<String, BTreeMap<u32, String>>;
-
-/// FNV-1a 64 of `text`, in hex.
-pub fn hash(text: &str) -> String {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in text.bytes() {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x100_0000_01b3);
-    }
-    format!("{h:016x}")
-}
 
 /// A record of one change's mutants: the picks a ratcheted run ran, each
 /// with why and its outcome, per suite; or, with none picked, why none was
@@ -179,7 +170,7 @@ pub fn by_another(who: &str, author: &str) -> bool {
 /// The path of `record` in `dir`, named by its contents, and its text.
 pub fn file_in(dir: &str, record: &impl Serialize) -> Result<(String, String)> {
     let text = serde_json::to_string_pretty(record)? + "\n";
-    Ok((format!("{dir}/{}.json", hash(&text)), text))
+    Ok((format!("{dir}/{}.json", fnv(&text)), text))
 }
 
 /// The change's record of its mutants, as `record-mutants` writes it of `m`,
@@ -960,12 +951,6 @@ mod t {
         for text in [r#"{"none":"mine"}"#, r#"{"none":"mine","picker":"a","author":" a "}"#, "{"] {
             assert!(!Record::counts(text), "{text}");
         }
-    }
-
-    /// FNV-1a 64, as published: a record's name is the hash of its text.
-    #[test]
-    fn a_text_hashes_as_fnv_1a() {
-        assert_eq!((hash(""), hash("a")), ("cbf29ce484222325".into(), "af63dc4c8601ec8c".into()));
     }
 
     /// The lines a unified diff adds, counted through context, removals

@@ -1,0 +1,46 @@
+{
+  "after": ".slimfit/rethink/32f9a2bb6cab3a20.json",
+  "reviewer": "claude-code:25d42da0-6199-442f-aa5b-0f0d3a8154a3:opus",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "Baseline::next (crates/slimfit-service/src/ratchet.rs:70-101), called by init (lib.rs:186) and by ratchet (ratchet.rs:593), which ratchet (lib.rs:276) and record-mutants (landing.rs:188) use. Suite presence is decided in measure::cached and measure::current (measure.rs:85-160).",
+      "cost": "A reader must learn that an absent suite has two outcomes: its test and span verdicts stay, but its bounds and `measured` entry go, because ratchet builds `suites` only from m.suites (ratchet.rs:568-592). The caller must also pass `suites` beside the measurement it came from.",
+      "value": "One small function carries every kind of verdict forward, so init and ratchet cannot disagree on retention. Deleting it would spread that rule over two callers and risk losing recorded reasons. The single baseline also holds facts that are not per suite: a KeptFile verdict holds in every suite (keep.rs:305-306), and mutants_from belongs to the repository.",
+      "alternative": "The blind design used one decisions file per suite plus an explicit completeness flag. Here, current measures every configured suite or returns the faults, and cached rejects a different suite list. An absent suite therefore means one no longer configured, not a partial run, so the flag would add a concept without a present use. Keep the single baseline and this function.",
+      "impact": "Keeping it changes nothing for users and needs no migration. Splitting the file would change a committed format that report reads from git history (report.rs:162-174).",
+      "verify": "Read measure.rs:87 and measure.rs:139-154 for the all-suites rule. Run next_carries_the_verdicts_over_and_takes_the_measurements_trends (ratchet.rs:654), whose fixture retains verdicts for `unseen` and leaves the `gone` suite's bounds out of the result.",
+      "counterexample": "I tried to defend suite independence and failed: measure::cut (measure.rs:839-879) computes one suite's untested spans from the other suites' lines. In the setup of a_line_any_suite_runs_is_tested (lib.rs:1506), removing suite `other` would turn rust's separate 5-6 and 8-9 spans back into 5-9, so a verdict kept on 8-9 would no longer match and ratchet would drop it. Against the current code, removing and later restoring a suite loses its old trend lows, though failures are still held to zero by Bound::limit."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The kept-test filter in Baseline::next (ratchet.rs:72-81) returns true whenever SuiteMeasurement.reach is None. Scenario: `slimfit keep <test> --kind slow-test` in a suite without per-test coverage, then delete the test and run `slimfit ratchet`.",
+      "cost": "The deleted test's verdict stays in the baseline on every ratchet, and report still counts it (report.rs:168-169). This contradicts the keep help, which says ratchet drops a verdict whose test is gone (src/cli.rs:425). If a test with the same id is added later, the old verdict can suppress its slow-test task while its time share stays within the threshold.",
+      "value": "The early return protects redundant-test verdicts: without reach there is no test text to compare, so dropping them would treat missing evidence as a change. Keep that protection.",
+      "alternative": "The blind design drops an entry when its complete suite no longer contains the test. SuiteMeasurement.tests already supplies that fact without reach. Judge slow-test verdicts by test id against s.tests, and keep using reach and the text hash for redundant-test verdicts. This matches the evidence each kind is held to in Kept::holds (keep.rs:283-286).",
+      "impact": "User-visible change for your decision: the next ratchet could remove old slow-test verdicts in suites without per-test coverage, such as Swift's. The file format stays the same and needs no migration. Removed entries appear in the git diff and can be restored from a committed baseline.",
+      "verify": "Add a Baseline::next test with reach: None, one slow-test verdict whose id is in s.tests, one whose id is absent, and one redundant-test verdict. Today all three survive; under the proposal only the absent slow test's verdict is dropped.",
+      "counterexample": "Using s.tests for every kind would be wrong, because it cannot show that a redundant test's text changed. A test filtered out by a changed test command would also look deleted and lose its slow-test verdict, though suites with reach already drop verdicts for tests missing from the run."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "KeptSpan::holds (keep.rs:354-359) requires the same start and end lines as well as the same file, function and text hash. Baseline::next uses it to drop verdicts (ratchet.rs:83-89), and tasks::uncovered uses it to suppress tasks (tasks.rs:293).",
+      "cost": "Adding one line above an unchanged kept span makes its task return, and the next ratchet deletes the verdict and its reason. A maintainer must judge and record the same span again. The required behaviour is to retain decisions on unchanged spans, so this is the main gap if unchanged means unchanged text.",
+      "value": "The strict match is simple, and the help states it plainly: lines added or removed above a span bring it back (src/cli.rs:459). Line numbers also tell apart identical uncovered text at two places in one function. Edited, grown or shrunk spans should still return for review.",
+      "alternative": "The blind design required identity to survive harmless edits. KeptMutant already does this by storing a place relative to its function and the function's text hash (keep.rs:363-377). For spans, a smaller option is to match suite, file, function and text hash, and use line numbers only to choose between identical matches. Copying the mutant rule exactly would bring a span back after any edit inside its function.",
+      "impact": "User-visible change for your decision: moved but unchanged spans would stay suppressed instead of returning, and the keep help would need to change. Existing entries already hold the needed fields, so no format migration is required. If stored lines are not refreshed on ratchet, the baseline would show outdated positions.",
+      "verify": "Extend a_kept_span_returns_once_a_line_of_it_changes (lib.rs:1454): insert a blank line above the kept span, then run next and ratchet. Today the task should return and the verdict should be dropped. For the proposal, also test two identical spans in one function and a span with function: None.",
+      "counterexample": "Two identical uncovered blocks in one function share every field except their lines, so ignoring line numbers could let one verdict hide both. Pieces split by measure::cut can also have no function name (measure.rs:868), which makes their identity weaker. An ambiguous match should therefore fall back to the exact lines or return for review."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Re-running `slimfit init` on an adopted repository: lib.rs:184-187 passes the raw current metrics to Baseline::next, while ratchet first keeps the better value for each bound (ratchet.rs:568-592).",
+      "cost": "The type lets a caller supply looser bounds, and init does. If uncovered_lines or test_seconds has risen, a second init replaces the recorded low with the higher value and records no loosening reason. The init help recommends running it again after fixing failing tests (src/cli.rs:112) but does not mention this reset in that advice.",
+      "value": "Init carries existing verdicts forward and sets a starting baseline. Its reset is also useful after a deliberate change to what a suite measures, when an old low may no longer be comparable; ratchet refuses to loosen either trend.",
+      "alternative": "The blind design had a single adopt operation that could only tighten, with any relaxation made as an explicit edit. The smallest step towards that is to keep init's behaviour, state the reset in its help, and recommend `slimfit ratchet` after fixing failing tests, since ratchet already locks in that gain. Making a second init tighten only is the stronger option, but it removes the reset route.",
+      "impact": "The wording change is visible in the help but breaks nothing and needs no migration. Making init tighten only would be a user-visible compatibility change, and scripts that use init to reset trends would stop doing so. Please choose between them; I recommend the wording change.",
+      "verify": "In a repository whose baseline has uncovered_lines lower than the current measurement, compare `slimfit init --dry-run` with `slimfit ratchet --dry-run`. From the code, init's would_write should contain the higher value and no new loosened entry, while ratchet should keep the lower one.",
+      "counterexample": "The harm is limited: uncovered_lines and test_seconds are trends that never fail check, and failures are always held to zero. Git also shows the changed baseline. A tighten-only init would hurt a maintainer who changed coverage scope and needs a new reference."
+    }
+  ]
+}
