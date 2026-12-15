@@ -2022,6 +2022,58 @@ preserve = "Signed amounts"
         assert_eq!(counted, [0, 1, 0], "{picker:#}");
     }
 
+    /// A change's only pick survives and simpler code deletes its code, so
+    /// no pick is left to run: the record, of a run of none, keeps it `gone`
+    /// by its first outcome, and `report` counts it. `--no-mutants` would
+    /// lose it, and is refused, as is a record while its mutant is listed.
+    #[test]
+    fn a_sole_pick_whose_code_is_deleted_is_recorded_gone() {
+        let (dir, mut cfg) = sample_repo();
+        let repo = dir.path();
+        // What the mutation tool lists, which deleting the pick's code changes.
+        let tool_dir = tempfile::tempdir().unwrap();
+        let list = tool_dir.path().join("list.json");
+        let reports = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust/reports");
+        let real = std::fs::read_to_string(reports.join("mutants.list.json")).unwrap();
+        std::fs::write(&list, &real).unwrap();
+        let tool = cfg.suites[0].overrides.mutants_command.as_mut().unwrap();
+        *tool = tool.replace(&format!("{}/mutants.list.json", reports.to_string_lossy()), &list.to_string_lossy());
+        cfg.check.target = Some("target".into());
+        std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
+        std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "adopt"]);
+        git(repo, &["branch", "target"]);
+        let p = repo.join("src/lib.rs");
+        let original = std::fs::read_to_string(&p).unwrap();
+        std::fs::write(&p, original.clone() + "\npub fn a_one() -> u8 {\n    1\n}\n").unwrap();
+        let pick = "src/lib.rs:12:5: replace is_adult -> bool with true";
+        let (out, _) = slimfit_args(repo, &["check", "--mutants", pick, "--why", "the age bound"]).unwrap();
+        assert_eq!(out["mutated"]["rust"]["picks"][0]["outcome"], "survived", "{out:#}");
+        std::fs::write(&p, original + "\npub const ONE: u8 = 1;\n").unwrap();
+        slimfit(repo, "check").unwrap();
+        // Still listed: the pick is to run again, and the fix says when it need not.
+        let f = faults(repo, "record-mutants --picker p --author a");
+        assert!(f[0].fault.contains("no picks to record") && f[0].fix.contains("whose code was deleted"), "{f:?}");
+        let mut left: Vec<Value> = serde_json::from_str(&real).unwrap();
+        left.retain(|m| m["name"] != pick);
+        std::fs::write(&list, json!(left).to_string()).unwrap();
+        let none = ["record-mutants", "--no-mutants", "a constant", "--picker", "p", "--author", "a"];
+        let f = slimfit_args(repo, &none).unwrap_err();
+        assert!(f[0].fix.contains("`slimfit record-mutants --picker <its id> --author <yours>`"), "{f:?}");
+        let (out, _) = slimfit(repo, "record-mutants --picker p --author a").unwrap();
+        let record = std::fs::read_to_string(repo.join(out["record"].as_str().unwrap())).unwrap();
+        let record: Value = serde_json::from_str(&record).unwrap();
+        let gone = json!([{ "name": pick, "why": "the age bound", "outcome": null, "first_outcome": "survived", "gone": true }]);
+        assert_eq!((&record["picks"]["rust"], record.get("none")), (&gone, None), "{record:#}");
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "a, recorded"]);
+        let (report, _) = slimfit(repo, "report --points 1").unwrap();
+        let picker = &report["history"][0]["mutants_survival"]["picker"];
+        assert_eq!((&picker["first_survived"], &picker["gone"]), (&json!(1), &json!(1)), "{picker:#}");
+    }
+
     /// No task left of a kind, and nothing to ratchet, are answers: exit 0.
     #[test]
     fn nothing_to_do_is_an_answer() {
