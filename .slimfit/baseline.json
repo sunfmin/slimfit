@@ -560,6 +560,30 @@
       "test": "slimfit-service::doctor::tests::a_gate_running_only_the_excluded_binary_runs_tests_apart",
       "hash": "c5666f625194fdd1",
       "reason": "asserts that a run of only the --test binary the suite's test_args excludes is no second run, and four shapes beside it; the twice-run test has no slimfit.toml filter and asserts the fix's script line. Its repository needs a suite with that filter and another gate line per case, so no setup is shared"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::failures_are_held_to_none_and_their_fix_is_a_gain",
+      "hash": "227a9403bfe26753",
+      "reason": "asserts the failures bound: limit 0 whatever the baseline, the fix naming only the failing tests, the gain locked, never loosened; the untimed test asserts only test_seconds of an untimed run, where no test fails. 5 ms, nothing maps"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::test_seconds_is_a_trend_not_a_bound",
+      "hash": "cc0a4b146f811333",
+      "reason": "asserts test_seconds' trend, the lower time kept and --loosen refused with the slow-test fix; the failures test holds the time equal throughout and asserts none of it. 5 ms, nothing maps"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::the_changes_own_survivors_fail_until_loosened_with_a_reason",
+      "hash": "40f286f75ff10836",
+      "reason": "asserts the survived_mutants bound: refused, loosened with a reason and recorded, converging, every refusal at once, unrecorded_mutants never loosened; the failures test measures no mutant. 5 ms, nothing maps"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::uncovered_lines_is_a_trend_that_names_the_changes_spans",
+      "hash": "f0d494aa65a61d18",
+      "reason": "asserts which uncovered spans the check names for a change's lines, the slack the ratchet keeps within and --loosen refused; the stand-ins walk runs the real binary and asserts none of these edges. 4 ms, a pure test"
     }
   ],
   "kept_files": [
