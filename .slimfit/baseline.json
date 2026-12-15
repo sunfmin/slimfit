@@ -554,6 +554,12 @@
       "test": "slimfit-service::manual_tests::the_config_topic_lists_each_presets_markers_and_globs",
       "hash": "ca18be197e156494",
       "reason": "asserts the preset table's markers and globs and the shared excludes in the config topic; the output-keys test reads that topic's two field tables only. 4 ms, and a merge would hide which fact drifted"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::doctor::tests::a_gate_running_only_the_excluded_binary_runs_tests_apart",
+      "hash": "c5666f625194fdd1",
+      "reason": "asserts that a run of only the --test binary the suite's test_args excludes is no second run, and four shapes beside it; the twice-run test has no slimfit.toml filter and asserts the fix's script line. Its repository needs a suite with that filter and another gate line per case, so no setup is shared"
     }
   ],
   "kept_files": [
