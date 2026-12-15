@@ -1087,6 +1087,81 @@ pub(crate) mod t {
         assert!(patch.contains("+++ b/src/lib.rs"), "{patch}");
     }
 
+    /// Two mutants of one line alike but for their column each get their own
+    /// outcome, whichever the tool reports first: as picks, and in a sample,
+    /// where one that did not build is replaced and the other is not. One
+    /// reported with no column is still its pick's.
+    #[test]
+    fn mutants_alike_but_for_their_column_get_their_own_outcomes() {
+        let (dir, mut cfg) = sample_repo();
+        let repo = dir.path();
+        git(repo, &["branch", "base"]);
+        cfg.check.target = Some("base".into());
+        let text = std::fs::read_to_string(repo.join("src/lib.rs")).unwrap();
+        std::fs::write(repo.join("src/lib.rs"), text.replacen("    age >= 18\n", "    !(!(age >= 18))\n", 1)).unwrap();
+        git(repo, &["commit", "-qam", "twins"]);
+        let twins = [5, 7].map(|column| format!("src/lib.rs:12:{column}: delete ! in is_adult"));
+        let mutant = |name: &String| {
+            let at = serde_json::json!({ "line": 12 });
+            serde_json::json!({ "name": name, "file": "src/lib.rs", "span": { "start": at, "end": at } })
+        };
+        let tool = tempfile::tempdir().unwrap();
+        let t = tool.path().display();
+        std::fs::write(tool.path().join("list"), serde_json::json!(twins.each_ref().map(mutant)).to_string()).unwrap();
+        cfg.suites[0].overrides.mutants_command = Some(format!(
+            "f() {{ case \" $* \" in *\" --list-files \"*) echo src/lib.rs;; *\" --list \"*) cat {t}/list;; \
+             *) mkdir -p \"$SLIMFIT_OUT/mutants.out\"; cp {t}/outcomes.json \"$SLIMFIT_OUT/mutants.out\";; esac; }}; f"
+        ));
+        use MutantStatus::*;
+        let summary = |s| match s {
+            Killed => "CaughtMutant",
+            Survived => "MissedMutant",
+            Unviable => "Unviable",
+        };
+        // One that did not build is drawn first in one of the last two, whatever the tip draws.
+        for (own, last_first) in [
+            ([Killed, Survived], false),
+            ([Killed, Survived], true),
+            ([Killed, Unviable], false),
+            ([Unviable, Killed], false),
+        ] {
+            let outcome = |i: usize| serde_json::json!({ "scenario": { "Mutant": mutant(&twins[i]) }, "summary": summary(own[i]) });
+            let reported = if last_first { [outcome(1), outcome(0)] } else { [outcome(0), outcome(1)] };
+            let report = serde_json::json!({ "outcomes": reported }).to_string();
+            std::fs::write(tool.path().join("outcomes.json"), report).unwrap();
+            let names = twins.each_ref().map(String::as_str);
+            let opts = Options { mutants: Mutants::Picks(picks(&names)), fresh: true, dry_run: false, timed: false };
+            let mut m = current(repo, &tree(repo), &cfg, &opts).unwrap();
+            let got: Vec<_> = mutated(&m).picks.iter().map(|p| p.outcome).collect();
+            assert_eq!(got, own.map(Some), "reported last first: {last_first}");
+
+            // Nothing picked, and a reach: the sample of 1 runs both, and replaces one that did not build.
+            (m.suites[0].mutated, m.suites[0].reach) = (None, Some(Reach::default()));
+            let _ = std::fs::remove_file(repo.join(OUT).join("sample.json"));
+            let s = sample::sample(repo, &tree(repo), &cfg, &m, 1, &[]).unwrap().sample;
+            let drawn = &s.drawn["rust"];
+            for d in drawn {
+                let i = twins.iter().position(|n| *n == d.name).unwrap();
+                assert_eq!(d.outcome, Some(own[i]), "{own:?}, reported last first: {last_first}");
+            }
+            let counts = s.counts(|_, _| false);
+            assert_eq!((counts.killed + counts.survived, counts.unviable as usize + 1), (1, drawn.len()), "{drawn:?}");
+        }
+
+        // Reported with no column, a mutant is its pick's by line and description.
+        let name = "src/lib.rs:12:5: replace is_adult with true".to_string();
+        std::fs::write(tool.path().join("list"), serde_json::json!([mutant(&name)]).to_string()).unwrap();
+        let mut unplaced = mutant(&name);
+        unplaced["name"] = serde_json::Value::Null;
+        unplaced["function"] = serde_json::json!({ "function_name": "is_adult" });
+        unplaced["replacement"] = "true".into();
+        let report =
+            serde_json::json!({ "outcomes": [{ "scenario": { "Mutant": unplaced }, "summary": "MissedMutant" }] });
+        std::fs::write(tool.path().join("outcomes.json"), report.to_string()).unwrap();
+        let (m, _) = run(repo, &cfg, &[&name]).unwrap();
+        assert_eq!(mutated(&m).picks[0].outcome, Some(Survived));
+    }
+
     /// A `--fresh` run inside `--mutants` (untimed) does not replace the
     /// timed run of the same contents: it drops it, so neither the earlier
     /// run's failures nor its time stand in for its own.

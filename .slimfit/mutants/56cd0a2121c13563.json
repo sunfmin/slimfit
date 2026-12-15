@@ -1,0 +1,7 @@
+{
+  "tree": "bc3ee6c72d7642f389ba8297da06870ead24eb0f+d1fba762150c532c",
+  "picker": "agy:4649d60c-d3ae-488b-a0f3-084bb7e2069d:gemini-4-neon-high",
+  "author": "claude-code:74358b4a-f08d-54b2-8a9c-2a0555f13af5:opus",
+  "none": "The new twin-column test directly kills every candidate in column(), cargo_mutants(), and mutate_picks() (including both &&->|| short-circuits and all ==->!= flips), and the remaining four candidates are whole-function Ok(()) replacements of untouched format parsers that only added column: None.",
+  "added_lines": 14
+}

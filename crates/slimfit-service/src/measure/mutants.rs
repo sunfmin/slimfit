@@ -354,11 +354,13 @@ pub(super) fn mutate_picks(
     let files = files.into_iter().map(|f| f.strip_prefix(&prefix).unwrap_or(f).to_string()).collect();
     let env = selecting(run, tested, &command, files, picks, stop)?;
     let reported = mutate(run, resolver, &command, &env)?;
-    // A pick is the mutant the run reports at its place, as its name describes it.
+    // A pick is the mutant the run reports at its place, its column too where
+    // the report gives one, as its name describes it.
     let ran = |name: &str| {
         let c = listed.candidates.iter().find(|c| c.name == name)?;
         let described = name.splitn(4, ':').nth(3).map(str::trim)?;
-        reported.iter().find(|m| m.file == c.file && m.line == c.line && m.description == described)
+        let at = |m: &&Mutant| m.file == c.file && m.line == c.line && m.column.is_none_or(|n| Some(n) == column(name));
+        reported.iter().filter(at).find(|m| m.description == described)
     };
     let mutants: Vec<Mutant> = picks.iter().filter_map(|p| ran(&p.name)).cloned().collect();
     let picks = picks.iter().map(|p| Pick { outcome: ran(&p.name).map(|m| m.status), ..p.clone() }).collect();
