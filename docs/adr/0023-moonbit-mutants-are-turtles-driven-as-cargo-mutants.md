@@ -49,6 +49,9 @@ gpui-mbt/turtles.mbt#55.
 - slimfit finds `moon` and `turtles` where their installers put them, after
   PATH (`Preset::tool_dirs`), not each repo's gate or a daemon's PATH: a
   promotion's listing is run with no line of the repo's to set one.
+- turtles removes its copies in /tmp as it ends, but not when it is killed:
+  slimfit removes those whose maker has ended, before and after each
+  command that runs turtles, and keeps a running one's.
 - Each pick runs every test (`mutants_tests = "all"`): moon records no
   test's functions.
 - turtles' listing format and report are read as text and JSON; a change
