@@ -673,14 +673,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/landing.rs",
-      "prod_lines": 484,
-      "commits_90d": 1,
-      "commits_total": 1,
-      "reason": "A command asks it little: the Tree it found, what the landing owes (hold), and the record of its mutants (record_mutants, records). How a change is taken, its lines classified and its records read stays behind those; a split would move lines and leave the interface as it is."
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/measure/mutants.rs",
       "prod_lines": 499,
       "commits_90d": 1,
@@ -718,6 +710,14 @@
       "commits_90d": 17,
       "commits_total": 17,
       "reason": "Deep: commands reach it through current, cached and listed over Options; the caches (measurement.json, timed.json, retimed), the scratch directory, Run's commands and reports, CPU timing and the reduction to SuiteMeasurement are private. What else is public has one job each: Resolver, cut, in_function, function_text. Mutants, samples, removed tests, MoonBit scenarios and turtles are already submodules. The one fact held twice, which reader cuts a language's function, is now function_text's alone. The churn is presets and mutants landing in their place; moving Run or the cache out would move lines and hide no more"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/landing.rs",
+      "prod_lines": 544,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "Deep: a command asks for the Tree it found, what its landing owes (hold) and the record of its mutants (record_mutants, records, remember_firsts, forget_firsts); how a change is taken, its lines classified, and first outcomes and gone picks matched stays behind those. Its own copy of the FNV hash is gone, test_shape::fnv is the one. The churn is rules of the record landing in their one home; moving Record and Firsts to a submodule would move about 300 lines and leave the interface as it is"
     }
   ],
   "kept_spans": [

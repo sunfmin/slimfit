@@ -3,10 +3,11 @@
 
 use crate::config::Config;
 use crate::fault::fault;
-use crate::landing::{Tree, by_another, file_in, hash};
+use crate::landing::{Tree, by_another, file_in};
 use crate::model::Measurement;
 use crate::session::Session;
 use crate::tasks::{Task, TaskKind};
+use crate::test_shape::fnv;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -77,7 +78,7 @@ impl Scope {
         }
         let mut files = BTreeMap::new();
         for file in paths {
-            files.insert(file, hash(&local(tree, file).ok_or_else(invalid)?));
+            files.insert(file, fnv(&local(tree, file).ok_or_else(invalid)?));
         }
         if files.is_empty() {
             return Err(invalid());
@@ -87,7 +88,7 @@ impl Scope {
         if let Some(why) = discovery {
             evidence["discovery"] = why;
         }
-        evidence["facts"] = json!(hash(&serde_json::to_string(&(&evidence, &files))?));
+        evidence["facts"] = json!(fnv(&serde_json::to_string(&(&evidence, &files))?));
         let kind = TaskKind::Rethink;
         Ok(Task {
             kind,
@@ -159,7 +160,7 @@ fn records(tree: &Tree) -> BTreeMap<&str, String> {
         .filter_map(|file| {
             let name = file.strip_prefix(DIR)?.strip_prefix('/')?.strip_suffix(".json")?;
             let text = crate::records::read(&tree.wt.head.top, file).ok()?;
-            (hash(&text) == name).then_some((file.as_str(), text))
+            (fnv(&text) == name).then_some((file.as_str(), text))
         })
         .collect()
 }

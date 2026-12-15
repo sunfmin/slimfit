@@ -172,7 +172,7 @@ fn find_asserts(g: &Grammar, n: Node, src: &str, out: &mut Vec<String>) {
     children(n).for_each(|c| find_asserts(g, c, src, out));
 }
 
-/// FNV-1a 64 of `text`, in hex.
+/// FNV-1a 64 of `text`, in hex: what a kept verdict holds to, and a record is named by.
 pub fn fnv(text: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for b in text.bytes() {

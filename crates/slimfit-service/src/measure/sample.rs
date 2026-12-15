@@ -136,7 +136,7 @@ pub fn draw(pool: &[(String, Candidate)], picked: &BTreeSet<String>, tip: &str) 
         pool.iter().filter(|(_, c)| !picked.contains(&unplaced(&c.name))).cloned().collect();
     order.sort_by(|a, b| (&a.0, &a.1.name).cmp(&(&b.0, &b.1.name)));
     order.dedup_by(|a, b| a.0 == b.0 && a.1.name == b.1.name);
-    let mut rng = SplitMix(u64::from_str_radix(&landing::hash(tip), 16).expect("a hash is hex"));
+    let mut rng = SplitMix(u64::from_str_radix(&crate::test_shape::fnv(tip), 16).expect("a hash is hex"));
     for i in (1..order.len()).rev() {
         order.swap(i, (rng.next() % (i as u64 + 1)) as usize);
     }
