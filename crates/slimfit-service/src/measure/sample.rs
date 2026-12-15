@@ -374,6 +374,10 @@ mod t {
         let order = draw(&p, &picked, "aaaa");
         assert_eq!(order.len(), 35);
         assert!(order.iter().all(|(_, c)| !a.contains(&c.name)), "{order:?}");
+        // Listed twice in a suite, a mutant is drawn once; of the same name in another suite, it is that suite's own.
+        let other = p.iter().map(|(_, c)| ("other".to_string(), c.clone()));
+        let twice: Vec<_> = p.iter().chain(&p).cloned().chain(other).collect();
+        assert_eq!(draw(&twice, &none, "aaaa").len(), 80);
     }
 
     /// A sample counts what built apart from what did not, or said nothing.
