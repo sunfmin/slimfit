@@ -783,18 +783,15 @@ pub fn in_function(preset: Preset, text: &str, name: &str) -> Option<InFunction>
 /// many lines are above it.
 fn function_around(preset: Preset, text: &str, line: u32) -> Option<(u32, String)> {
     let lines: Vec<&str> = text.lines().collect();
-    type Cut = fn(&str, u32) -> Option<String>;
-    let (starts, cut): (fn(&str) -> bool, Cut) = match preset {
-        Preset::Rust => (|l| rust_source::fn_name(l).is_some(), rust_source::item_text),
-        Preset::Go => (|l| l.starts_with("func "), go_source::func_text),
-        Preset::Python => {
-            (|l| l.trim_start().trim_start_matches("async ").starts_with("def "), python_source::def_text)
-        }
+    let starts: fn(&str) -> bool = match preset {
+        Preset::Rust => |l| rust_source::fn_name(l).is_some(),
+        Preset::Go => |l| l.starts_with("func "),
+        Preset::Python => |l| l.trim_start().trim_start_matches("async ").starts_with("def "),
         _ => return None,
     };
     let upto = (line as usize).min(lines.len());
     (0..upto).rev().filter(|&i| starts(lines[i])).find_map(|i| {
-        let t = cut(text, i as u32 + 1)?;
+        let t = function_text(preset, text, i as u32 + 1)?;
         (i + t.lines().count() >= line as usize).then_some((i as u32, t))
     })
 }

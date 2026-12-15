@@ -697,14 +697,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/measure.rs",
-      "prod_lines": 665,
-      "commits_90d": 6,
-      "commits_total": 6,
-      "reason": "Already deep: callers learn current/cached and Options, and behind them sit running each suite's command, reading its reports, reducing them to metrics, caching, and the mutants, sample, moon and removed-test parts split into submodules; 6 commits in 90 days shows no change spreading, so splitting it further would only widen the interface"
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/tasks.rs",
       "prod_lines": 770,
       "commits_90d": 5,
@@ -718,6 +710,14 @@
       "commits_90d": 8,
       "commits_total": 8,
       "reason": "It is the crate's whole interface (handle, manual, shim): each command's arm is a few calls into the modules that do the work, and the manual's constants are named here once so help has one home. Its churn is new commands landing, which belong here; splitting the dispatch would add a pass-through layer"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/measure.rs",
+      "prod_lines": 693,
+      "commits_90d": 17,
+      "commits_total": 17,
+      "reason": "Deep: commands reach it through current, cached and listed over Options; the caches (measurement.json, timed.json, retimed), the scratch directory, Run's commands and reports, CPU timing and the reduction to SuiteMeasurement are private. What else is public has one job each: Resolver, cut, in_function, function_text. Mutants, samples, removed tests, MoonBit scenarios and turtles are already submodules. The one fact held twice, which reader cuts a language's function, is now function_text's alone. The churn is presets and mutants landing in their place; moving Run or the cache out would move lines and hide no more"
     }
   ],
   "kept_spans": [
