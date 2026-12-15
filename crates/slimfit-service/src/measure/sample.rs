@@ -16,8 +16,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// Where the samples are kept, one file per tip drawn at.
+/// Where the samples are kept, one file per range drawn from.
 pub const DIR: &str = ".slimfit/samples";
+
+/// A sample's file in [`DIR`], as the help names it: two ranges may end at
+/// one tip, so by where its range starts too. A file of any other name there
+/// counts as well: samples were named by their tip alone before.
+pub const FILE: &str = ".slimfit/samples/<tip>-<from>.json";
 
 /// How many mutants a sample of N draws, in N: those after the first N
 /// replace, in the draw's order, the ones that do not build, all in one run.
@@ -58,9 +63,9 @@ pub struct Drawn {
 }
 
 impl Sample {
-    /// Its path, named by its tip, and its text.
+    /// Its path ([`FILE`]) and its text.
     pub fn file(&self) -> Result<(String, String)> {
-        Ok((format!("{DIR}/{}.json", self.tip), serde_json::to_string_pretty(self)? + "\n"))
+        Ok((FILE.replace("<tip>", &self.tip).replace("<from>", &self.from), serde_json::to_string_pretty(self)? + "\n"))
     }
 
     /// The drawn mutants by outcome, a survivor of a suite that is
