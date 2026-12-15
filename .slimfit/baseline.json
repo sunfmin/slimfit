@@ -584,6 +584,18 @@
       "test": "slimfit-service::ratchet::t::uncovered_lines_is_a_trend_that_names_the_changes_spans",
       "hash": "f0d494aa65a61d18",
       "reason": "asserts which uncovered spans the check names for a change's lines, the slack the ratchet keeps within and --loosen refused; the stand-ins walk runs the real binary and asserts none of these edges. 4 ms, a pure test"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::fixtures::swift_sample",
+      "hash": "634b73cb3624c6c7",
+      "reason": "reads the Swift package's own reports (two xunit files, its listing, muter's two runs, one killed and one survived) and asserts its names; the Xcode test reads other reports by other readers. Each is a preset's real output checked through the shared assert_the_five_situations already, 8 ms, and a merge would hide which preset broke"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::fixtures::a_mutant_in_one_package_is_caught_by_another_packages_test",
+      "hash": "43f30b5c1330833b",
+      "reason": "asserts --test-workspace=true in the Rust preset and that cargo-mutants' real report of a workspace has each of core's mutants killed by app's test; the stand-ins walk has no workspace and asserts neither. 5 ms"
     }
   ],
   "kept_files": [
