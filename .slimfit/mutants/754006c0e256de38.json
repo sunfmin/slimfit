@@ -1,0 +1,7 @@
+{
+  "tree": "849cd0a3d1d72a8118dc1a34888dad321b898802+d1fba762150c532c",
+  "picker": "codex:01a277c8-0a2b-7842-a957-f4661c90a112:default",
+  "author": "claude-code:ba638faf-5fde-5451-acf8-35b5db83ed78:opus",
+  "none": "The test exercises both cleanup passes and checks that live makers and malformed names are preserved, so every buildable candidate would break an assertion.",
+  "added_lines": 44
+}
