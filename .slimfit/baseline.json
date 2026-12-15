@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9833,
-      "test_lines": 9341,
-      "tests": 210,
+      "prod_lines": 9846,
+      "test_lines": 9364,
+      "tests": 209,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6695,
+      "covered_lines": 6701,
       "uncovered_lines": 39
     }
   },
@@ -239,12 +239,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::tasks::t::a_mutant_kept_as_equivalent_returns_once_its_function_changes",
-      "hash": "52fadca0ab6ad6c8",
-      "reason": "It asserts the counts and the survivors as the function moves and then changes; the stand-ins keep a mutant and never change its function."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
       "kind": "slow-test",
       "hash": "d9d5ef0abe37bad2",
@@ -353,12 +347,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::landing::t::a_text_hashes_as_fnv_1a",
-      "hash": "c2d2598663b41a58",
-      "reason": "Pins the published FNV-1a 64 vectors that name a record file; the sample test asserts only that draws are stable and differ by seed, which any hash would pass."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::landing::t::a_record_counts_only_when_it_names_a_picker_other_than_its_author",
       "hash": "0506bedd175a3b2f",
       "reason": "Pins Record::counts on inline texts: a picker equal to its author once trimmed, no picker, and unreadable JSON do not count; the answer test writes one record with a distinct picker and asserts none of the refusals."
@@ -428,18 +416,6 @@
       "test": "slimfit-service::select::go::tests::every_other_go_is_the_real_one",
       "hash": "9517d8dd487f7b55",
       "reason": "Pins runs_tests: go test with -overlay is the mutator's run, go build with it or go test without it is not; the standins run the shim end to end and assert none of these routings"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::sample::t::the_tip_seeds_the_draw_and_picked_names_are_never_drawn",
-      "hash": "d1cf5877956807b9",
-      "reason": "Asserts the draw is the same whatever the listed order, differs by tip, and drops picked names moved by an edit; the promotion test only counts what a sample ran and drew"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::sample::t::a_name_unplaced_keeps_its_file_and_change",
-      "hash": "204c150e3a12dbd9",
-      "reason": "Pins unplaced and placed on a path holding a colon and on names with no place; the standins assert none of these"
     },
     {
       "suite": "rust",
@@ -596,6 +572,12 @@
       "test": "slimfit-service::fixtures::a_mutant_in_one_package_is_caught_by_another_packages_test",
       "hash": "43f30b5c1330833b",
       "reason": "asserts --test-workspace=true in the Rust preset and that cargo-mutants' real report of a workspace has each of core's mutants killed by app's test; the stand-ins walk has no workspace and asserts neither. 5 ms"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::sample::t::the_tip_seeds_the_draw_and_picked_names_are_never_drawn",
+      "hash": "284f85ee5d53251a",
+      "reason": "Asserts the draw is the same whatever the listed order, differs by tip, drops picked names moved by an edit, and takes a mutant listed twice once and one of each suite; the promotion test only counts what a sample ran and drew"
     }
   ],
   "kept_files": [
@@ -785,7 +767,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 72,
-      "test_seconds": 67.745
+      "test_seconds": 64.75
     }
   }
 }
