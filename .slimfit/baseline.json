@@ -524,6 +524,36 @@
       "test": "slimfit-service::measure::t::resolver_follows_a_link_to_the_repository",
       "hash": "ea31b293d1809086",
       "reason": "the only test of a file named through a link to the repository, and of the repository through a link to it; the other test has no link and asserts no resolved path. 5 ms on a directory of its own"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_record_held_at_the_base_covers_every_landing_since",
+      "hash": "9f168bdb1b4c8cdb",
+      "reason": "asserts [check] mutants_target: a landing owes no record, the base's check owes one for the range, growth is not held again, a range's loosening converges and is honoured. The loosening test has no mutants_target, where a landing does owe its own record, so one config cannot hold both"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_pick_killed_after_it_survived_keeps_its_first_outcome",
+      "hash": "95f22f21cb98f233",
+      "reason": "asserts first_outcome in the record and report's first_survived after the author kills the survivor; the loosening test asserts the survivor refused, then loosened and recorded. One change's record ends killed or loosened, not both, so a merge needs a second change and its mutants run, and saves no run"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::manual_tests::the_manual_names_the_accept_command_and_the_diff_limited_languages",
+      "hash": "1a78d543a1be242f",
+      "reason": "asserts the index's accept command and the mutants-scope topic's languages; the config topic's test asserts neither text. 14 ms, shared only in rendering the manual: a merge would hide which page drifted"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::manual_tests::help_names_every_output_key_in_order",
+      "hash": "023410086cf42a72",
+      "reason": "asserts that the keys each help text names are those its type serialises; the landing test reads answers, never the help. No assertion maps"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::manual_tests::the_config_topic_lists_each_presets_markers_and_globs",
+      "hash": "ca18be197e156494",
+      "reason": "asserts the preset table's markers and globs and the shared excludes in the config topic; the output-keys test reads that topic's two field tables only. 4 ms, and a merge would hide which fact drifted"
     }
   ],
   "kept_files": [
