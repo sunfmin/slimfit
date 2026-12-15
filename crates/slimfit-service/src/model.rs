@@ -144,12 +144,12 @@ pub fn unplaced(name: &str) -> String {
     format!("{file}: {rest}")
 }
 
-/// The file and line a mutant's name (`file:line:column: change`) places it at.
-pub fn placed(name: &str) -> Option<(&str, u32)> {
+/// The file, line and column a mutant's name (`file:line:column: change`) places it at.
+pub fn placed(name: &str) -> Option<(&str, u32, u32)> {
     let (place, _) = name.split_once(": ")?;
     let mut parts = place.rsplitn(3, ':');
-    let (_column, line, file) = (parts.next()?, parts.next()?, parts.next()?);
-    Some((file, line.parse().ok()?))
+    let (column, line, file) = (parts.next()?, parts.next()?, parts.next()?);
+    Some((file, line.parse().ok()?, column.parse().ok()?))
 }
 
 /// A mutant the agent picked, why, and what its run found.

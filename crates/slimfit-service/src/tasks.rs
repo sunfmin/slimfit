@@ -1261,28 +1261,32 @@ mod t {
     /// A sampled survivor kept as equivalent is no task and no survivor of
     /// the sample (counted apart) while its function's text is unchanged,
     /// though a line added above moves it; once the function changes, it
-    /// is a survivor and a task again. Another survivor is not kept by it.
+    /// is a survivor and a task again. Another survivor is not kept by it,
+    /// the same change elsewhere in the function (its twin) among them.
     #[test]
     fn a_mutant_kept_as_equivalent_returns_once_its_function_changes() {
+        use crate::keep::KeptMutant;
+        use crate::measure::InFunction;
         use crate::measure::sample::{Drawn, Sample, Sampled};
         use crate::model::Candidate;
-        let text = "fn f(x: u8) -> bool {\n    x < 255\n}\n\nfn g() {}\n";
+        let text = "fn f(x: u8) -> bool {\n    x < 255 || x < 9\n}\n\nfn g() {}\n";
         let name = |line: u32| format!("src/a.rs:{line}:7: replace < with <= in f");
-        let hash = |text: &str, line| crate::measure::function_hash(crate::preset::Preset::Rust, text, line);
-        let kept = [crate::keep::KeptMutant {
-            suite: "rust".into(),
-            mutant: crate::model::unplaced(&name(2)),
-            hash: hash(text, 2),
-            reason: "x is never 255".into(),
-        }];
-        let sampled = |text: &str, line: u32| {
+        let twin = |line: u32| format!("src/a.rs:{line}:18: replace < with <= in f");
+        let within = |text: &str, name: &str| crate::measure::in_function(crate::preset::Preset::Rust, text, name);
+        let InFunction { hash, at } = within(text, &name(2)).unwrap();
+        let mutant = crate::model::unplaced(&name(2));
+        let mut kept =
+            [KeptMutant { suite: "rust".into(), mutant, at: Some(at), hash, reason: "x is never 255".into() }];
+        let sampled = |kept: &[KeptMutant], text: &str, line: u32| {
             let other = "src/a.rs:5:1: replace g with ()".to_string();
+            let twin = twin(line);
             let c = |name: String, line| Candidate { name, file: "src/a.rs".into(), line, ..Default::default() };
-            let drawn =
-                [name(line), other.clone()].map(|name| Drawn { name, outcome: Some(MutantStatus::Survived) }).to_vec();
+            let drawn = [name(line), twin.clone(), other.clone()]
+                .map(|name| Drawn { name, outcome: Some(MutantStatus::Survived), at: None })
+                .to_vec();
             let sample = Sample { tip: "t".into(), drawn: [("rust".to_string(), drawn)].into(), ..Default::default() };
-            let candidates = vec![("rust".into(), c(name(line), line)), ("rust".into(), c(other, 5))];
-            let equivalent = crate::measure::sample::equivalent(&candidates, &kept, |_, c| hash(text, c.line));
+            let candidates = [c(name(line), line), c(twin, line), c(other, 5)].map(|c| ("rust".into(), c)).to_vec();
+            let equivalent = crate::measure::sample::equivalent(&candidates, kept, |_, c| within(text, &c.name));
             let s = Sampled { sample, candidates, equivalent };
             let tasks = sampled(&s);
             let survivors: Vec<Value> = tasks
@@ -1293,12 +1297,21 @@ mod t {
             (survivors, s.counts())
         };
         let other = json!("src/a.rs:5:1: replace g with ()");
-        let (survivors, counts) = sampled(text, 2);
-        assert_eq!((survivors, counts.survived, counts.equivalent), (vec![other.clone()], 1, 1));
-        let (survivors, counts) = sampled(&format!("// moved\n{text}"), 3);
-        assert_eq!((survivors, counts.equivalent), (vec![other.clone()], 1), "a line above moves it, kept still");
-        let (survivors, counts) = sampled(&text.replace("bool {", "bool {\n    let _y = 1;"), 3);
-        assert_eq!((survivors, counts.survived, counts.equivalent), (vec![json!(name(3)), other], 2, 0));
+        let (survivors, counts) = sampled(&kept, text, 2);
+        assert_eq!((survivors, counts.survived, counts.equivalent), (vec![json!(twin(2)), other.clone()], 2, 1));
+        let (survivors, counts) = sampled(&kept, &format!("// moved\n{text}"), 3);
+        assert_eq!(
+            (survivors, counts.equivalent),
+            (vec![json!(twin(3)), other.clone()], 1),
+            "a line above moves it, kept still"
+        );
+        let (survivors, counts) = sampled(&kept, &text.replace("bool {", "bool {\n    let _y = 1;"), 3);
+        let all = vec![json!(name(3)), json!(twin(3)), other.clone()];
+        assert_eq!((survivors, counts.survived, counts.equivalent), (all, 3, 0));
+        // A verdict from before they held a place is on the change at every place in the function.
+        kept[0].at = None;
+        let (survivors, counts) = sampled(&kept, text, 2);
+        assert_eq!((survivors, counts.equivalent), (vec![other], 2));
     }
 
     /// A failing test is a task, with the log to read; a passing one is not.

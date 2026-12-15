@@ -51,23 +51,27 @@ pub fn record(
 }
 
 /// Records in `s`'s baseline that mutant `name` is equivalent, for
-/// `reason`, against its function's text now, in place of an earlier
-/// verdict on it. Reads its file, and measures nothing.
+/// `reason`, at its place in its function and against the function's text
+/// now, in place of an earlier verdict on it: on that place, on any place
+/// (one from before verdicts held it), or on another text of the function.
+/// Reads its file, and measures nothing.
 fn keep_mutant(s: &mut Session, name: String, reason: String) -> Result<()> {
-    let Some((file, line)) = model::placed(&name) else {
-        return Err(fault::fault(
+    let unnamed = || {
+        fault::fault(
             format!("`{name}` is not a mutant's name: `<file>:<line>:<column>: <change>`"),
             "name it as the surviving-mutant task's survivor `name` does",
-        ));
+        )
     };
-    let (suite, hash) = {
+    let (file, ..) = model::placed(&name).ok_or_else(unnamed)?;
+    let (suite, now) = {
         let st = mutant_suite(s, &name, file)?;
         let text = st.resolver.read(&st.suite.mutated_file(file)).unwrap_or_default();
-        (st.suite.name.clone(), measure::function_hash(st.suite.preset, &text, line))
+        (st.suite.name.clone(), measure::in_function(st.suite.preset, &text, &name).ok_or_else(unnamed)?)
     };
-    s.base.kept_mutants.retain(|k| !k.names(&suite, &name));
+    let measure::InFunction { hash, at } = now;
+    s.base.kept_mutants.retain(|k| !(k.names(&suite, &name, None) && (k.hash != hash || k.is_at(Some(&at)))));
     let mutant = model::unplaced(&name);
-    s.base.kept_mutants.push(KeptMutant { suite, mutant, hash, reason });
+    s.base.kept_mutants.push(KeptMutant { suite, mutant, at: Some(at), hash, reason });
     Ok(())
 }
 
@@ -361,22 +365,31 @@ pub struct KeptMutant {
     /// Its name without its line and column (`model::unplaced`): an edit
     /// above it moves it, and the verdict stands.
     pub mutant: String,
+    /// Its place in its function ([`measure::InFunction::at`]), which tells
+    /// it from the same change elsewhere there; absent from a verdict from
+    /// before they held it, which is on the change at every place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
     /// The hash of its function's text when it was kept
-    /// (`measure::function_hash`).
+    /// ([`measure::InFunction::hash`]).
     pub hash: String,
     pub reason: String,
 }
 
 impl KeptMutant {
-    /// Whether it names mutant `name` of `suite`, wherever it is now.
-    pub fn names(&self, suite: &str, name: &str) -> bool {
-        self.suite == suite && self.mutant == crate::model::unplaced(name)
+    /// Whether it names mutant `name` of `suite`, `at` its place in its
+    /// function (`None`: not known, so any).
+    pub fn names(&self, suite: &str, name: &str, at: Option<&str>) -> bool {
+        self.suite == suite && self.mutant == model::unplaced(name) && self.is_at(at)
     }
 
-    /// Whether it still keeps mutant `name` of `suite`, whose function's
-    /// text now hashes to `hash`.
-    pub fn holds(&self, suite: &str, name: &str, hash: &str) -> bool {
-        self.names(suite, name) && self.hash == hash
+    fn is_at(&self, at: Option<&str>) -> bool {
+        self.at.is_none() || at.is_none() || self.at.as_deref() == at
+    }
+
+    /// Whether it still keeps mutant `name` of `suite`, which is `now` in its function.
+    pub fn holds(&self, suite: &str, name: &str, now: &measure::InFunction) -> bool {
+        self.names(suite, name, Some(&now.at)) && self.hash == now.hash
     }
 }
 
@@ -404,7 +417,7 @@ impl KeptLevel {
 pub const KEPT_LEVEL_HELP: &str = "each with `suite`, `metric` (`test_seconds` or `uncovered_lines`), `level` (the trend's level when kept) and `reason`";
 
 /// What a [`KeptMutant`] prints, as the command pages name it.
-pub const KEPT_MUTANT_HELP: &str = "each with `suite`, `mutant` (its name without its line and column), `hash` (of its function's text when kept) and `reason`";
+pub const KEPT_MUTANT_HELP: &str = "each with `suite`, `mutant` (its name without its line and column), `at` (its `<line>:<column>`, the line counted from its function's first, 1; absent from a verdict kept before slimfit recorded it), `hash` (of its function's text when kept) and `reason`";
 
 /// What a [`KeptSpan`] prints, as the command pages name it.
 pub const KEPT_SPAN_HELP: &str = "each with `suite`, `file`, `start`, `end`, `function` (when known), `hash` (of its lines' text when kept) and `reason`";

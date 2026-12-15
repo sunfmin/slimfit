@@ -108,7 +108,9 @@ fn survival<'a>(
             let Ok(s) = serde_json::from_str::<sample::Sample>(text) else { continue };
             for (suite, d) in s.drawn.iter().flat_map(|(s, ds)| ds.iter().map(move |d| (s, d))) {
                 let rate = out.entry(Source::Sampled).or_default();
-                if d.outcome == Some(MutantStatus::Survived) && kept.iter().any(|k| k.names(suite, &d.name)) {
+                if d.outcome == Some(MutantStatus::Survived)
+                    && kept.iter().any(|k| k.names(suite, &d.name, d.at.as_deref()))
+                {
                     rate.equivalent += 1;
                     continue;
                 }
@@ -386,13 +388,14 @@ mod t {
             "sampled": { "ran": 2, "survived": 1, "rate": 0.5, "unviable": 1, "first_survived": 1, "first_unknown": 0, "equivalent": 0, "gone": 0 },
         });
         assert_eq!((survival, h[1].mutants_survival.is_none()), (want, true));
-        // The sample's survivor kept as equivalent, wherever it is now: counted apart, in no other count.
-        let kept = r#"{"suites":{},"kept_mutants":[{"suite":"rust","mutant":"src/a.rs: replace < with <=","hash":"h","reason":"r"}]}"#;
-        let drawn = r#"{"tip":"t","from":"f","pool":9,"drawn":{"rust":[{"name":"src/a.rs:9:5: replace < with <=","outcome":"survived"},{"name":"go.go:1:1: x","outcome":"survived"}]}}"#;
+        // The sample's survivor kept as equivalent, wherever it is now: counted apart, in no other count; its
+        // twin, the same change elsewhere in its function, is a survivor where the sample says its place.
+        let kept = r#"{"suites":{},"kept_mutants":[{"suite":"rust","mutant":"src/a.rs: replace < with <=","at":"2:5","hash":"h","reason":"r"}]}"#;
+        let drawn = r#"{"tip":"t","from":"f","pool":9,"drawn":{"rust":[{"name":"src/a.rs:9:5: replace < with <=","outcome":"survived"},{"name":"src/a.rs:9:5: replace < with <=","outcome":"survived","at":"2:5"},{"name":"src/a.rs:9:9: replace < with <=","outcome":"survived","at":"2:9"},{"name":"go.go:1:1: x","outcome":"survived"}]}}"#;
         commit(&[(ratchet::FILE, kept), (".slimfit/samples/t.json", drawn)]);
         let h = history(repo, &cfg, 10, 10, &By::new(&[]).unwrap()).unwrap();
         let sampled = serde_json::to_value(&h[3].mutants_survival.as_ref().unwrap()[&Source::Sampled]).unwrap();
-        assert_eq!((&sampled["ran"], &sampled["survived"], &sampled["equivalent"]), (&1.into(), &1.into(), &1.into()));
+        assert_eq!((&sampled["ran"], &sampled["survived"], &sampled["equivalent"]), (&2.into(), &2.into(), &2.into()));
         assert_eq!(h[3].suites["rust"].kept_mutants, Some(1));
     }
 }
