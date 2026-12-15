@@ -25,15 +25,13 @@ impl Swept {
         // SAFETY: reads this process's user.
         let user = unsafe { libc::geteuid() };
         for entry in std::fs::read_dir("/tmp").into_iter().flatten().flatten() {
-            let ours = entry.metadata().is_ok_and(|m| m.is_dir() && m.uid() == user);
+            let ours = entry.metadata().is_ok_and(|m| m.uid() == user);
             if !ours || !entry.file_name().to_str().and_then(maker).is_some_and(ended) {
                 continue;
             }
             let path = entry.path();
             match std::fs::remove_dir_all(&path) {
                 Ok(()) => eprintln!("slimfit: removed {}, left by a turtles that was killed", path.display()),
-                // Another run's sweep had it first.
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => eprintln!("slimfit: {}, left by a turtles that was killed, stays: {e}", path.display()),
             }
         }
@@ -52,7 +50,7 @@ fn maker(name: &str) -> Option<i32> {
     let mut parts = name.split('.');
     let (made, pid, _random) = (parts.next()?, parts.next()?, parts.next()?);
     let turtles = made == "turtles" || made.starts_with("turtles-");
-    pid.parse().ok().filter(|pid| turtles && *pid > 0 && parts.next().is_none())
+    pid.parse().ok().filter(|_| turtles && parts.next().is_none())
 }
 
 /// Whether no process is `pid`: one of another user's is there too.
@@ -82,6 +80,8 @@ mod t {
         std::fs::create_dir(before.path().join("reference")).unwrap();
         let kept = [
             left(format!("turtles.{}.", std::process::id())),
+            // Another user's process, which no signal of ours reaches.
+            left("turtles.1.".into()),
             left(format!("turtles-notes.x{}.", ended.id())),
             left(format!("turtlesque.{}.", ended.id())),
         ];
