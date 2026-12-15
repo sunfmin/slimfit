@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9821,
-      "test_lines": 9276,
+      "prod_lines": 9843,
+      "test_lines": 9300,
       "tests": 209,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6685,
+      "covered_lines": 6698,
       "uncovered_lines": 39
     }
   },
@@ -239,12 +239,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::tasks::t::a_mutant_kept_as_equivalent_returns_once_its_function_changes",
-      "hash": "52fadca0ab6ad6c8",
-      "reason": "It asserts the counts and the survivors as the function moves and then changes; the stand-ins keep a mutant and never change its function."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::answer_tests::a_landing_passes_only_with_a_record_of_its_mutants",
       "kind": "slow-test",
       "hash": "d9d5ef0abe37bad2",
@@ -434,12 +428,6 @@
       "test": "slimfit-service::measure::sample::t::the_tip_seeds_the_draw_and_picked_names_are_never_drawn",
       "hash": "d1cf5877956807b9",
       "reason": "Asserts the draw is the same whatever the listed order, differs by tip, and drops picked names moved by an edit; the promotion test only counts what a sample ran and drew"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::sample::t::a_name_unplaced_keeps_its_file_and_change",
-      "hash": "204c150e3a12dbd9",
-      "reason": "Pins unplaced and placed on a path holding a colon and on names with no place; the standins assert none of these"
     },
     {
       "suite": "rust",
@@ -683,7 +671,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 72,
-      "test_seconds": 73.663
+      "test_seconds": 68.396
     }
   }
 }
