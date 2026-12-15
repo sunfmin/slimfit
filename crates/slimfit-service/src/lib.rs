@@ -99,6 +99,7 @@ pub fn manual(help: agent_help::Help) -> agent_help::Help {
         .constant("HISTORY_SUITE", report::LINES_HELP)
         .constant("RATE", report::RATE_HELP)
         .constant("SAMPLE", measure::sample::SAMPLE_HELP)
+        .constant("SAMPLE_FILE", measure::sample::FILE)
         .constant("SAMPLE_DRAWN", measure::sample::DRAWN)
         .constant("SAMPLE_COST", measure::sample::COST)
         .constant("CANDIDATE", listing::ENTRY_HELP)
@@ -1605,7 +1606,7 @@ preserve = "Signed amounts"
         assert_eq!((drawn.len(), sample.pool), (25, 25), "{sample:?}");
         assert!(!drawn.contains(&killed), "{drawn:?}");
         assert_eq!((sample.from.as_str(), sample.tip.as_str()), (from.as_str(), rev("HEAD").as_str()));
-        let path = format!("{}/{}.json", crate::measure::sample::DIR, sample.tip);
+        let path = format!("{}/{}-{from}.json", crate::measure::sample::DIR, sample.tip);
         assert_eq!(sampled["path"], json!(path));
         // The same tip draws the same.
         let (again, _) = slimfit_args(repo, &promote).unwrap();
@@ -1642,6 +1643,36 @@ preserve = "Signed amounts"
         let survival = &report["history"][0]["mutants_survival"];
         assert_eq!((survival["picker"]["ran"].as_u64(), survival["picker"]["survived"].as_u64()), (Some(1), Some(0)));
         assert_eq!(survival["sampled"]["ran"].as_u64(), Some(25), "{survival:#}");
+    }
+
+    /// Two promotions whose ranges end at one tip each record their sample
+    /// in a file of its own, and `report` counts both, and one committed
+    /// under the name samples had before, the tip alone.
+    #[test]
+    fn samples_of_two_ranges_at_one_tip_are_two_files_and_both_count() {
+        let dir = promotion_repo(|_| ());
+        let repo = dir.path();
+        let p = repo.join("src/lib.rs");
+        std::fs::write(&p, std::fs::read_to_string(&p).unwrap() + "\npub fn b_two() -> u8 {\n    2\n}\n").unwrap();
+        git(repo, &["commit", "-qam", "b, landed"]);
+        let mut paths = std::collections::BTreeSet::new();
+        for target in ["base", "proving"] {
+            let (out, _) = slimfit(repo, &format!("check --sample 2 --target {target}")).unwrap();
+            let (ratcheted, _) = slimfit(repo, &format!("ratchet --target {target}")).unwrap();
+            assert_eq!(ratcheted["sample"], out["sampled"]["path"], "{ratcheted:#}");
+            paths.insert(repo.join(ratcheted["sample"].as_str().unwrap()));
+        }
+        assert_eq!(paths.len(), 2, "{paths:?}");
+        let ran = || {
+            git(repo, &["add", "-A"]);
+            git(repo, &["commit", "-qm", "samples"]);
+            let (report, _) = slimfit(repo, "report --points 1").unwrap();
+            report["history"][0]["mutants_survival"]["sampled"]["ran"].as_u64()
+        };
+        assert_eq!(ran(), Some(4));
+        let old = repo.join(crate::measure::sample::DIR).join("956a6eb97e2d4f4f3aa73861d8853202d0d85280.json");
+        std::fs::copy(paths.first().unwrap(), old).unwrap();
+        assert_eq!(ran(), Some(6));
     }
 
     /// `--sample` runs only at a promotion: refused without `--target`
