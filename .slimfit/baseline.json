@@ -488,6 +488,18 @@
       "test": "slimfit-service::measure::sample::t::a_name_unplaced_keeps_its_file_and_change",
       "hash": "b5b7f4dd3ad8e76a",
       "reason": "Pins unplaced and placed on a path holding a colon and on names with no place; the standins assert none of these"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_promotion_samples_its_range_and_records_it_with_its_picks",
+      "hash": "b03e16842e882292",
+      "reason": "It asserts a promotion's sample (drawn range, sampled survivors as tasks, the record beside the picks, report's tally) on promotion_repo; a_pick_killed_after_it_survived_keeps_its_first_outcome asserts first outcomes of a pick on sample_repo with a rewritten mutation tool, so no assertion maps and folding one setup into the other changes what it checks"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::samples_of_two_ranges_at_one_tip_are_two_files_and_both_count",
+      "hash": "0a2d5c8b24c6fa75",
+      "reason": "It asserts two ranges ending at one tip record two files, and that report counts both and one named by its tip alone; the promotion test draws one range and asserts one record's contents, its conflict and its picks"
     }
   ],
   "kept_files": [
