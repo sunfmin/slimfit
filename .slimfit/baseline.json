@@ -770,15 +770,15 @@
   "kept_levels": [
     {
       "suite": "rust",
-      "metric": "test_seconds",
-      "level": 34.23,
-      "reason": "The rise from ~12.9 s (2026-11-20) came over slimfit#72-#99 (Nov 21-22) and has held at 28-35 s since: it bought the Go, Swift, Python, TypeScript and Kotlin presets driven end to end through stand-ins, mutants and growth records, keep verdicts, and the promotion sample. Of 35.5 s now (147 tests), 12.9 s is every_preset_through_its_standins (one walk over all presets, kept as slow in #105/#111/#120) and 15.6 s is 17 answer_tests of ~0.9 s each, each a real git repo driving the binary; the slowest were judged in slow-test tasks #153/#160/#166 and kept. No single test holds a cheap cut."
-    },
-    {
-      "suite": "rust",
       "metric": "uncovered_lines",
       "level": 81.0,
       "reason": "The rise (62 to 81 over slimfit#1-#5) bought rethink: independent review scopes, atomic content-named records and MoonBit scenario discovery. Its uncovered spans in rethink.rs, records.rs and discover.rs now have fast tests asserting what they decide; what is left is mostly MoonBit discovery (measure/moon.rs, moonbit_source.rs, discover.rs's MoonBit branches) that runs only after a real moon test process, which e2e's moonbit_rethink.py fixture drives"
+    },
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 67.745,
+      "reason": "the rise is mostly the stand-ins walk: on this host on 2026-12-16, at like load, its tree of 2026-12-01 takes 17.6 s of CPU and today's 36 s. It bought the Swift, Xcode and MoonBit presets' mutants, tests that fail unmutated, test_args in mutants, kept mutants and suites that cannot pick, each driven end to end through real shell lines (188 runs of the binary, about 1100 stand-in processes; skipping the stand-ins' coverage profiles saved nothing: 34.8 to 34.5 s). The rest is answer_tests of rethink, growth and records on real git repos. The one waste found, a stat of each of /tmp's 78781 entries around every MoonBit mutants command, is gone (40.8 to 35.6 s)"
     }
   ],
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
