@@ -1,6 +1,6 @@
 use super::MutantsFormat;
 use super::xml::{Node, walk};
-use crate::model::{Candidate, Mutant, MutantStatus};
+use crate::model::{Candidate, Mutant, MutantStatus, column};
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -108,6 +108,7 @@ fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
         run.push(Mutant {
             file: m["file"].as_str().unwrap_or("").into(),
             line: line_of(&m["span"]["start"]["line"]),
+            column: m["name"].as_str().and_then(column),
             // name is "src/lib.rs:2:5: replace add -> i64 with 0"
             description: m["name"]
                 .as_str()
@@ -133,6 +134,7 @@ fn stryker(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
             run.push(Mutant {
                 file: path.clone(),
                 line: line_of(&m["location"]["start"]["line"]),
+                column: None,
                 description: format!(
                     "{}: {}",
                     m["mutatorName"].as_str().unwrap_or("?"),
@@ -178,6 +180,7 @@ fn pitest(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
             run.push(Mutant {
                 file,
                 line: f("lineNumber").trim().parse().unwrap_or(0),
+                column: None,
                 description: format!("{}: {}", f("mutatedMethod"), f("description")),
                 status,
             });
@@ -200,6 +203,7 @@ fn gremlins(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
             run.push(Mutant {
                 file: file.into(),
                 line: line_of(&m["line"]),
+                column: None,
                 description: m["type"].as_str().unwrap_or("?").to_string(),
                 status,
             });
@@ -228,6 +232,7 @@ fn muter(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
         run.push(Mutant {
             file: path.into(),
             line: line_of(&point["position"]["line"]),
+            column: None,
             description: point["mutationOperatorId"].as_str().unwrap_or("?").to_string(),
             status,
         });

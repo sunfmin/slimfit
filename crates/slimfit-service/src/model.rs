@@ -54,6 +54,10 @@ pub enum MutantStatus {
 pub struct Mutant {
     pub file: String,
     pub line: u32,
+    /// Where on the line, as the tool's name for it says ([`column`]):
+    /// `None` when its report names it without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<u32>,
     pub description: String,
     pub status: MutantStatus,
 }
@@ -150,6 +154,13 @@ pub fn placed(name: &str) -> Option<(&str, u32)> {
     let mut parts = place.rsplitn(3, ':');
     let (_column, line, file) = (parts.next()?, parts.next()?, parts.next()?);
     Some((file, line.parse().ok()?))
+}
+
+/// The column a mutant's name (`file:line:column: change`) places it at: all
+/// that tells two like changes of one line apart.
+pub fn column(name: &str) -> Option<u32> {
+    let (place, _) = name.split_once(": ")?;
+    place.rsplit(':').next()?.parse().ok()
 }
 
 /// A mutant the agent picked, why, and what its run found.
@@ -393,7 +404,7 @@ mod tests {
     /// Each status counts in its own field.
     #[test]
     fn mutant_counts_count_each_status() {
-        let m = |status| Mutant { file: "a".into(), line: 1, description: String::new(), status };
+        let m = |status| Mutant { file: "a".into(), line: 1, column: None, description: String::new(), status };
         use MutantStatus::*;
         let all = [m(Killed), m(Unviable), m(Unviable), m(Survived), m(Killed), m(Killed)];
         assert_eq!(MutantCounts::of(&all), MutantCounts { killed: 3, survived: 1, unviable: 2, equivalent: 0 });
