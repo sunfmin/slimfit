@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9883,
-      "test_lines": 9474,
-      "tests": 212,
+      "prod_lines": 9929,
+      "test_lines": 9545,
+      "tests": 214,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6728,
+      "covered_lines": 6763,
       "uncovered_lines": 39
     }
   },
@@ -750,33 +750,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/doctor.rs",
-      "start": 143,
-      "end": 145,
-      "function": "tool",
-      "hash": "ce948dca22fb34a4",
-      "reason": "`const fn tool` runs only while the compiler evaluates TOOLS, so no test run can reach it; what it builds is held by a_missing_tool_is_named_with_its_install."
-    },
-    {
-      "suite": "rust",
-      "file": "crates/slimfit-service/src/select.rs",
-      "start": 556,
-      "end": 558,
-      "function": "stand_in (closure)",
-      "hash": "fd688799d5e08501",
-      "reason": "stand_in's fallback when the real moon or go cannot be started: it runs only inside the shim process the mutation tool spawns, which exits there; no in-process test can reach it without spawning the binary, and a fast test could only run it"
-    },
-    {
-      "suite": "rust",
-      "file": "crates/slimfit-service/src/select.rs",
-      "start": 368,
-      "end": 369,
-      "function": "shim (closure)",
-      "hash": "12415ae18d5d0f30",
-      "reason": "shim's build branch (nextest --no-run under a drawn sample's budget) runs only inside the shim process cargo-mutants spawns, which exits there; no in-process test reaches it, and a fast test could only run it"
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/measure/moon.rs",
       "start": 92,
       "end": 93,
@@ -808,8 +781,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 71,
-      "test_seconds": 64.717
+      "uncovered_lines": 72,
+      "test_seconds": 67.064
     }
   }
 }

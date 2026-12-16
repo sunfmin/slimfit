@@ -317,17 +317,18 @@ impl<'a> Run<'a> {
         Self { suite, root: repo.join(&suite.root), out }
     }
 
-    /// Where the suite's commands look for tools: PATH, then its preset's
-    /// `tool_dirs`.
-    fn path(&self) -> Vec<PathBuf> {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        std::env::split_paths(&path).chain(self.suite.preset.tool_dirs()).collect()
+    /// Where the suite's commands look for tools: `doctor::tool_path`, then
+    /// its preset's `tool_dirs`, as its `setup` leaves them.
+    fn path(&self) -> Result<Vec<PathBuf>> {
+        let path = [crate::doctor::tool_path(), self.suite.preset.tool_dirs()].concat();
+        crate::doctor::setup_path(self.suite, &self.root, path)
     }
 
-    /// Runs `command`, with `env` added, the suite's `test_args`, and its
-    /// preset's `tool_dirs` after PATH. A failing exit status is not an
-    /// error: failing tests still write reports. The log is kept; the flag
-    /// says whether the command exited 0.
+    /// Runs `command` after the suite's `setup`, with `env` added, the
+    /// suite's `test_args`, and its [`path`](Self::path) (or the PATH `env`
+    /// gives) as PATH. A failing exit status is not an error: failing tests
+    /// still write reports. The log is kept; the flag says whether the
+    /// command exited 0.
     fn shell(&self, command: &str, label: &str, env: &[(String, std::ffi::OsString)]) -> Result<(PathBuf, bool)> {
         if command.trim().is_empty() {
             return Err(fault(
@@ -335,14 +336,27 @@ impl<'a> Run<'a> {
                 format!("set `{label}_command` in the suite's [[suite]] in slimfit.toml"),
             ));
         }
+        let path = match env.iter().find(|(k, _)| k == "PATH") {
+            Some((_, given)) => given.clone(),
+            None => std::env::join_paths(self.path()?)?,
+        };
+        // The setup runs in the command's shell, which then has the PATH it
+        // was given back: that PATH already holds what the setup puts on it,
+        // with a shims' directory, when one is given, still first.
+        let script = match self.suite.setup.trim() {
+            "" => command.to_string(),
+            setup => {
+                format!("{{ {setup}\n}} || exit $?\nPATH={}; export PATH\n{command}", quoted(&path.to_string_lossy()))
+            }
+        };
         let _swept = label.starts_with("mutants").then(|| turtles::Swept::around(self.suite.preset));
         let log = self.out.join(format!("{label}.log"));
         let file = std::fs::File::create(&log)?;
         let status = Command::new("sh")
             .arg("-c")
-            .arg(command)
+            .arg(&script)
             .current_dir(&self.root)
-            .env("PATH", std::env::join_paths(self.path())?)
+            .env("PATH", &path)
             .env(crate::tools::OUT_ENV, &self.out)
             .env(crate::tools::TEST_ARGS_ENV, &self.suite.test_args)
             .env(crate::tools::COPY_VCS_ENV, if self.suite.mutants_copy_vcs { "1" } else { "" })
@@ -949,7 +963,7 @@ pub(crate) mod t {
         m.suites[0].mutated.clone().unwrap()
     }
 
-    const KILLED: &str = "src/lib.rs:12:9: replace >= with < in is_adult";
+    pub(crate) const KILLED: &str = "src/lib.rs:12:9: replace >= with < in is_adult";
     const MISSED: &str = "src/lib.rs:12:5: replace is_adult -> bool with true";
 
     /// One fixture through picking. The candidates are what the tool lists
@@ -1483,6 +1497,67 @@ pub(crate) mod t {
 mod faults {
     use super::*;
     use t::tree;
+
+    /// A suite's `setup` runs before each of its commands, in their shell:
+    /// the stand-in `uname` it puts first on PATH is the one the build, the
+    /// test run, the mutants listing and the mutants run find, not the PATH
+    /// slimfit has. The real tool the shim stands before is looked for on
+    /// that PATH too, and the shim stays first. A setup that fails fails the
+    /// measurement, naming it; a suite with none runs the PATH's own.
+    #[test]
+    fn a_suites_setup_puts_its_own_tools_first() {
+        let (dir, mut cfg) = t::sample_repo();
+        let repo = dir.path();
+        t::git(repo, &["branch", "base"]);
+        cfg.check.target = Some("base".into());
+        let text = std::fs::read_to_string(repo.join("src/lib.rs")).unwrap();
+        std::fs::write(repo.join("src/lib.rs"), text.replacen("    age >= 18\n", "    age >= 18 // x\n", 1)).unwrap();
+        let bin = repo.join("toolchain");
+        std::fs::create_dir(&bin).unwrap();
+        for tool in ["uname", "cargo-nextest"] {
+            std::fs::write(bin.join(tool), "#!/bin/sh\necho stand-in\n").unwrap();
+            std::fs::set_permissions(bin.join(tool), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        }
+        let said = tempfile::tempdir().unwrap();
+        let said = said.path().join("said");
+        let s = &cfg.suites[0].resolve();
+        let says = |what: &str, command: &str| format!("echo {what} $(uname) >> '{}'; {command}", said.display());
+        let measure = |setup: &str| {
+            let mut cfg = cfg.clone();
+            let o = &mut cfg.suites[0].overrides;
+            o.setup = Some(setup.into());
+            o.build_command = Some(says("build", "true"));
+            o.test_command = Some(says("test", &s.test_command));
+            let shim = format!("echo shim $(command -v cargo-nextest) $SLIMFIT_NEXTEST >> '{}'", said.display());
+            o.mutants_command = Some(says("mutants", &format!("{shim}; {}", s.mutants_command)));
+            let _ = std::fs::remove_file(&said);
+            let mutants = Mutants::Picks(t::picks(&[t::KILLED]));
+            let m = current(repo, &tree(repo), &cfg, &Options { mutants, fresh: true, dry_run: false, timed: false });
+            (m, std::fs::read_to_string(&said).unwrap_or_default())
+        };
+        let (m, said) = measure("PATH=\"$PWD/toolchain:$PATH\"");
+        m.unwrap();
+        let lines: Vec<&str> = said.lines().collect();
+        let real = bin.canonicalize().unwrap().join("cargo-nextest");
+        let shims = repo.join(OUT).join("rust").join(mutants::SHIMS).join("cargo-nextest");
+        // The change's files and mutants are listed first; only the run of
+        // the picks has the shim.
+        let (listed, ran) =
+            (format!("shim {}", real.display()), format!("shim {} {}", shims.display(), real.display()));
+        let want = ["mutants stand-in", &listed, "mutants stand-in", &listed, "build stand-in", "test stand-in"];
+        let want = [&want[..], &["mutants stand-in", &ran]].concat();
+        let canon =
+            |l: &str| l.replace(&repo.canonicalize().unwrap().display().to_string(), &repo.display().to_string());
+        assert_eq!(lines.iter().map(|l| canon(l)).collect::<Vec<_>>(), want, "{said}");
+        let (m, said) = measure(". ./no-such-script");
+        let faults = crate::fault::of(m.unwrap_err());
+        assert!(faults[0].fault.contains("setup `. ./no-such-script` failed"), "{faults:?}");
+        assert!(faults[0].fix.contains("fix the suite's `setup`"), "{faults:?}");
+        assert_eq!(said, "", "no command ran");
+        let (m, said) = measure("");
+        m.unwrap();
+        assert!(!said.contains("stand-in") && said.contains("\nbuild "), "{said}");
+    }
 
     /// One suite's fault does not hide another's: each failing suite is
     /// named with its fault and its fix, and the healthy one is measured.

@@ -305,7 +305,7 @@ fn run(
         let tested = m.suites.iter().find(|x| &x.suite == s).expect("a measured suite");
         let run = Run::new(repo, suite, repo.join(OUT).join("sample").join(s));
         std::fs::create_dir_all(&run.out)?;
-        let stop = stops(suite, tested, &run.out);
+        let stop = stops(&run, tested);
         let (ranks, picks): (Vec<usize>, Vec<Pick>) = (drawn.iter().enumerate())
             .filter(|(r, (x, _))| x == s && (stop || *r < n))
             .map(|(r, (_, c))| (r, Pick::new(c.name.clone(), "sampled")))

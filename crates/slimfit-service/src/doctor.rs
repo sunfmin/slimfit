@@ -32,6 +32,8 @@ pub enum Kind {
     HostBusy,
     /// A tool a suite's commands run is not installed on this host, or is another build than they need (a turtles that is not the build of our fork slimfit pins): the command that needs it fails. Fix: install it as the finding says.
     ToolMissing,
+    /// A suite's `setup` line fails, or ends the shell, in the suite's root: every command of the suite fails with it, and its tools cannot be looked for. Fix: correct the line, or what it runs, as the finding says.
+    SetupFails,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -104,6 +106,35 @@ pub fn tool_path() -> Vec<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".cargo")));
     path.extend(cargo_home.map(|h| h.join("bin")));
     path
+}
+
+/// Where `suite`'s commands find their tools: `path` (PATH, then its
+/// preset's `tool_dirs`) as its `setup` leaves it, run with `sh` in `root`.
+/// A setup that fails, or ends the shell, is a fault naming it.
+pub fn setup_path(suite: &Suite, root: &Path, path: Vec<PathBuf>) -> anyhow::Result<Vec<PathBuf>> {
+    if suite.setup.trim().is_empty() {
+        return Ok(path);
+    }
+    // Printed last, after what the setup prints itself.
+    const LEFT: &str = "slimfit-setup-left-PATH=";
+    let out = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(format!("{{ {}\n}} || exit $?\nprintf '\\n{LEFT}%s' \"$PATH\"", suite.setup))
+        .current_dir(root)
+        .env("PATH", std::env::join_paths(&path)?)
+        .stdin(std::process::Stdio::null())
+        .output()?;
+    let said = String::from_utf8_lossy(&out.stdout);
+    if let Some((_, left)) = said.rsplit_once(LEFT).filter(|_| out.status.success()) {
+        return Ok(std::env::split_paths(left).collect());
+    }
+    let (name, setup, at, status) = (&suite.name, &suite.setup, root.display(), out.status);
+    let printed = [said.as_ref(), &String::from_utf8_lossy(&out.stderr)].concat();
+    let fix = format!("fix the suite's `setup` in {} or what it runs, until it exits 0 in its root", config::FILE);
+    Err(crate::fault::fault(
+        format!("the {name} suite's setup `{setup}` failed in {at} ({status}); it printed:\n{}", printed.trim_end()),
+        fix,
+    ))
 }
 
 pub fn find(path: &[PathBuf], exe: &str) -> Option<PathBuf> {
@@ -312,7 +343,7 @@ pub fn diagnose(repo: &Path, host: &Host) -> Vec<Finding> {
             format!("time a gate or a mutants run when `uptime`'s load is below {busy}"),
         ));
     }
-    out.extend(tools(&suites, host));
+    out.extend(tools(repo, &suites, host));
     out
 }
 
@@ -445,11 +476,19 @@ fn no_target(repo: &Path, cfg: &config::Config) -> Vec<Finding> {
     )]
 }
 
-fn tools(suites: &[Suite], host: &Host) -> Vec<Finding> {
+fn tools(repo: &Path, suites: &[Suite], host: &Host) -> Vec<Finding> {
     let mut out = Vec::new();
     for s in suites {
         let mut seen = Vec::new();
         let path = [host.path.clone(), (host.tool_dirs)(s.preset)].concat();
+        let path = match setup_path(s, &repo.join(&s.root), path) {
+            Ok(p) => p,
+            Err(e) => {
+                let f = crate::fault::of(e).remove(0);
+                out.push(finding(Kind::SetupFails, Some(&s.name), f.fault, f.fix));
+                continue;
+            }
+        };
         let commands = [
             (&s.build_command, "build command"),
             (&s.test_command, "test command"),
@@ -757,6 +796,30 @@ mod tests {
                 assert_eq!(f[0].fix, format!("`moon install {}`", crate::tools::TURTLES));
             }
         }
+    }
+
+    /// A suite's tools are looked for where its `setup` puts them: a moon
+    /// only the setup's directory has is found. A setup that fails is named
+    /// with its fix, in place of its tools.
+    #[test]
+    fn a_suites_tools_are_looked_for_after_its_setup() {
+        let suite = |setup: &str| format!("[[suite]]\nname = \"s\"\npreset = \"moonbit\"\nsetup = '{setup}'\n");
+        let r = repo(&[(config::FILE, &suite("PATH=\"$PWD/toolchain:$PATH\""))]);
+        std::fs::create_dir(r.path().join("toolchain")).unwrap();
+        install(&r.path().join("toolchain"), "moon");
+        let bin = every_tool();
+        std::fs::remove_file(bin.path().join("moon")).unwrap();
+        let h = host(&bin);
+        assert_eq!(kinds(&diagnose(r.path(), &h)), vec![], "moon on the setup's PATH");
+        // One that ends the shell, one that exits non-zero, one whose shell exits non-zero after.
+        for setup in [". ./no-such-script", "false", "trap \"exit 3\" EXIT"] {
+            std::fs::write(r.path().join(config::FILE), suite(setup)).unwrap();
+            let f = diagnose(r.path(), &h);
+            assert_eq!(kinds(&f), vec![Kind::SetupFails], "{f:#?}");
+            assert!(f[0].what.contains(&format!("the s suite's setup `{setup}` failed")), "{f:#?}");
+        }
+        std::fs::write(r.path().join(config::FILE), suite("")).unwrap();
+        assert_eq!(kinds(&diagnose(r.path(), &h)), vec![Kind::ToolMissing], "no setup: the host's PATH alone");
     }
 
     /// mooncakes' turtles and the fork's earlier build, which has `--only`,

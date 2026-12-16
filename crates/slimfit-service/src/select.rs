@@ -24,7 +24,6 @@ mod unmutated;
 
 use crate::formats::JunitCase;
 use crate::model::{Reach, TestCase};
-use crate::preset::Preset;
 use crate::tools::{NEXTEST_JUNIT, NEXTEST_STORE};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -595,11 +594,10 @@ pub fn barred(shim_dir: &Path) -> Option<String> {
     known(&shim_dir.join(UNMUTATED)).barred
 }
 
-/// The real tool `shim` stands before in a suite of `preset`, where its
-/// commands would find it, outside `shim_dir`.
-pub fn real_tool(shim: &str, preset: Preset, shim_dir: &Path) -> Option<PathBuf> {
-    let path = crate::doctor::tool_path().into_iter().chain(preset.tool_dirs());
-    crate::doctor::find(&path.filter(|d| d != shim_dir).collect::<Vec<_>>(), shim)
+/// The real tool `shim` stands before on `path`, where a suite's commands
+/// find their tools, outside `shim_dir`.
+pub fn real_tool(shim: &str, path: &[PathBuf], shim_dir: &Path) -> Option<PathBuf> {
+    crate::doctor::find(&path.iter().filter(|d| *d != shim_dir).cloned().collect::<Vec<_>>(), shim)
 }
 
 #[cfg(test)]
