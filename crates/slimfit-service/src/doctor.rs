@@ -119,7 +119,7 @@ pub fn setup_path(suite: &Suite, root: &Path, path: Vec<PathBuf>) -> anyhow::Res
     const LEFT: &str = "slimfit-setup-left-PATH=";
     let out = std::process::Command::new("/bin/sh")
         .arg("-c")
-        .arg(format!("{}\nprintf '\\n{LEFT}%s' \"$PATH\"", suite.setup))
+        .arg(format!("{{ {}\n}} || exit $?\nprintf '\\n{LEFT}%s' \"$PATH\"", suite.setup))
         .current_dir(root)
         .env("PATH", std::env::join_paths(&path)?)
         .stdin(std::process::Stdio::null())
@@ -821,10 +821,13 @@ mod tests {
         std::fs::remove_file(bin.path().join("moon")).unwrap();
         let h = host(&bin);
         assert_eq!(kinds(&diagnose(r.path(), &h)), vec![], "moon on the setup's PATH");
-        std::fs::write(r.path().join(config::FILE), suite(". ./no-such-script")).unwrap();
-        let f = diagnose(r.path(), &h);
-        assert_eq!(kinds(&f), vec![Kind::SetupFails], "{f:#?}");
-        assert!(f[0].what.contains("the s suite's setup `. ./no-such-script` failed"), "{f:#?}");
+        // One that ends the shell, one that exits non-zero, one whose shell exits non-zero after.
+        for setup in [". ./no-such-script", "false", "trap \"exit 3\" EXIT"] {
+            std::fs::write(r.path().join(config::FILE), suite(setup)).unwrap();
+            let f = diagnose(r.path(), &h);
+            assert_eq!(kinds(&f), vec![Kind::SetupFails], "{f:#?}");
+            assert!(f[0].what.contains(&format!("the s suite's setup `{setup}` failed")), "{f:#?}");
+        }
         std::fs::write(r.path().join(config::FILE), suite("")).unwrap();
         assert_eq!(kinds(&diagnose(r.path(), &h)), vec![Kind::ToolMissing], "no setup: the host's PATH alone");
     }
