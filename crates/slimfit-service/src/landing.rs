@@ -110,7 +110,15 @@ impl Record {
     /// Either names its picker and the change's author, who differ,
     /// and from the landing `held`, the source lines it adds
     /// (`added_lines`) and the tests it removes (`removed_tests`).
-    fn signed(self, no_mutants: Option<String>, picker: &str, author: &str, held: Option<Held>) -> Result<Record> {
+    /// `left_out`, the picks it leaves out, are named when it has none.
+    fn signed(
+        self,
+        no_mutants: Option<String>,
+        picker: &str,
+        author: &str,
+        held: Option<Held>,
+        left_out: &[LeftOut],
+    ) -> Result<Record> {
         let none = match no_mutants {
             Some(_) if !self.picks.is_empty() => {
                 return Err(fault(
@@ -128,6 +136,17 @@ impl Record {
             }
             none => none,
         };
+        if let (true, None, Some(l)) = (self.picks.is_empty(), &none, left_out.first()) {
+            return Err(fault(
+                format!("no picks to record: {} ran before, not in this tree's measurement", l.name),
+                format!(
+                    "run the mutant of its file and description the change still lists, which takes its first outcome: \
+                     `slimfit check --mutants \"{}\" --why <why>`. A pick whose code was deleted is recorded with no \
+                     run only when no such mutant is listed",
+                    l.listed[0]
+                ),
+            ));
+        }
         if self.picks.is_empty() && none.is_none() {
             return Err(fault(
                 "no picks to record: this tree's measurement ran none",
@@ -176,8 +195,8 @@ pub fn file_in(dir: &str, record: &impl Serialize) -> Result<(String, String)> {
 }
 
 /// The change's record of its mutants, as `record-mutants` writes it of `m`,
-/// the measurement of `tree` in `repo`: its path in the repo and its text,
-/// each pick with its first outcome, those whose code was deleted since
+/// the measurement of `tree` in `repo`: its path in the repo, its text and
+/// the picks it leaves out, each pick with its first outcome, those whose code was deleted since
 /// they ran among them; refused as `Record::signed` refuses.
 /// Refused too when `ratchet` would refuse `m` but for the survivors the
 /// change loosened in the baseline since it starts.
@@ -187,7 +206,7 @@ pub fn record_mutants(
     no_mutants: Option<String>,
     picker: &str,
     author: &str,
-) -> Result<(String, String)> {
+) -> Result<(String, String, Vec<LeftOut>)> {
     crate::ratchet::ratchet(&s.base, &start_baseline(s)?, m, &s.cfg.check, &[], None)?;
     let held = hold(&s.repo, &s.cfg, &s.tree, false)?;
     let ran = Record::ran(m);
@@ -196,8 +215,9 @@ pub fn record_mutants(
     let unrun = ran.unrun(&firsts, |c| head.is_some_and(|h| git::is_ancestor(&s.repo, c, h)));
     // Only picks the last run left out need the change's mutants listed again.
     let listed = if unrun.is_empty() { BTreeMap::new() } else { crate::measure::listed(&s.repo, &s.tree, &s.cfg)? };
-    let record = ran.with_firsts(&firsts).with_gone(unrun, &listed);
-    file_in(DIR, &record.signed(no_mutants, picker, author, held)?)
+    let (record, left_out) = ran.with_firsts(&firsts).with_gone(unrun, &listed);
+    let (path, text) = file_in(DIR, &record.signed(no_mutants, picker, author, held, &left_out)?)?;
+    Ok((path, text, left_out))
 }
 
 /// The baseline where the change starts, at its landing's `from`: empty
@@ -282,13 +302,14 @@ impl Firsts {
     /// The first outcome of `name` in `suite`: by its name, or else by its
     /// file and description when one mutant alone has them, since an edit
     /// above it (the test that kills it) moves its line and column.
-    fn of(&self, suite: &str, name: &str) -> Option<MutantStatus> {
+    /// Answers the name it was first seen by too.
+    fn of(&self, suite: &str, name: &str) -> Option<(&str, MutantStatus)> {
         let seen = self.0.get(suite)?;
-        if let Some(f) = seen.get(name) {
-            return Some(f.outcome);
+        if let Some((n, f)) = seen.get_key_value(name) {
+            return Some((n, f.outcome));
         }
         let at = place(name)?;
-        let mut same = seen.iter().filter(|(n, _)| place(n) == Some(at)).map(|(_, f)| f.outcome);
+        let mut same = seen.iter().filter(|(n, _)| place(n) == Some(at)).map(|(n, f)| (n.as_str(), f.outcome));
         match (same.next(), same.next()) {
             (Some(s), None) => Some(s),
             _ => None,
@@ -321,23 +342,41 @@ pub fn remember_firsts(repo: &Path, head: Option<&str>, m: &Measurement) -> Resu
 /// its suite, name and first run.
 type Unrun<'a> = (&'a str, &'a str, &'a First);
 
+/// A pick run since the last record that its record holds neither run nor
+/// `gone`: mutants of its file and description are still `listed`, and it
+/// may be one of them, moved.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct LeftOut {
+    pub suite: String,
+    pub name: String,
+    pub first_outcome: MutantStatus,
+    pub listed: Vec<String>,
+}
+
+/// What a [`LeftOut`] prints, as the command pages name it.
+pub const LEFT_OUT_HELP: &str = "each with `suite`, `name`, `first_outcome` and `listed` (the mutants of its file and \
+     description the change still has, by name)";
+
 impl Record {
     /// Sets each pick's `first_outcome`: the first seen of its mutant since
     /// the last record, else the outcome it holds.
     fn with_firsts(mut self, firsts: &Firsts) -> Self {
         for (suite, picks) in &mut self.picks {
             for p in picks {
-                p.first_outcome = firsts.of(suite, &p.name).or(p.outcome);
+                p.first_outcome = firsts.of(suite, &p.name).map(|(_, o)| o).or(p.outcome);
             }
         }
         self
     }
 
     /// The picks run since the last record that this record's run left out,
-    /// on a commit HEAD still `holds` (not on a branch since left).
+    /// on a commit HEAD still `holds` (not on a branch since left): those
+    /// whose first outcome none of its picks takes.
     fn unrun<'a>(&self, firsts: &'a Firsts, holds: impl Fn(&str) -> bool) -> Vec<Unrun<'a>> {
         let ran = |suite: &str, name: &str| {
-            self.picks.get(suite).is_some_and(|ps| ps.iter().any(|p| same_mutant(&p.name, name)))
+            self.picks
+                .get(suite)
+                .is_some_and(|ps| ps.iter().any(|p| firsts.of(suite, &p.name).is_some_and(|(n, _)| n == name)))
         };
         let mut out = Vec::new();
         for (suite, seen) in &firsts.0 {
@@ -352,18 +391,24 @@ impl Record {
 
     /// Adds each pick of `unrun` whose mutant the change no longer has
     /// (`listed`: the names each suite's tool lists now) as `gone`: its
-    /// code was deleted, so its first run alone is recorded. One still
-    /// listed is left out: it may be another change's, run in this working
-    /// copy and left uncommitted.
-    fn with_gone(mut self, unrun: Vec<Unrun>, listed: &BTreeMap<String, Vec<String>>) -> Self {
+    /// code was deleted, so its first run alone is recorded. One of whose
+    /// place a mutant is still listed is left out, and answered: that may be
+    /// it, moved, or another, and it may be another change's, run in this
+    /// working copy and left uncommitted.
+    fn with_gone(mut self, unrun: Vec<Unrun>, listed: &BTreeMap<String, Vec<String>>) -> (Self, Vec<LeftOut>) {
+        let mut left_out = Vec::new();
         for (suite, name, first) in unrun {
-            if listed.get(suite).is_some_and(|ns| ns.iter().any(|n| same_mutant(n, name))) {
+            let same: Vec<String> =
+                listed.get(suite).into_iter().flatten().filter(|n| same_mutant(n, name)).cloned().collect();
+            if !same.is_empty() {
+                let (suite, name) = (suite.to_string(), name.to_string());
+                left_out.push(LeftOut { suite, name, first_outcome: first.outcome, listed: same });
                 continue;
             }
             let gone = Pick { first_outcome: Some(first.outcome), gone: true, ..Pick::new(name, &first.why) };
             self.picks.entry(suite.to_string()).or_default().push(gone);
         }
-        self
+        (self, left_out)
     }
 }
 
@@ -814,8 +859,11 @@ mod t {
         ran(&[("a.rs:3:5: replace f -> bool with true", Survived), (&g(7), Survived), (&g(8), Killed)]);
         ran(&[("a.rs:4:5: replace f -> bool with true", Killed)]);
         let firsts = Firsts::load(d.path());
-        assert_eq!(firsts.of("s", "a.rs:4:5: replace f -> bool with true"), Some(Survived));
-        assert_eq!(firsts.of("s", &g(8)), Some(Killed));
+        assert_eq!(
+            firsts.of("s", "a.rs:4:5: replace f -> bool with true"),
+            Some(("a.rs:3:5: replace f -> bool with true", Survived))
+        );
+        assert_eq!(firsts.of("s", &g(8)), Some((g(8).as_str(), Killed)));
         // Two mutants of that file and description: neither is known to be the moved one.
         assert_eq!(firsts.of("s", &g(9)), None);
         assert_eq!(firsts.of("other", "a.rs:3:5: replace f -> bool with true"), None);
@@ -853,7 +901,8 @@ mod t {
         );
         // `f` deleted, `h` still listed: `f` is recorded gone, `h` left out.
         let listed = BTreeMap::from([("s".to_string(), vec!["a.rs:13:5: replace h with ()".to_string()])]);
-        let r = record.clone().with_firsts(&firsts).with_gone(unrun.clone(), &listed);
+        let (r, left) = record.clone().with_firsts(&firsts).with_gone(unrun.clone(), &listed);
+        assert_eq!(left.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["a.rs:12:5: replace h with ()"]);
         let picks: Vec<_> =
             r.picks["s"].iter().map(|p| (p.name.as_str(), p.outcome, p.first_outcome, p.gone)).collect();
         assert_eq!(
@@ -869,9 +918,35 @@ mod t {
             "s".to_string(),
             vec!["a.rs:4:5: replace f with ()".to_string(), "a.rs:13:5: replace h with ()".to_string()],
         )]);
-        assert_eq!(record.clone().with_gone(unrun, &listed).picks, record.picks);
+        assert_eq!(record.clone().with_gone(unrun, &listed).0.picks, record.picks);
         let kept: Firsts = serde_json::from_str(r#"{"s":{"n":"survived"}}"#).unwrap();
         assert_eq!(kept.0["s"]["n"], First { outcome: Survived, why: String::new(), head: String::new() });
+    }
+
+    /// Two mutants of one file and description, the survivor's code deleted
+    /// and the other still listed: the survivor is named as left out, whether
+    /// the other was run again or not.
+    #[test]
+    fn a_deleted_pick_with_a_namesake_still_listed_is_named_as_left_out() {
+        use MutantStatus::*;
+        let (kept, deleted) = ("a.rs:420:36: replace == with != in walk", "a.rs:421:55: replace == with != in walk");
+        let first = |outcome| First { outcome, why: "w".into(), head: "c".into() };
+        let listed = BTreeMap::from([("s".to_string(), vec![kept.to_string()])]);
+        let left =
+            LeftOut { suite: "s".into(), name: deleted.into(), first_outcome: Survived, listed: vec![kept.into()] };
+        for rerun in [false, true] {
+            let mut seen = BTreeMap::from([(deleted.to_string(), first(Survived))]);
+            let mut record = Record::default();
+            if rerun {
+                seen.insert(kept.into(), first(Killed));
+                let pick = Pick { outcome: Some(Killed), ..Pick::new(kept, "w") };
+                record.picks.insert("s".into(), vec![pick]);
+            }
+            let firsts = Firsts(BTreeMap::from([("s".to_string(), seen)]));
+            let unrun = record.unrun(&firsts, |_| true);
+            let (r, left_out) = record.clone().with_gone(unrun, &listed);
+            assert_eq!((r.picks, left_out), (record.picks, vec![left.clone()]));
+        }
     }
 
     /// `ratchet`'s record of a measurement: of its picks, or of a one-line
@@ -901,7 +976,7 @@ mod t {
             Measurement { tree: "t".into(), with_mutants: picked, suites: vec![s] }
         };
         let of = |picked, none: Option<&str>, picker, author| {
-            Record::ran(&m(picked)).signed(none.map(Into::into), picker, author, None)
+            Record::ran(&m(picked)).signed(none.map(Into::into), picker, author, None, &[])
         };
         let refused = |r: Result<Record>| crate::fault::of(r.unwrap_err()).remove(0).fault;
         assert!(refused(of(true, Some("x"), "p", "a")).contains("ran picked mutants"));
@@ -922,7 +997,7 @@ mod t {
         }
         // From the landing, the lines it adds; the working copy's records list picks against them, by path.
         let held = Held { lines: 40, ..Default::default() };
-        let r = Record::ran(&m(true)).signed(None, "p", "a", Some(held)).unwrap();
+        let r = Record::ran(&m(true)).signed(None, "p", "a", Some(held), &[]).unwrap();
         assert_eq!(r.added_lines, Some(40));
         let d = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(d.path().join(DIR)).unwrap();

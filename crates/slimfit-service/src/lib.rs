@@ -108,6 +108,7 @@ pub fn manual(help: agent_help::Help) -> agent_help::Help {
         .constant("EXAMPLES", listing::EXAMPLES)
         .constant("EXPAND", listing::EXPAND)
         .constant("PICK", model::PICK_HELP)
+        .constant("LEFT_OUT", landing::LEFT_OUT_HELP)
         .constant("LOOSENING", ratchet::LOOSENING_HELP)
         .constant("KEPT", keep::KEPT_HELP)
         .constant("KEPT_SLOWDOWN_TIMES", 1.0 + keep::KEPT_SLOWDOWN)
@@ -300,9 +301,10 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             let s = Session::open(&head)?.against(target);
             // Untimed: the picks' own run is recorded as it is, its tests not run again.
             let m = s.measure(measure::Options { fresh, dry_run, ..Default::default() })?;
-            let (path, text) = landing::record_mutants(&s, &m, no_mutants, &picker, &author)?;
-            let answer =
+            let (path, text, left_out) = landing::record_mutants(&s, &m, no_mutants, &picker, &author)?;
+            let mut answer =
                 record(&repo, dry_run, &path, &text, "commit .slimfit/mutants/ with the change; then `slimfit next`")?;
+            answer["left_out"] = json!(left_out);
             if !dry_run && answer["changed"] == true {
                 landing::forget_firsts(&repo)?;
             }
@@ -2053,16 +2055,24 @@ preserve = "Signed amounts"
         assert_eq!(out["mutated"]["rust"]["picks"][0]["outcome"], "survived", "{out:#}");
         std::fs::write(&p, original + "\npub const ONE: u8 = 1;\n").unwrap();
         slimfit(repo, "check").unwrap();
-        // Still listed: the pick is to run again, and the fix says when it need not.
+        // Still listed: the pick is to run again, by the name the fix gives, which says when it need not.
         let f = faults(repo, "record-mutants --picker p --author a");
-        assert!(f[0].fault.contains("no picks to record") && f[0].fix.contains("whose code was deleted"), "{f:?}");
+        assert!(
+            f[0].fault.contains("no picks to record") && f[0].fix.contains(&format!("--mutants \"{pick}\"")),
+            "{f:?}"
+        );
+        // Recording none instead answers it as left out, before anything is written.
+        let none = ["record-mutants", "--no-mutants", "a constant", "--picker", "p", "--author", "a", "--dry-run"];
+        let (out, _) = slimfit_args(repo, &none).unwrap();
+        let left = json!([{ "suite": "rust", "name": pick, "first_outcome": "survived", "listed": [pick] }]);
+        assert_eq!(out["left_out"], left, "{out:#}");
         let mut left: Vec<Value> = serde_json::from_str(&real).unwrap();
         left.retain(|m| m["name"] != pick);
         std::fs::write(&list, json!(left).to_string()).unwrap();
-        let none = ["record-mutants", "--no-mutants", "a constant", "--picker", "p", "--author", "a"];
         let f = slimfit_args(repo, &none).unwrap_err();
         assert!(f[0].fix.contains("`slimfit record-mutants --picker <its id> --author <yours>`"), "{f:?}");
         let (out, _) = slimfit(repo, "record-mutants --picker p --author a").unwrap();
+        assert_eq!(out["left_out"], json!([]), "{out:#}");
         let record = std::fs::read_to_string(repo.join(out["record"].as_str().unwrap())).unwrap();
         let record: Value = serde_json::from_str(&record).unwrap();
         let gone = json!([{ "name": pick, "why": "the age bound", "outcome": null, "first_outcome": "survived", "gone": true }]);
@@ -2150,6 +2160,13 @@ mod manual_tests {
         assert_eq!(named(crate::listing::FUNCTION_HELP), keys(&function));
         let pick = model::Pick::new("", "");
         assert_eq!(named(model::PICK_HELP)[..3], keys(&pick)[..]);
+        let left_out = crate::landing::LeftOut {
+            suite: String::new(),
+            name: String::new(),
+            first_outcome: model::MutantStatus::Survived,
+            listed: vec![],
+        };
+        assert_eq!(named(crate::landing::LEFT_OUT_HELP), keys(&left_out));
         let check = slimfit::help().command_help(&["check"]).unwrap();
         assert!(check.contains(crate::listing::ENTRY_HELP) && check.contains(model::PICK_HELP), "{check}");
         let loosening = ratchet::Loosening {

@@ -1444,7 +1444,7 @@ fn every_printed_key_is_on_its_page(printed: &[(&'static str, Value)]) {
                 "outcome",
             ],
             "ratchet" => &["from", "reason"],
-            "record-mutants" => &["record", "changed"],
+            "record-mutants" => &["record", "changed", "left_out"],
             "doctor" => &["findings", "kind", "suite", "what", "fix", "host", "load", "cores", "next"],
             "keep" => &[
                 "kept",

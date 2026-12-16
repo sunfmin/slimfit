@@ -1,0 +1,7 @@
+{
+  "tree": "1fa1ad2f8cfd88a1179cf52fb50a851145f5bf47+d1fba762150c532c",
+  "picker": "codex:01a27ef1-6a5f-7700-af0e-6710223fb900:default",
+  "author": "claude-code:f6def412-9289-5353-a97f-a3ab9c05a365:opus",
+  "none": "The diff directly asserts moved-name matching, namesake handling with and without a rerun, and the distinction between left-out and gone picks. The remaining buildable candidates replace whole results that those tests inspect.",
+  "added_lines": 52
+}
