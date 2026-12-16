@@ -125,26 +125,16 @@ pub fn setup_path(suite: &Suite, root: &Path, path: Vec<PathBuf>) -> anyhow::Res
         .stdin(std::process::Stdio::null())
         .output()?;
     let said = String::from_utf8_lossy(&out.stdout);
-    match said.rsplit_once(LEFT) {
-        Some((_, left)) if out.status.success() => Ok(std::env::split_paths(left).collect()),
-        _ => {
-            let printed = [said.as_ref(), &String::from_utf8_lossy(&out.stderr)].concat();
-            Err(crate::fault::fault(
-                format!(
-                    "the {} suite's setup `{}` failed in {} ({}); it printed:\n{}",
-                    suite.name,
-                    suite.setup,
-                    root.display(),
-                    out.status,
-                    printed.trim_end()
-                ),
-                format!(
-                    "fix the suite's `setup` in {} or what it runs, until it exits 0 in the suite's root",
-                    config::FILE
-                ),
-            ))
-        }
+    if let Some((_, left)) = said.rsplit_once(LEFT).filter(|_| out.status.success()) {
+        return Ok(std::env::split_paths(left).collect());
     }
+    let (name, setup, at, status) = (&suite.name, &suite.setup, root.display(), out.status);
+    let printed = [said.as_ref(), &String::from_utf8_lossy(&out.stderr)].concat();
+    let fix = format!("fix the suite's `setup` in {} or what it runs, until it exits 0 in its root", config::FILE);
+    Err(crate::fault::fault(
+        format!("the {name} suite's setup `{setup}` failed in {at} ({status}); it printed:\n{}", printed.trim_end()),
+        fix,
+    ))
 }
 
 pub fn find(path: &[PathBuf], exe: &str) -> Option<PathBuf> {
