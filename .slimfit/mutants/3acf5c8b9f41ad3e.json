@@ -1,0 +1,29 @@
+{
+  "tree": "5d79286ca01d6124d1ca71fd7b22d72df34a0b6a+d1fba762150c532c",
+  "picker": "codex:01a280b4-29cf-7721-9d84-3fae40a0fc67:default",
+  "author": "claude-code:60277f4c-59d8-5f05-8988-baa247a31924:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/measure/mutants.rs:326:9: replace && with || in stops",
+        "why": "A tool found on the setup PATH could enable early stopping for an all-tests sample, a case the new picked-mutant test does not exercise.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/mutants.rs:322:5: replace stops -> bool with false",
+        "why": "Sampling could lose early stopping for a reached Rust suite whose real tool is available only through setup while ordinary picked runs still pass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/doctor.rs:129:28: replace match guard out.status.success() with true in setup_path",
+        "why": "The missing-script case exits before printing the PATH marker, so it cannot catch acceptance of a marker paired with a nonzero exit.",
+        "outcome": null,
+        "first_outcome": "killed",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 63
+}
