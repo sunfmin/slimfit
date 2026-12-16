@@ -138,6 +138,7 @@ macro_rules! overrides {
 }
 
 overrides! {
+    setup: String,
     sources: Vec<String>,
     tests: Vec<String>,
     excludes: Vec<String>,
@@ -182,6 +183,10 @@ pub struct Suite {
     pub name: String,
     pub preset: Preset,
     pub root: String,
+    /// A shell line each of its commands runs first, in the same shell (a
+    /// repo's own toolchain put on PATH); empty: none. Its tools are looked
+    /// for on the PATH it leaves (`doctor::setup_path`).
+    pub setup: String,
     pub sources: Vec<String>,
     pub tests: Vec<String>,
     /// Files neither source nor test: vendored, generated, fixtures.

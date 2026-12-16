@@ -36,6 +36,7 @@ root = "server"
 | `name` | the suite's name, its own: the key of its numbers, and its directory in `.slimfit/out/` |
 | `preset` | its language, as the presets below name it |
 | `root` | its directory in the repository (default `.`): its commands run there, and its globs and relative report paths start there |
+| `setup` | a shell line each of its commands runs first, in the same shell, such as `". scripts/moon-path"` to put the repo's own toolchain on PATH (default empty: none); see below |
 | `sources` | globs of its source files |
 | `tests` | globs of its test files; a file both match is a test |
 | `excludes` | globs of files it counts as neither: vendored, generated, fixtures |
@@ -53,6 +54,8 @@ root = "server"
 | `mutants_tests` | `"reached"`: a mutant runs only the tests that ran its function; `"all"`: every test (see [mutants scope](help:mutants-scope), which also says how to keep a test that touches a shared resource out of mutant runs only) |
 | `mutants_memory` | the MiB a mutant's tests may hold together (default {const:MUTANTS_MEMORY}; see [costs](help:costs)) |
 | `mutants_copy_vcs` | `true`: the copy a MoonBit suite's mutants run in is a git checkout of its files, for tests that read the repo through git (default `false`: the copy has no git; see MoonBit below) |
+
+A suite's `setup` runs in the shell of each of its commands, before it: the build, the test run, the mutants listing and every mutants run (in the copy where they run, when slimfit makes one); its tools, for `slimfit doctor` and for the shims that stand before them, are looked for on the PATH it leaves. A setup that exits non-zero, or ends the shell, fails the command with a fault naming it; `slimfit doctor` names it as `setup_fails`. Set it rather than copying a preset's commands to change the tools they find.
 
 Commands run with `sh -c` in the suite's `root`, with the environment slimfit was started with, and:
 

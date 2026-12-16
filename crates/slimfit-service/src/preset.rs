@@ -98,6 +98,7 @@ impl Preset {
                 "**/dist/**",
             ]),
             inline_tests: false,
+            setup: String::new(),
             build_command: String::new(),
             test_command: String::new(),
             test_args: String::new(),
