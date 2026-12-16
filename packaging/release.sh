@@ -240,23 +240,29 @@ published() {
 }
 
 # finish: what the cut leaves when it ends, but on a TERM that leaves its run
-# (stopped). A run it dispatched and did not see finish is cancelled first, so it
-# does not go on to fail on a tag taken away; then a tag this cut pushed is
-# taken away.
+# (stopped). A run it asked for and did not see finish is cancelled first, so it
+# does not go on to fail on a tag taken away, and is looked for first where
+# dispatch did not find it; then a tag this cut pushed is taken away.
 finish() {
     trap '' TERM
-    if [ "$state_of_run" = going ] && [ -n "$run" ]; then
-        echo "release: cancelling run $run" >&2
-        gh run cancel "$run" -R "$TAP" >&2 || true
-    fi
+    case "$state_of_run" in
+    asked | going)
+        [ -n "$run" ] || run=$(latest_run "$tag") || run=
+        if [ -n "$run" ] && [ "$run" != "$before" ]; then
+            echo "release: cancelling run $run" >&2
+            gh run cancel "$run" -R "$TAP" >&2 || true
+        fi
+        ;;
+    esac
     [ -z "$pushed" ] || git push --quiet origin ":refs/tags/$tag"
 }
 
 # stopped, on TERM, which factorium sends as the wait's limit is up or its
 # daemon stops, KILL 2s later: too short to cancel a run and take its tag away.
 # So a run that goes on, or is green, is left with its tag, and factorium waits
-# for the version the tag names. With no such run nothing would publish it, and
-# the tag alone is taken away (finish).
+# for the version the tag names. With no such run, or one asked for that GitHub
+# has not answered, which 2s cannot look for, the tag alone is taken away
+# (finish).
 stopped() {
     trap '' TERM
     case "$state_of_run" in
@@ -264,6 +270,7 @@ stopped() {
         trap - EXIT
         echo "release: stopped: slimfit $tag is left to its run, with its tag: https://github.com/$TAP/actions${run:+/runs/$run}" >&2
         ;;
+    *) state_of_run='' ;;
     esac
     exit 143
 }
@@ -329,10 +336,12 @@ in_time() {
 }
 
 # dispatch: runs the tap's release.yml on $tag; $run is its run, the newest
-# that is not $before.
+# that is not $before. A call that fails may have made the run all the same,
+# so it is asked before the call, and finish looks for it.
 dispatch() {
+    state_of_run=asked run=
     gh workflow run release.yml -R "$TAP" -f repo=slimfit -f "tag=$tag"
-    state_of_run=going run=
+    state_of_run=going
     while :; do
         # A failing gh (seen: HTTP 500) is asked again, within the limit.
         found=$(latest_run "$tag") || found=
@@ -364,7 +373,8 @@ publish() {
     }
     version=${tag#v}
     # What finish and stopped undo or leave. state_of_run: how the run last
-    # dispatched stands, going, green or red, or empty with none dispatched.
+    # dispatched stands: asked of GitHub, going, green or red, or empty with
+    # none dispatched.
     pushed='' state_of_run='' run=''
     # What a cut that fails adds to its reason: the runs never given a runner.
     lost=
