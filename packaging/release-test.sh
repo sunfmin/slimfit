@@ -75,7 +75,8 @@ formula 1.2.3 "$sum"
 # --jq not applied, as gh api does, with a newline after it or none by turns;
 # `run cancel` records whether origin still has the tag. TERM comes to the
 # script as $TERM_IN says: in the `dispatch`, which GitHub then never has, or
-# as what was published is read (`formula`).
+# as what was published is read (`formula`). The dispatch of run $UNANSWERED
+# fails though GitHub made the run, which the next `run list` has.
 cat >"$t/bin/gh" <<'EOF'
 #!/bin/sh
 s=$FAKE_GH
@@ -95,8 +96,9 @@ started='{"jobs": [{"id": 91, "runner_id": 7, "steps": [{"name": "Build"}]}]}'
 lost() { [ "$1" -le "${LOST:-0}" ]; }
 term() { [ "${TERM_IN:-}" != "$1" ] || { kill -TERM "$PPID"; exit 143; }; }
 case "$1 $2" in
-"workflow run") term dispatch; echo "$*" >>"$s.calls"; echo $(( $(cat "$s.n") + 1 )) >"$s.n"; touch "$s.sent" "$s.lag" ;;
-"run list") [ ! -f "$s.sent" ] || flaky list; n=$(cat "$s.n"); [ ! -f "$s.lag" ] || { rm "$s.lag"; n=$((n - 1)); }; [ "$n" = 0 ] || echo "$n" ;;
+"workflow run") term dispatch; echo "$*" >>"$s.calls"; echo $(( $(cat "$s.n") + 1 )) >"$s.n"; touch "$s.sent" "$s.lag"
+    [ "$(cat "$s.n")" != "${UNANSWERED:-}" ] || { rm "$s.lag"; echo "HTTP 502: Server Error" >&2; exit 1; } ;;
+"run list") echo "$*" >>"$s.lists"; [ ! -f "$s.sent" ] || flaky list; n=$(cat "$s.n"); [ ! -f "$s.lag" ] || { rm "$s.lag"; n=$((n - 1)); }; [ "$n" = 0 ] || echo "$n" ;;
 "run view") case "$*" in *--log-failed*) echo "the run's failed log" ;; *) flaky view; if lost "$3"; then echo "completed failure"; else echo "$RUN_ENDS"; fi ;; esac ;;
 "api repos/sunfmin/homebrew-tap/actions/runs/"*/jobs)
     flaky jobs
@@ -132,12 +134,12 @@ git remote add origin "$t/origin.git"
 head=$(git rev-parse HEAD)
 
 # run_mode <mode> <version> <RUN_ENDS>: `release.sh <mode> <version>`, with
-# LIMIT, LOST, JOBS and TERM_IN as set. A case sets them in a subshell: sh keeps
+# LIMIT, LOST, JOBS, TERM_IN and UNANSWERED as set. A case sets them in a subshell: sh keeps
 # what is assigned before a function's call.
 run_mode() {
     PATH="$t/bin:$PATH" FAKE_GH="$t/gh" ORIGIN="$t/origin.git" \
         CARGO_CALLS="$t/cargo.calls" RELEASE_WAIT_LIMIT="${LIMIT:-}" RUN_ENDS="$3" \
-        LOST="${LOST:-0}" JOBS="${JOBS:-}" TERM_IN="${TERM_IN:-}" \
+        LOST="${LOST:-0}" JOBS="${JOBS:-}" TERM_IN="${TERM_IN:-}" UNANSWERED="${UNANSWERED:-}" \
         packaging/release.sh "$1" "$2" >"$t/out" 2>&1
 }
 run_cut() { run_mode cut v1.2.3 "$1"; }
@@ -222,7 +224,7 @@ again() {
     [ -z "$(tagged)" ] || fail "$2: the tag is still on origin"
 }
 # fresh: the next run is run 1, and no call is recorded yet.
-fresh() { echo 0 >"$t/gh.n"; : >"$t/gh.calls"; }
+fresh() { echo 0 >"$t/gh.n"; : >"$t/gh.calls"; : >"$t/gh.lists"; }
 
 # Runs GitHub gave no runner are run again, and why is said; a failing read of
 # a run's jobs is asked again, and what it printed is no job.
@@ -245,6 +247,15 @@ if (LOST=1 LIMIT=40; run_cut "queued "); then fail "a run still queued at the li
 again 2 "one lost run, then one queued"
 grep -q "; GitHub gave no runner to run 1$" "$t/out" || fail "the cut does not name the lost run"
 [ "$(grep '^cancel' "$t/gh.calls")" = "cancel 2 tag:1" ] || fail "cancelled '$(grep '^cancel' "$t/gh.calls")', not run 2 before the tag went"
+
+# A dispatch that fails though GitHub made its run, the first or one after a
+# lost run, fails the cut, which cancels that run before the tag goes.
+for n in 1 2; do
+    fresh
+    if (LOST=$((n - 1)) UNANSWERED=$n; run_cut "queued "); then fail "a dispatch that failed passes the cut"; fi
+    again "$n" "dispatch $n unanswered"
+    [ "$(grep '^cancel' "$t/gh.calls")" = "cancel $n tag:1" ] || fail "cancelled '$(grep '^cancel' "$t/gh.calls")', not run $n before the tag went"
+done
 
 # not_again <what> <ends> <jobs>: a red run that is not GitHub's to start fails the cut at once.
 not_again() {
@@ -328,6 +339,7 @@ terminated 10 "queued " 1 ""
 again 1 "TERM after a lost run"
 terminated "" "queued " 0 dispatch
 again 0 "TERM before a run"
+[ "$(grep -c . "$t/gh.lists")" = 1 ] || fail "TERM before a run looks for one, which its 2s do not hold"
 
 # A host without a tool is refused, with the line that installs it.
 if PATH=/usr/bin:/bin HOME="$t" packaging/release.sh cut v1.2.3 >"$t/out" 2>&1; then fail "a host without gh passes the cut"; fi
