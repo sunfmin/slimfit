@@ -578,6 +578,18 @@
       "test": "slimfit-service::answer_tests::samples_of_two_ranges_at_one_tip_are_two_files_and_both_count",
       "hash": "0a2d5c8b24c6fa75",
       "reason": "It asserts two ranges ending at one tip record two files, and that report counts both and one named by its tip alone; the promotion test draws one range and asserts one record's contents, its conflict and its picks"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::manual_tests::help_names_every_output_key_in_order",
+      "hash": "34f09da5d8347949",
+      "reason": "asserts that the keys each help text names are those its type serialises; the landing test reads answers, never the help. No assertion maps"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_sole_pick_whose_code_is_deleted_is_recorded_gone",
+      "hash": "01d543441ef77873",
+      "reason": "It asserts a record of a run of no picks (the sole pick gone, its first outcome, the refusals of --no-mutants and of a pick still listed, left_out, report's gone); a_pick_killed_after_it_survived_keeps_its_first_outcome asserts a pick run again and killed, so no assertion maps"
     }
   ],
   "kept_files": [
