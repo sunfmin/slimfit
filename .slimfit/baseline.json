@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9846,
-      "test_lines": 9434,
-      "tests": 211,
+      "prod_lines": 9883,
+      "test_lines": 9474,
+      "tests": 212,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6700,
+      "covered_lines": 6728,
       "uncovered_lines": 39
     }
   },
@@ -515,12 +515,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::manual_tests::help_names_every_output_key_in_order",
-      "hash": "023410086cf42a72",
-      "reason": "asserts that the keys each help text names are those its type serialises; the landing test reads answers, never the help. No assertion maps"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::manual_tests::the_config_topic_lists_each_presets_markers_and_globs",
       "hash": "ca18be197e156494",
       "reason": "asserts the preset table's markers and globs and the shared excludes in the config topic; the output-keys test reads that topic's two field tables only. 4 ms, and a merge would hide which fact drifted"
@@ -584,12 +578,6 @@
       "test": "slimfit-service::answer_tests::samples_of_two_ranges_at_one_tip_are_two_files_and_both_count",
       "hash": "0a2d5c8b24c6fa75",
       "reason": "It asserts two ranges ending at one tip record two files, and that report counts both and one named by its tip alone; the promotion test draws one range and asserts one record's contents, its conflict and its picks"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::answer_tests::a_sole_pick_whose_code_is_deleted_is_recorded_gone",
-      "hash": "227fe075a88e0f24",
-      "reason": "It asserts a record of a run of no picks (the sole pick gone, its first outcome, the refusals of --no-mutants and of a pick still listed, report's gone); a_pick_killed_after_it_survived_keeps_its_first_outcome asserts a pick run again and killed, so no assertion maps"
     }
   ],
   "kept_files": [
@@ -808,8 +796,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 72,
-      "test_seconds": 70.739
+      "uncovered_lines": 71,
+      "test_seconds": 64.717
     }
   }
 }
