@@ -1,8 +1,10 @@
 #!/bin/sh
 # One version of slimfit (ADR 0013): this repo builds it; sunfmin/homebrew-tap's
-# release workflow signs, notarizes and publishes it. factorium.toml's cut step
-# runs `packaging/release.sh cut $FACTORIUM_VERSION` in a worktree at the base's
-# tip, then factorium tags what it left at HEAD and `brew upgrade`s the formula.
+# release workflow signs, notarizes and publishes it. factorium.toml's [cut]
+# runs `packaging/release.sh prepare $FACTORIUM_VERSION` as its step and
+# `publish` as its wait, off the host's heavy queue, in one worktree at the
+# base's tip, then factorium tags what they left at HEAD and `brew upgrade`s
+# the formula.
 #
 #   release.sh build <vX.Y.Z> <outdir>
 #                             build aarch64 and x86_64 with the tag's version
@@ -12,9 +14,17 @@
 #                             `slimfit` and the formula `slimfit.rb`, its url
 #                             and sha256 left as @URL@ and @SHA256@ for the tap
 #                             to fill in. Signs nothing, needs no secret.
-#   release.sh cut <vX.Y.Z>   build, push the tag to origin, run the tap's
-#                             release.yml on it and wait for that run, bounded
-#                             (RELEASE_WAIT_LIMIT seconds from its start, default 2400);
+#   release.sh prepare <vX.Y.Z>
+#                             the cut's part that uses the host: build into
+#                             $DIST, and leave there what publish reads. Tags
+#                             and dispatches nothing. Refuses first a host that
+#                             lacks a tool the cut needs
+#   release.sh publish <vX.Y.Z>
+#                             the cut's part that waits, after prepare in the
+#                             same tree at the same commit: push the tag to
+#                             origin, run the tap's release.yml on it and wait
+#                             for that run, bounded (RELEASE_WAIT_LIMIT seconds
+#                             from publish's start, default 2400);
 #                             a failing `gh run list` / `gh run view` is asked
 #                             again until then, a run GitHub never gave a
 #                             runner is dispatched again until then, and a run
@@ -22,9 +32,12 @@
 #                             Any other red run fails the cut. Then what the tap
 #                             published is checked: its formula says the
 #                             version, the archive it names is at its sha256,
-#                             and `signed` takes the binary in it. Refuses first
-#                             a host that lacks a tool it needs. Publishes
-#                             nothing from this host
+#                             and `signed` takes the binary in it. On TERM it
+#                             leaves the tag and the run both while that run
+#                             goes on or is green, else takes the tag away.
+#                             Publishes nothing from this host
+#   release.sh cut <vX.Y.Z>   prepare, then publish, the limit counted from the
+#                             cut's start: a release by hand
 #   release.sh signed <file>  exit 0 if the file is universal and its signature
 #                             verifies and is Developer ID Application's
 #   release.sh check          what the gate runs: the all-in-one build checked
@@ -58,7 +71,7 @@ TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 DIST=${DIST:-dist}
 
 usage() {
-    echo "usage: release.sh build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | signed <file> | check | dry | check-tag <vX.Y.Z>" >&2
+    echo "usage: release.sh build <vX.Y.Z> <outdir> | prepare <vX.Y.Z> | publish <vX.Y.Z> | cut <vX.Y.Z> | signed <file> | check | dry | check-tag <vX.Y.Z>" >&2
     exit 2
 }
 
@@ -226,29 +239,49 @@ published() {
     signed "$out/slimfit" || exit 1
 }
 
-# finish: what the cut leaves when it ends, however it ends. A run it
-# dispatched and did not see finish is cancelled first, so it does not go on
-# to fail on a tag taken away; then a tag this cut pushed is taken away.
-pending=
-pushed=
+# finish: what the cut leaves when it ends, but on a TERM that leaves its run
+# (stopped). A run it dispatched and did not see finish is cancelled first, so it
+# does not go on to fail on a tag taken away; then a tag this cut pushed is
+# taken away.
 finish() {
-    if [ -n "$pending" ]; then
-        echo "release: cancelling run $pending" >&2
-        gh run cancel "$pending" -R "$TAP" >&2 || true
+    trap '' TERM
+    if [ "$state_of_run" = going ] && [ -n "$run" ]; then
+        echo "release: cancelling run $run" >&2
+        gh run cancel "$run" -R "$TAP" >&2 || true
     fi
     [ -z "$pushed" ] || git push --quiet origin ":refs/tags/$tag"
 }
 
+# stopped, on TERM, which factorium sends as the wait's limit is up or its
+# daemon stops, KILL 2s later: too short to cancel a run and take its tag away.
+# So a run that goes on, or is green, is left with its tag, and factorium waits
+# for the version the tag names. With no such run nothing would publish it, and
+# the tag alone is taken away (finish).
+stopped() {
+    trap '' TERM
+    case "$state_of_run" in
+    going | green)
+        trap - EXIT
+        echo "release: stopped: slimfit $tag is left to its run, with its tag: https://github.com/$TAP/actions${run:+/runs/$run}" >&2
+        ;;
+    esac
+    exit 143
+}
+
 # push_tag <tag>: origin has <tag> on HEAD. factorium's own tag step tags
 # HEAD after the cut and fails on a tag origin already holds, so a tag this
-# cut pushed is taken away again when the cut ends (finish).
+# cut pushed is taken away again when the cut ends (finish). $pushed is set
+# before the push, as TERM may come as it ends.
 push_tag() {
     head=$(git rev-parse HEAD)
     # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
     there=$(git ls-remote origin "refs/tags/$1" "refs/tags/$1^{}" | tail -n1 | cut -f1)
     if [ -z "$there" ]; then
-        git push --quiet origin "$head:refs/tags/$1"
         pushed=yes
+        git push --quiet origin "$head:refs/tags/$1" || {
+            pushed=
+            exit 1
+        }
     elif [ "$there" != "$head" ]; then
         echo "release: origin's $1 is on $there, not HEAD ($head)" >&2
         exit 1
@@ -290,27 +323,93 @@ never_started() {
     [ -n "$1" ] && ! echo "$1" | grep -qv ' 0 0$'
 }
 
-# in_time: the cut's limit is not up.
+# in_time: the limit is not up.
 in_time() {
     [ $(($(date +%s) - started)) -lt "$limit" ]
 }
 
-# dispatch: runs the tap's release.yml on $tag; $run and $pending are its run,
-# the newest that is not $before.
+# dispatch: runs the tap's release.yml on $tag; $run is its run, the newest
+# that is not $before.
 dispatch() {
     gh workflow run release.yml -R "$TAP" -f repo=slimfit -f "tag=$tag"
+    state_of_run=going run=
     while :; do
         # A failing gh (seen: HTTP 500) is asked again, within the limit.
-        run=$(latest_run "$tag") || run=
-        [ -n "$run" ] && [ "$run" != "$before" ] && break
+        found=$(latest_run "$tag") || found=
+        [ -n "$found" ] && [ "$found" != "$before" ] && break
         in_time || {
             echo "release: no release.yml run of slimfit $tag in $TAP after ${limit}s$lost" >&2
             exit 1
         }
         sleep 5
     done
-    pending=$run
+    run=$found
     echo "release: waiting for https://github.com/$TAP/actions/runs/$run"
+}
+
+# prepare: $tag built here, as the tap's runner will: a tag goes out only on a
+# commit that builds at its version. $DIST/prepared says which tag and commit.
+prepare() {
+    tools
+    build "${tag#v}" "$DIST"
+    echo "$tag $(git rev-parse HEAD)" >"$DIST/prepared"
+    echo "release: slimfit $tag is prepared: packaging/release.sh publish $tag tags and publishes it"
+}
+
+# publish: the tag, the tap's run on it, and what that published.
+publish() {
+    [ "$(cat "$DIST/prepared" 2>/dev/null)" = "$tag $(git rev-parse HEAD)" ] || {
+        echo "release: slimfit $tag is not prepared at this commit: packaging/release.sh prepare $tag" >&2
+        exit 1
+    }
+    version=${tag#v}
+    # What finish and stopped undo or leave. state_of_run: how the run last
+    # dispatched stands, going, green or red, or empty with none dispatched.
+    pushed='' state_of_run='' run=''
+    # What a cut that fails adds to its reason: the runs never given a runner.
+    lost=
+    before=$(latest_run "$tag")
+    trap finish EXIT
+    trap stopped TERM
+    push_tag "$tag"
+    dispatch
+    while :; do
+        state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') ||
+            state="unknown (gh run view failed)"
+        case "$state" in
+        "completed success")
+            state_of_run=green
+            break
+            ;;
+        completed*)
+            state_of_run=red
+            jobs=$(run_jobs "$run")
+            annotations "$jobs" >&2
+            # A run GitHub never started ends in failure; one cancelled in the
+            # queue was stopped by someone, and is not run again.
+            if [ "$state" = "completed failure" ] && never_started "$jobs"; then
+                lost="${lost:-; GitHub gave no runner to run} $run"
+                if in_time; then
+                    echo "release: run $run of slimfit $tag was never given a runner: running it again" >&2
+                    sleep 15
+                    before=$run
+                    dispatch
+                    continue
+                fi
+            fi
+            echo "release: run $run of slimfit $tag ended '$state'$lost" >&2
+            gh run view "$run" -R "$TAP" --log-failed >&2 || true
+            exit 1
+            ;;
+        esac
+        in_time || {
+            echo "release: run $run of slimfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
+            exit 1
+        }
+        sleep 15
+    done
+    published
+    echo "release: slimfit $tag is published ($(($(date +%s) - started))s)"
 }
 
 case "${1:-}" in
@@ -356,59 +455,21 @@ dry)
     echo "release: dry ok (slimfit $version, universal, $DIST)"
     exit 0
     ;;
-cut) [ $# -eq 2 ] || usage ;;
+prepare | publish | cut) [ $# -eq 2 ] || usage ;;
 *) usage ;;
 esac
 check_tag "$2"
 tag=$2
+# The limit's start: publish's own, or the whole cut's.
 started=$(date +%s)
-# Room for the build (up to about 200s), two runs GitHub gives no runner (about
-# 900s each, when it gives up) and a green one (about 200s).
+# Room for two runs GitHub gives no runner (about 900s each, when it gives up)
+# and a green one (about 200s), and in `cut` the build (up to about 200s).
 limit=${RELEASE_WAIT_LIMIT:-2400}
-# What a cut that fails adds to its reason: the runs never given a runner.
-lost=
-
-tools
-# Built here first: a tag goes out only on a commit that builds at its version.
-build "${tag#v}" "$DIST"
-before=$(latest_run "$tag")
-trap finish EXIT
-push_tag "$tag"
-dispatch
-while :; do
-    state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') ||
-        state="unknown (gh run view failed)"
-    case "$state" in
-    "completed success")
-        pending=
-        break
-        ;;
-    completed*)
-        pending=
-        jobs=$(run_jobs "$run")
-        annotations "$jobs" >&2
-        # A run GitHub never started ends in failure; one cancelled in the
-        # queue was stopped by someone, and is not run again.
-        if [ "$state" = "completed failure" ] && never_started "$jobs"; then
-            lost="${lost:-; GitHub gave no runner to run} $run"
-            if in_time; then
-                echo "release: run $run of slimfit $tag was never given a runner: running it again" >&2
-                sleep 15
-                before=$run
-                dispatch
-                continue
-            fi
-        fi
-        echo "release: run $run of slimfit $tag ended '$state'$lost" >&2
-        gh run view "$run" -R "$TAP" --log-failed >&2 || true
-        exit 1
-        ;;
-    esac
-    in_time || {
-        echo "release: run $run of slimfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
-        exit 1
-    }
-    sleep 15
-done
-published
-echo "release: slimfit $tag is published ($(($(date +%s) - started))s)"
+case "$1" in
+prepare) prepare ;;
+publish) publish ;;
+cut)
+    prepare
+    publish
+    ;;
+esac

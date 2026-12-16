@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks `release.sh check` and `cut` without building or publishing (gate.sh
+# Checks `release.sh check`, `cut` and its two parts, `prepare` and `publish`, without building or publishing (gate.sh
 # runs it): cargo, lipo, codesign, rustup and gh are faked, origin is a bare
 # repo here, and the archive the tap's formula names is a file here.
 # check checks each target the release builds. The cut
@@ -7,7 +7,9 @@
 # GitHub never gave it a runner, and fails with its annotations and its log
 # when it fails otherwise, and fails too when what the tap published is not the version,
 # at the formula's sha256, universal and Developer ID signed; a tag it pushed is gone from origin when it ends, and a tag
-# origin already had on HEAD stays. The formula's desc is Cargo.toml's
+# origin already had on HEAD stays. prepare builds and tags nothing; publish
+# builds nothing, takes only what prepare left, and on TERM leaves the tag and
+# its run both, or takes the tag away when no run would publish it. The formula's desc is Cargo.toml's
 # description, and one the tap does not take is refused before anything is
 # built; the formula says `# audience: agent` and `# agent-when:` the skill's
 # description exactly when the skill is here, and refuses a description that
@@ -30,6 +32,7 @@ if [ "$1" = check ]; then
     case "$*" in *"$CARGO_FAILS"*) exit 101 ;; esac
     exit 0
 fi
+echo "$*" >>"${CARGO_CALLS:-/dev/null}"
 for a; do case "$prev" in --target) target=$a ;; esac; prev=$a; done
 mkdir -p "target/$target/release"
 printf '#!/bin/sh\necho "slimfit %s"\n' "$SLIMFIT_RELEASE" >"target/$target/release/slimfit"
@@ -70,7 +73,9 @@ formula 1.2.3 "$sum"
 # `run list` after a dispatch as many as $s.fail-list says, and the read of a
 # run's jobs as many as $s.fail-jobs says, printing the error's body on stdout,
 # --jq not applied, as gh api does, with a newline after it or none by turns;
-# `run cancel` records whether origin still has the tag.
+# `run cancel` records whether origin still has the tag. TERM comes to the
+# script as $TERM_IN says: in the `dispatch`, which GitHub then never has, or
+# as what was published is read (`formula`).
 cat >"$t/bin/gh" <<'EOF'
 #!/bin/sh
 s=$FAKE_GH
@@ -88,8 +93,9 @@ flaky() {
 no_runner='{"jobs": [{"id": 90, "runner_id": 0, "steps": []}]}'
 started='{"jobs": [{"id": 91, "runner_id": 7, "steps": [{"name": "Build"}]}]}'
 lost() { [ "$1" -le "${LOST:-0}" ]; }
+term() { [ "${TERM_IN:-}" != "$1" ] || { kill -TERM "$PPID"; exit 143; }; }
 case "$1 $2" in
-"workflow run") echo "$*" >>"$s.calls"; echo $(( $(cat "$s.n") + 1 )) >"$s.n"; touch "$s.sent" "$s.lag" ;;
+"workflow run") term dispatch; echo "$*" >>"$s.calls"; echo $(( $(cat "$s.n") + 1 )) >"$s.n"; touch "$s.sent" "$s.lag" ;;
 "run list") [ ! -f "$s.sent" ] || flaky list; n=$(cat "$s.n"); [ ! -f "$s.lag" ] || { rm "$s.lag"; n=$((n - 1)); }; [ "$n" = 0 ] || echo "$n" ;;
 "run view") case "$*" in *--log-failed*) echo "the run's failed log" ;; *) flaky view; if lost "$3"; then echo "completed failure"; else echo "$RUN_ENDS"; fi ;; esac ;;
 "api repos/sunfmin/homebrew-tap/actions/runs/"*/jobs)
@@ -101,14 +107,21 @@ case "$1 $2" in
     echo '[{"annotation_level": "failure", "message": "The job was not acquired by Runner"}]' | jq -r "$4" ;;
 "api repos/sunfmin/homebrew-tap/check-runs/91/annotations")
     echo '[{"annotation_level": "failure", "message": "Process completed with exit code 1."}]' | jq -r "$4" ;;
-"api repos/sunfmin/homebrew-tap/contents/Formula/slimfit.rb") cat "$s.formula" ;;
+"api repos/sunfmin/homebrew-tap/contents/Formula/slimfit.rb") term formula; cat "$s.formula" ;;
 "run cancel") echo "cancel $3 tag:$(git ls-remote "$ORIGIN" refs/tags/v1.2.3 | wc -l | tr -d ' ')" >>"$s.calls" ;;
 esac
 EOF
 # Time is $FAKE_GH.clock: sleep moves it and date reads it, so the cut waits
-# its real limits in no time.
+# its real limits in no time. TERM comes in the first sleep that ends at
+# $FAKE_GH.term or later, to the sleep and the script both, as factorium sends it.
 echo 1000 >"$t/gh.clock"
-printf '#!/bin/sh\necho $(($(cat "$FAKE_GH.clock") + $1)) >"$FAKE_GH.clock"\n' >"$t/bin/sleep"
+cat >"$t/bin/sleep" <<'EOS'
+#!/bin/sh
+echo $(($(cat "$FAKE_GH.clock") + $1)) >"$FAKE_GH.clock"
+[ -f "$FAKE_GH.term" ] && [ "$(cat "$FAKE_GH.clock")" -ge "$(cat "$FAKE_GH.term")" ] || exit 0
+kill -TERM "$PPID"
+exit 143
+EOS
 printf '#!/bin/sh\ncat "$FAKE_GH.clock"\n' >"$t/bin/date"
 chmod +x "$t/bin/"*
 git init -q --bare "$t/origin.git"
@@ -118,14 +131,16 @@ git add . && git commit -q -m one
 git remote add origin "$t/origin.git"
 head=$(git rev-parse HEAD)
 
-# run_cut <RUN_ENDS>: the cut, with LIMIT, LOST and JOBS as set. A case sets them
-# in a subshell: sh keeps what is assigned before a function's call.
-run_cut() {
+# run_mode <mode> <version> <RUN_ENDS>: `release.sh <mode> <version>`, with
+# LIMIT, LOST, JOBS and TERM_IN as set. A case sets them in a subshell: sh keeps
+# what is assigned before a function's call.
+run_mode() {
     PATH="$t/bin:$PATH" FAKE_GH="$t/gh" ORIGIN="$t/origin.git" \
-        RELEASE_WAIT_LIMIT="${LIMIT:-}" RUN_ENDS="$1" \
-        LOST="${LOST:-0}" JOBS="${JOBS:-}" \
-        packaging/release.sh cut v1.2.3 >"$t/out" 2>&1
+        CARGO_CALLS="$t/cargo.calls" RELEASE_WAIT_LIMIT="${LIMIT:-}" RUN_ENDS="$3" \
+        LOST="${LOST:-0}" JOBS="${JOBS:-}" TERM_IN="${TERM_IN:-}" \
+        packaging/release.sh "$1" "$2" >"$t/out" 2>&1
 }
+run_cut() { run_mode cut v1.2.3 "$1"; }
 fail() { echo "release-test: $*" >&2; cat "$t/out" >&2; exit 1; }
 tagged() { git ls-remote "$t/origin.git" refs/tags/v1.2.3 | cut -f1; }
 
@@ -258,6 +273,61 @@ formula 1.2.3 "$sum"
 refused "a binary for one arch" "lipo -archs says 'arm64'" ARCHS=arm64
 refused "a binary another identity signed" "Authority=Apple Development" "AUTHORITY=Apple Development: T"
 refused "a signature that does not verify" "not a universal binary signed" BROKEN=yes
+
+# The cut's two parts, as factorium.toml's [cut] runs them. prepare, its step,
+# builds, and neither tags nor dispatches.
+builds() { grep -c '^build ' "$t/cargo.calls" || true; }
+fresh
+: >"$t/cargo.calls"
+run_mode prepare v1.2.3 "completed success" || fail "prepare fails"
+[ "$(builds)" = 2 ] || fail "prepare ran $(builds) builds, not one for each target"
+again 0 prepare
+
+# publish, its wait, builds nothing, and its limit counts from its own start.
+echo $(($(cat "$t/gh.clock") + 9000)) >"$t/gh.clock"
+: >"$t/cargo.calls"
+(LOST=2; run_mode publish v1.2.3 "completed success") || fail "publish fails after prepare"
+[ ! -s "$t/cargo.calls" ] || fail "publish ran cargo: $(cat "$t/cargo.calls")"
+again 3 "publish, two lost runs, then a green one"
+
+# publish takes only what prepare left for this version at this commit.
+unprepared() {
+    fresh
+    if run_mode publish "$1" "completed success"; then fail "publish passes $2"; fi
+    grep -q "packaging/release.sh prepare $1" "$t/out" || fail "publish does not name prepare $2"
+    again 0 "publish $2"
+}
+unprepared v1.2.4 "a version not prepared"
+git commit -q --allow-empty -m later
+unprepared v1.2.3 "a commit not prepared"
+git reset -q --soft HEAD~1
+
+# terminated <seconds, or nothing> <RUN_ENDS> <LOST> <TERM_IN>: publish ended by
+# TERM, that long after its start or where TERM_IN says; it cancels no run.
+terminated() {
+    fresh
+    [ -z "$1" ] || echo $(($(cat "$t/gh.clock") + $1)) >"$t/gh.term"
+    if (LOST=$3 TERM_IN=$4; run_mode publish v1.2.3 "$2"); then fail "publish ended by TERM passes"; fi
+    rm -f "$t/gh.term"
+    grep -q "^cancel" "$t/gh.calls" && fail "publish cancelled a run on TERM"
+    return 0
+}
+# left <what>: TERM left the run 1 and its tag both, and publish said so.
+left() {
+    [ "$(tagged)" = "$head" ] || fail "TERM took away the tag of $1"
+    grep -q "^release: stopped: .*v1.2.3.*/actions/runs/1$" "$t/out" || fail "publish does not say it left $1"
+    git push -q origin :refs/tags/v1.2.3
+}
+terminated 10 "queued " 0 ""
+left "a run going"
+terminated "" "completed success" 0 formula
+left "a green run"
+# With no run that would publish it, after one never given a runner or before
+# the first is dispatched, the tag goes.
+terminated 10 "queued " 1 ""
+again 1 "TERM after a lost run"
+terminated "" "queued " 0 dispatch
+again 0 "TERM before a run"
 
 # A host without a tool is refused, with the line that installs it.
 if PATH=/usr/bin:/bin HOME="$t" packaging/release.sh cut v1.2.3 >"$t/out" 2>&1; then fail "a host without gh passes the cut"; fi
