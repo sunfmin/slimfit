@@ -323,7 +323,7 @@ pub(super) fn stops(run: &Run, tested: &SuiteMeasurement) -> bool {
     suite.mutants_tests == MutantTests::Reached
         && suite.preset == Preset::Rust
         && tested.reach.is_some()
-        && crate::select::real_tool(crate::select::SHIM, suite, &run.root, &run.out.join(SHIMS)).is_some()
+        && run.path().is_ok_and(|p| crate::select::real_tool(crate::select::SHIM, &p, &run.out.join(SHIMS)).is_some())
 }
 
 /// Runs the suite's picked mutants of the change, and reads each pick's
@@ -499,7 +499,8 @@ fn selecting(
         _ if suite.mutants_tests == MutantTests::All => return Ok(Vec::new()),
         _ => None,
     };
-    let real = shim.and_then(|(shim, _)| crate::select::real_tool(shim, suite, &run.root, &shims));
+    let path = run.path()?;
+    let real = shim.and_then(|(shim, _)| crate::select::real_tool(shim, &path, &shims));
     if let (Some((shim, _)), None) = (shim, &real) {
         // With no moon or go, its driver says so.
         if suite.preset == Preset::Rust {
@@ -534,7 +535,7 @@ fn selecting(
         if suite.preset == Preset::Rust {
             crate::select::own_wrapper(&shims, std::env::var_os("RUSTC_WRAPPER"))?;
         }
-        let path = std::env::join_paths(std::iter::once(shims).chain(run.path()?))?;
+        let path = std::env::join_paths(std::iter::once(shims).chain(path))?;
         env.extend([("PATH".into(), path), (real_env.into(), real.into())]);
     }
     Ok(env)

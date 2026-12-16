@@ -317,11 +317,10 @@ impl<'a> Run<'a> {
         Self { suite, root: repo.join(&suite.root), out }
     }
 
-    /// Where the suite's commands look for tools: PATH, then its preset's
-    /// `tool_dirs`, as its `setup` leaves them.
+    /// Where the suite's commands look for tools: `doctor::tool_path`, then
+    /// its preset's `tool_dirs`, as its `setup` leaves them.
     fn path(&self) -> Result<Vec<PathBuf>> {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        let path = std::env::split_paths(&path).chain(self.suite.preset.tool_dirs()).collect();
+        let path = [crate::doctor::tool_path(), self.suite.preset.tool_dirs()].concat();
         crate::doctor::setup_path(self.suite, &self.root, path)
     }
 

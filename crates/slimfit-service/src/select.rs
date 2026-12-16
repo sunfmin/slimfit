@@ -22,7 +22,6 @@ pub mod memory;
 pub mod moon;
 mod unmutated;
 
-use crate::config::Suite;
 use crate::formats::JunitCase;
 use crate::model::{Reach, TestCase};
 use crate::tools::{NEXTEST_JUNIT, NEXTEST_STORE};
@@ -595,12 +594,10 @@ pub fn barred(shim_dir: &Path) -> Option<String> {
     known(&shim_dir.join(UNMUTATED)).barred
 }
 
-/// The real tool `shim` stands before in `suite`, rooted at `root`, where
-/// its commands would find it (after its `setup`), outside `shim_dir`.
-pub fn real_tool(shim: &str, suite: &Suite, root: &Path, shim_dir: &Path) -> Option<PathBuf> {
-    let path = [crate::doctor::tool_path(), suite.preset.tool_dirs()].concat();
-    let path = crate::doctor::setup_path(suite, root, path).ok()?;
-    crate::doctor::find(&path.into_iter().filter(|d| d != shim_dir).collect::<Vec<_>>(), shim)
+/// The real tool `shim` stands before on `path`, where a suite's commands
+/// find their tools, outside `shim_dir`.
+pub fn real_tool(shim: &str, path: &[PathBuf], shim_dir: &Path) -> Option<PathBuf> {
+    crate::doctor::find(&path.iter().filter(|d| *d != shim_dir).cloned().collect::<Vec<_>>(), shim)
 }
 
 #[cfg(test)]
