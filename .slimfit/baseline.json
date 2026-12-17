@@ -713,14 +713,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/lib.rs",
-      "prod_lines": 399,
-      "commits_90d": 8,
-      "commits_total": 8,
-      "reason": "It is the crate's whole interface (handle, manual, shim): each command's arm is a few calls into the modules that do the work, and the manual's constants are named here once so help has one home. Its churn is new commands landing, which belong here; splitting the dispatch would add a pass-through layer"
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/measure.rs",
       "prod_lines": 693,
       "commits_90d": 17,
@@ -766,6 +758,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Already deep: callers learn current/cached and Options, and behind them sit running each suite's command, reading its reports, reducing them to metrics, caching, and the mutants, sample, moon and removed-test parts split into submodules; 6 commits in 90 days shows no change spreading, so splitting it further would only widen the interface"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/lib.rs",
+      "prod_lines": 404,
+      "commits_90d": 19,
+      "commits_total": 19,
+      "reason": "Already deep: the crate's whole interface is handle(Request) -> Answer, and each command's arm composes deeper modules (Session, measure, ratchet, landing, keep) in a few lines; the rest is manual(), the one place help constants are registered. Its churn is new commands and help constants landing in their one home; moving arms into files would only move them (deletion test), not hide more"
     }
   ],
   "kept_spans": [
