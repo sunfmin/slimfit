@@ -1,0 +1,76 @@
+{
+  "after": ".slimfit/rethink/9a8c9b483c67d936.json",
+  "reviewer": "claude-code:54be7177-5b20-476a-ad90-f052732035b3:opus",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "`slimfit check --mutants` (listing, then named picks) and `slimfit record-mutants`: the Command::Check and Command::RecordMutants arms in crates/slimfit-service/src/lib.rs:209-312; presets in crates/slimfit-service/src/preset.rs:83-266; ADR 0008.",
+      "cost": "slimfit maintains language presets, mutation drivers, report readers and test-tool shims. Agents must learn to list, have a second agent pick, run in the background and then record. Kotlin and TypeScript presets set no diff or pick flags, so their changes owe no mutants record.",
+      "value": "It tests whether the tests notice wrong logic, not only missing code. The committed records contain 32 picks whose first outcome was `survived`, across 18 files. Deleting this would lose that evidence, the independent choice of picks, and the hidden work of selecting tests, reusing builds and rejecting false kills.",
+      "alternative": "My blind design removed one piece of the change at a time and reran the tests. That needs less language support, but many removals would not build and it misses subtly wrong conditions. Named mutants are the better mechanism, and running only a few picks outside the gate keeps feedback fast.",
+      "impact": "Keeping this changes nothing for users and needs no migration. Replacing it would change configuration, candidate names, stored records and automation.",
+      "verify": "Search .slimfit/mutants for `\"first_outcome\": \"survived\"`. For a sample of those picks, try removing the surrounding code instead and compare build failures and the weak tests found.",
+      "counterexample": "In favour of my design: a TypeScript or Kotlin change gets no mutation evidence today, and removing a block by hand could still expose a weak test. Against it: changing `>=` to `<` is a useful fault that removal cannot express. The first case supports a possible extension, not a replacement."
+    },
+    {
+      "verdict": "keep",
+      "reference": "`slimfit record-growth` and the `unrecorded_growth` bound: crates/slimfit-service/src/growth.rs:23-74, growth_due in crates/slimfit-core/src/lib.rs:16-21, growth_violation in crates/slimfit-service/src/ratchet.rs:479-501; ADR 0012.",
+      "cost": "A change over the allowance needs another agent call, a separate command and a committed file. Reviewer identity is the caller's word, and splitting a change into small landings avoids the review.",
+      "value": "The review regularly finds something to challenge: 20 of the 26 committed growth records name cuts, and many answers describe code that was removed. Deleting it would lose that challenge and the recorded reason for accepting larger changes.",
+      "alternative": "My blind design used one general `judge` command for every verdict. That has fewer commands, but it would mix two questions: whether the tests are strong and whether the code is needed. The two records also need different fields. Separate commands are easier to validate and explain.",
+      "impact": "No user-visible change, compatibility break or migration.",
+      "verify": "Count files in .slimfit/growth with a `cut` field against the total. Check several `answer` fields against their commits to confirm that the cuts were made.",
+      "counterexample": "I looked for signs that the step is empty ceremony. Six records have no cuts, and a reviewer could approve anything, but most records do name cuts. A change split into several landings under 50 lines still escapes, which ADR 0012 accepts explicitly."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Missing target branch: landing::hold returns None and prints to stderr (crates/slimfit-service/src/landing.rs:736-743); ratchet::check can still set `ok` to true (ratchet.rs:426-475); no_target in crates/slimfit-service/src/doctor.rs:458-477 returns no finding when no suite mutates. The documented promise is at src/cli.rs:200 and docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:30.",
+      "cost": "In a checkout with no configured target, origin/HEAD or origin/proving, `check` can exit 0 without checking mutant or growth records. JSON shows only `landing: null`, with no statement in `verdict`. In a project using only the default TypeScript or Kotlin presets, doctor is silent too, although growth covers every suite and the manual says doctor finds `no_target`.",
+      "value": "Letting the tests run without a target is useful for first adoption and repositories with no remote. A configured target that cannot be resolved is already refused, which is the right behaviour. Both should stay.",
+      "alternative": "My blind design says missing evidence is `unknown` and never a pass. Applying that strictly would break legitimate local use. A smaller change fits the existing `mutants_unchecked` and `time_unchecked` fields: add a `records_unchecked` reason to `verdict`, have `next` give the fix, and make doctor report a missing target for every suite because growth applies to all of them.",
+      "impact": "User decision required. A new JSON field and doctor finding are visible but additive. Returning a failing exit code would be a compatibility break for CI and new repositories, so it should be decided separately. No stored data needs migration.",
+      "verify": "In a fixture with a TypeScript suite, a baseline, more than 50 added source lines, no `[check] target` and no origin/HEAD or origin/proving, run `slimfit check` and `slimfit doctor`. From the code, check should omit `unrecorded_growth` with `landing: null`, and doctor should omit `no_target`. Repeat with a Rust suite, where doctor should report it.",
+      "counterexample": "The behaviour is documented for CI, and factorium landings normally have a target, so a careful caller can avoid it. A brand-new repository may have no target at all, which argues against making this an immediate failure. Neither case explains doctor's silence for suites that do not mutate."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The lifetime of repository-scope rethink reviews: Scope::task hashes every source and test file of every suite (crates/slimfit-service/src/rethink.rs:73-91), and scopes() closes a task only when the whole evidence matches (rethink.rs:184-208). Command::Report does not read rethink records (lib.rs:340-365).",
+      "cost": "Any source edit reopens the whole-repository question. Comparisons were committed on 13 and 16 December 2026, and this is the third. The 10 committed comparisons contain 25 `ask-user` findings, but slimfit has no field for accepted, declined or deferred, and a new task does not point to earlier reviews. Proposals can therefore be repeated or forgotten. One example is the 13 December proposal for atomic baseline writes: the plain writes are still at lib.rs:323 and lib.rs:429.",
+      "value": "Saving a design before disclosure, linking the comparison to it and forbidding automatic implementation protect independent judgment and the user's authority. Reopening after real change is also useful. Deleting rethink would lose challenges that green measurements cannot raise.",
+      "alternative": "My blind design also tied each judgment to an exact snapshot, so it would reopen at least as often. A better rule for repository scope is to reopen when the problem, constraints, interface or declared files change, or after a chosen interval or amount of change. Separately, let the user record an answer to each proposal, and show earlier findings only after the blind design is saved.",
+      "impact": "User decision required. Changing when a review reopens alters idle workloads and the meaning of `facts`; existing records must stay readable and should not all reopen at once. A decision record would add a command or file format. Neither change should let an agent act on a proposal without approval.",
+      "verify": "Complete a repository review in a fixture, edit an unrelated source comment, and run `slimfit next --all --kind rethink`; the task should return with new facts. Count `\"verdict\": \"ask-user\"` in .slimfit/rethink, then check the issue tracker for an answer to each before choosing a design.",
+      "counterexample": "ADR 0027 deliberately accepts conservative reopening, and a source edit can change behaviour while README.md and gate.sh stay the same, so a narrower rule could miss something important. Idle work is limited to once a day here, and decisions may be recorded in an issue tracker I did not inspect. Module and feature scopes already use a narrower file list and may need no change."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Instructions left over from before the record commands were split from `ratchet`: crates/slimfit-core/src/request.rs:139 and 142, RUN_ON_THE_CHANGE in crates/slimfit-service/src/doctor.rs:411-414, and GLOSSARY.md:11. Current behaviour is in the Command::Ratchet and Command::RecordMutants arms of crates/slimfit-service/src/lib.rs:271-312.",
+      "cost": "The task-kind help tells agents to ratchet with the picker or reviewer verdict. Doctor's fix goes from running mutants to `slimfit ratchet` and then to committing the record, but ratchet does not write that record. GLOSSARY.md:11 says it does, while GLOSSARY.md:17 names the correct command. An agent following the old text gets a refused flag or a later gate failure, then has to work out which instruction is right.",
+      "value": "The command split itself is clear: ratchet moves the baseline, and each record command writes one kind of evidence. The main loop, gate fixes and pick-mutants steps already explain this correctly.",
+      "alternative": "My blind design derives status and next steps from one source. The existing PICK_THE_MUTANTS and JUSTIFY_GROWTH texts already serve that purpose for gate fixes. Reuse or point to them from doctor and the task-kind help, and correct the glossary. No command needs to change.",
+      "impact": "User decision required because help and the text of doctor's JSON `fix` field would change. Commands, fields, exit codes and stored data stay compatible. A consumer matching the exact sentence would need an update.",
+      "verify": "Search for `ratchet with` in request.rs, read doctor.rs:411-414 and GLOSSARY.md:11, then compare them with lib.rs:271-312. The test at lib.rs:850 also shows that `ratchet --picker` is refused. After an edit, follow each corrected instruction in a fixture and confirm that plain `check` accepts the resulting record.",
+      "counterexample": "An agent that follows the main loop or a task's detailed steps reaches the right command, so this does not always cause a failure. I found no record of an agent being misled. The doctor test at doctor.rs:699 expects the old `slimfit ratchet` wording, so tests currently preserve the problem."
+    },
+    {
+      "verdict": "keep",
+      "reference": "The gate's rule for later edits: landing::hold accepts any added mutants record naming a different picker and any complete growth record (crates/slimfit-service/src/landing.rs:744-786). The test at lib.rs:881-885 edits source after recording and expects a pass. ADRs 0008 and 0012 state the choice.",
+      "cost": "A small reviewed change can grow substantially on the same branch and still pass with its earlier record. The answer does not say that the code changed after review.",
+      "value": "Small fixes, reviewer cuts and merges do not trigger another round of agent calls and mutant runs. The rule is cheap, works offline and keeps the gate to objective facts. Content-named record files also let parallel branches merge without conflicts.",
+      "alternative": "My blind design tied each judgment to an exact snapshot. That gives a clearer guarantee, but it makes normal follow-up work expensive and could loop after every correction. Keep the current gate rule. The review of 16 December 2026 already proposed an advisory freshness field, so that existing question should be answered instead of being raised again as new.",
+      "impact": "Keeping the rule needs no migration and changes nothing for users. Requiring an exact match would reverse two stated decisions, invalidate existing workflows and add agent calls.",
+      "verify": "Record a small change, add a large function on the same branch, and confirm that plain `check` still accepts the records. Then inspect past landings for substantial source edits after their record commits. Reconsider if such edits are common.",
+      "counterexample": "The strongest case against keeping this is a reviewed 51-line change that later gains thousands of unreviewed lines and still passes. The strongest case for it is a reviewer asking for a cut: making that cut changes the snapshot, so an exact match would immediately invalidate the review that requested it."
+    },
+    {
+      "verdict": "keep",
+      "reference": "`slimfit next` as a project-wide improvement loop beside the per-change gate: tasks::next and tasks::all (crates/slimfit-service/src/tasks.rs:84-164), called daily through `slimfit next --all` in the [idle] section of factorium.toml; ADR 0019.",
+      "cost": "Agents and maintainers must understand eleven task kinds, several keep rules and a long manual. Some proposals end in a recorded decision to keep the code: the recent slimfit#372 commits include many of these, so the search has a real cost.",
+      "value": "It finds problems that no single change reveals, such as overlapping tests, unused lines and slow climbs in test time. Tasks are derived from current evidence, failures come first, and no separate backlog can become inconsistent after a crash. Deleting it would lose that view and break the idle workflow.",
+      "alternative": "My blind design handled existing problems only when a change touched them. That is easier to learn, but it assumes that a series of acceptable changes keeps the whole project healthy. slimfit's split is better: `check` decides whether a change may land, and `next` suggests wider improvements without blocking it.",
+      "impact": "No user-visible change, compatibility break or migration. Removing task kinds later would affect `--kind`, JSON consumers and idle work, so it would need the user's decision.",
+      "verify": "For the last several idle batches, count tasks that removed code, strengthened or sped up tests, or found a defect against those that only recorded a keep. Break the result down by task kind before changing any proposal rule.",
+      "counterexample": "ADR 0019 records a gradual climb in test time that a short window missed, which directly challenges my per-change design. The run of keep decisions in slimfit#372 challenges slimfit in return: if most tasks end that way over time, some proposal rules are too noisy and should be narrowed."
+    }
+  ]
+}

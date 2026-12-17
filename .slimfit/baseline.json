@@ -584,6 +584,42 @@
       "test": "slimfit-service::answer_tests::a_sole_pick_whose_code_is_deleted_is_recorded_gone",
       "hash": "01d543441ef77873",
       "reason": "It asserts a record of a run of no picks (the sole pick gone, its first outcome, the refusals of --no-mutants and of a pick still listed, left_out, report's gone); a_pick_killed_after_it_survived_keeps_its_first_outcome asserts a pick run again and killed, so no assertion maps"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_record_held_at_the_base_covers_every_landing_since",
+      "hash": "c7bcc7150732f3bb",
+      "reason": "read: none of its assertions (base-held record: no picks owed per landing, the promotion's unrecorded_mutants over the range, a moved base held as the same range) is in a_loosening_from_before_the_change_is_not_the_changes, which checks an earlier loosening; the setups conflict (mutants_target and growth_allowance set vs a plain target), so folding them would change what each checks"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::faults::a_suites_setup_puts_its_own_tools_first",
+      "hash": "cd14f3d101827fb3",
+      "reason": "read: its assertions (setup's PATH first for build, test, listing and mutants run; the shim's real tool found there; a failing setup named; no setup runs the PATH's own) are none of a_fresh_untimed_run_drops_the_timed_run_it_does_not_replace's (a fresh untimed run drops the timed one); the setups conflict: one overrides every command with stand-in tools, the other the test command to fail"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::doctor::tests::a_missing_tool_is_named_with_its_install",
+      "hash": "77d1139330d01b86",
+      "reason": "read: every_preset_through_its_standins checks only the Rust sample's missing tools; this test's per-preset ones (go, swiftc, xcodebuild, a JDK, moon, turtles and its pinned install) map to no assertion there, and it is a fast unit test standing for a slow e2e walk"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::doctor::tests::a_suites_tools_are_looked_for_after_its_setup",
+      "hash": "b3c89d704c70cfd1",
+      "reason": "read: its assertions (a tool on the setup's PATH is found; three kinds of failing setup named as SetupFails; no setup falls back to the host PATH) are none of a_turtles_of_another_build_is_named's (another turtles build named); merging would hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::records::tests::refuses_links_even_to_identical_evidence_or_a_missing_file",
+      "hash": "288151d9a41824fa",
+      "reason": "read: rethink_follows_the_problem_across_landings runs save but asserts nothing about links; this test's refusals (a linked directory, a link to a missing or identical file, dry run or not, the link and its target left untouched) map to no assertion there"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::landing::t::a_deleted_pick_with_a_namesake_still_listed_is_named_as_left_out",
+      "hash": "30e846cedb571089",
+      "reason": "read: a_change_that_removes_tests_owes_picks_over_their_lines asserts nothing about left-out picks; this test's case (a deleted survivor whose namesake is still listed is left out, rerun or not) maps to no assertion there"
     }
   ],
   "kept_files": [
@@ -653,14 +689,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/measure/mutants.rs",
-      "prod_lines": 499,
-      "commits_90d": 1,
-      "commits_total": 1,
-      "reason": "Where the mutants run is now measure::place. What is left is one path, list, pick, run, read, behind Change::pick, Picked::run and what the sample shares of them."
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/config.rs",
       "prod_lines": 250,
       "commits_90d": 1,
@@ -674,14 +702,6 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Already deep: callers learn next, TaskList::answer, of_measurement, trends and sampled; behind them sits ranking every task kind, redundant-test grouping, trends over landings and churn. Its constants are help's, by design. 5 commits in 90 days, none spreading to callers"
-    },
-    {
-      "suite": "rust",
-      "file": "crates/slimfit-service/src/lib.rs",
-      "prod_lines": 399,
-      "commits_90d": 8,
-      "commits_total": 8,
-      "reason": "It is the crate's whole interface (handle, manual, shim): each command's arm is a few calls into the modules that do the work, and the manual's constants are named here once so help has one home. Its churn is new commands landing, which belong here; splitting the dispatch would add a pass-through layer"
     },
     {
       "suite": "rust",
@@ -730,6 +750,30 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Already deep: callers learn current/cached and Options, and behind them sit running each suite's command, reading its reports, reducing them to metrics, caching, and the mutants, sample, moon and removed-test parts split into submodules; 6 commits in 90 days shows no change spreading, so splitting it further would only widen the interface"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/lib.rs",
+      "prod_lines": 404,
+      "commits_90d": 19,
+      "commits_total": 19,
+      "reason": "Already deep: the crate's whole interface is handle(Request) -> Answer, and each command's arm composes deeper modules (Session, measure, ratchet, landing, keep) in a few lines; the rest is manual(), the one place help constants are registered. Its churn is new commands and help constants landing in their one home; moving arms into files would only move them (deletion test), not hide more"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/measure/mutants.rs",
+      "prod_lines": 501,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Already deep: one concept, a measurement's mutants (list, choose the picks, run them through the shim, read the outcomes), behind pub(super) items only measure calls; its 7 commits in 90 days each changed that one concept (setup line, tool path, matching by column), with no change spreading to its callers"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/doctor.rs",
+      "prod_lines": 411,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep: callers learn diagnose(repo, host) -> Vec<Finding> and Host::current; behind it sit the tool table, gate reading and setup PATH resolution. Its churn is new presets' tools and setup handling landing in that table and its one reader; splitting it would widen the interface without hiding more"
     }
   ],
   "kept_spans": [
@@ -750,6 +794,33 @@
       "function": "scenarios",
       "hash": "2fe854ef81bb19be",
       "reason": "The skip of a MoonBit scenario whose isolated rerun did not pass with coverage runs only after a real moon test process exits: isolated() spawns the suite's test command, so no fast in-process test reaches it, and only the real-moon fixture (tests/moonbit_rethink.py under e2e.sh) can assert the reason it records"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/doctor.rs",
+      "start": 174,
+      "end": 176,
+      "function": "tool",
+      "hash": "ce948dca22fb34a4",
+      "reason": "const fn evaluated only at compile time, in the const TOOLS initializer: no run ever executes it, so coverage cannot count it; the tool table it builds is asserted by doctor's missing-tool tests"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/select.rs",
+      "start": 555,
+      "end": 557,
+      "function": "stand_in (closure)",
+      "hash": "fd688799d5e08501",
+      "reason": "the shim's fallback when the real tool cannot be started: it runs only inside a separate shim process that cargo/moon/go start during a mutants run, and ends in process::exit, so no in-process test can reach it; only the real tool run (e2e) does"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/select.rs",
+      "start": 367,
+      "end": 368,
+      "function": "shim (closure)",
+      "hash": "12415ae18d5d0f30",
+      "reason": "the nextest shim's build branch (nextest --no-run): it runs only inside the separate shim process cargo starts during a mutants run, and ends in process::exit, so no in-process test can reach it; only the real tool run (e2e) does"
     }
   ],
   "kept_levels": [
