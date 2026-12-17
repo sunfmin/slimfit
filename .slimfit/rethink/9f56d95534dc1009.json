@@ -1,0 +1,86 @@
+{
+  "after": ".slimfit/rethink/76deda660ef82227.json",
+  "reviewer": "claude-code:09d79a84-8e39-4286-bbcd-017b1778df2a:opus",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "Whole feature: `slimfit record-growth` -> .slimfit/growth/<hash>.json -> landing::hold -> `slimfit next` (justify-growth) and `slimfit check` (unrecorded_growth)",
+      "cost": "One command, one record type, one task kind, one bound, one setting and a second-agent call for each change above the allowance. ADR 0012 estimates about one landing in three.",
+      "value": "Deleting it would lose the only enforced challenge to size, the offline evidence of who judged it, and the report's as_is/cut history. 20 of the 26 committed records name cuts; their answers report growth falling from 85 to 70 and from 84 to 68 net lines.",
+      "alternative": "My blind design asked whether ordinary review makes the gate unnecessary. The records show that this review often changes code, so the feature earns its place. Both designs let any size land once reviewed and leave judgement to people.",
+      "impact": "Keeping it needs no migration. Removing it would break factorium's review-growth workflow, the JSON consumers of unrecorded_growth and growth_records, and the documented loop.",
+      "verify": "Count the \"cut\" and \"as_is\" keys in .slimfit/growth/*.json. Read the answers in 0a1bd0c6542a0f25.json and a46a7d7d1786d48c.json, then compare the commits before and after the cuts.",
+      "counterexample": "Six records are as_is, where the call may have changed nothing. A change split into landings under the allowance avoids review, which ADR 0012 accepts. The answers are written by authors, so the reported savings are not independently proven."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Review, cut, then record: a complete record stays valid after later edits (growth::Record::read; src/help/reviewer.md, 'What the gate holds')",
+      "cost": "The record does not prove that the final tree is the one the reviewer saw.",
+      "value": "Authors can make the requested cuts, fix tests, ratchet and merge without paying for another review each time.",
+      "alternative": "My blind design tied acceptance to an exact content digest. That is stronger evidence but a worse workflow: making a requested cut would invalidate the review that requested it.",
+      "impact": "Keeping edit tolerance preserves all current records and the agent workflow. Exact matching would add repeat reviews and break the documented promise that later edits need no match.",
+      "verify": "Read Held::growth_due and growth::Record::read: neither compares tree or lines. Read step 4 of `slimfit help reviewer`, where cuts are made before recording.",
+      "counterexample": "Against my design: a reviewer names one cut, the author makes it and growth falls, yet a new review is required. Against the existing design: unrelated code can be added after the review."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Scenario: record-growth at 60 net lines, then grow the same change to 600 and run check. Record.lines is written in growth.rs but never compared in landing::hold.",
+      "cost": "One small review can clear unlimited later growth, so much of the costly addition may never be challenged. The stored line count looks like a limit but is not one.",
+      "value": "The present rule is simple, never causes a repeat review and survives merges and rebases.",
+      "alternative": "A middle ground between my exact digest and today's unlimited acceptance: accept growth up to the sum of `lines` in the complete records the change adds, plus one allowance. It is offline and objective, and reuses a fact already stored. Shrinking after review stays free.",
+      "impact": "User-visible: some changes that pass today would need another review. The record format need not change, but open branches could start failing, and the help, ADR 0012, next and check would need the new rule.",
+      "verify": "In a temporary repo with allowance 50, record and commit a review at 60 net lines, add 540 source lines, then run check. Code reading predicts landing.growth of 600 and no unrecorded_growth violation. I did not run this.",
+      "counterexample": "Summing is loose when a change adds several records for the same growth. Using the largest record instead would wrongly fail two reviewed branches merged together, for example 60 + 70 = 130 against 70 + 50 = 120. Same-size rewrites after review would still pass under either rule."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Reviewer input `git diff <landing.from>` in reviewer.md and growth::JUSTIFY_GROWTH, compared with git::write_tree used by landing::find",
+      "cost": "Growth includes untracked source files because write_tree runs `git add -A` on a private index. Plain `git diff <commit>` omits untracked files, so a reviewer may approve without seeing the new file that caused the growth.",
+      "value": "The current command is short, uses standard git and is correct once new files are staged or committed.",
+      "alternative": "My blind design assumed one identity for what is measured and what is reviewed. The smallest way to get that here is to tell authors to commit or stage the change before taking the diff. Having slimfit provide the exact diff would be more robust but adds interface.",
+      "impact": "A wording fix changes the manual and the next/check text but not records or pass rules. A new diff command or JSON field would be a larger interface addition.",
+      "verify": "Create an untracked source file of 60 lines. Compare `lines` in `slimfit record-growth --dry-run ...` with `git diff <landing.from>` before and after `git add`. My attempt to run this was blocked by permission checks.",
+      "counterexample": "There is no gap when all new files are tracked. `factorium worker review-growth` may already handle this; I did not inspect its implementation."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Policy source: Session::open -> config::load(&head.top) -> cfg.check.growth_allowance, used by next and check",
+      "cost": "A change can raise growth_allowance in slimfit.toml and clear its own violation without a growth record, although the manual says unrecorded_growth cannot be loosened.",
+      "value": "One current configuration controls every command. It is easy to understand, works during adoption and lets maintainers test a new setting immediately.",
+      "alternative": "My blind design read the policy from the base, so a change could not relax its own gate. Here only growth_allowance could come from landing.from, while the rest of the configuration stays current.",
+      "impact": "User-visible: changes that raise their own allowance could begin to fail. Adoption needs a fallback when the base has no slimfit.toml, and check should say which policy it used.",
+      "verify": "On a branch growing by 60 lines with no record, set growth_allowance to 100 in the same change and run check. Code reading predicts no unrecorded_growth violation. I did not run this.",
+      "counterexample": "A legitimate policy change would take effect only for the next landing, and first adoption has no base policy to read. The edit is also visible in the diff, and the gate already trusts declared ids, so this is not a security boundary."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "landing::hold: added_in(growth::DIR) selects keys from l.added, then accepts any selected record that growth::Record::read can parse",
+      "cost": "l.added contains any file with an added line, not only new files. Editing one line of an older landing's record can therefore satisfy the current change, despite the rule that the change adds a record.",
+      "value": "Reusing the parsed diff avoids another git call and handles normal new records correctly. Content-named files make ordinary use append-only.",
+      "alternative": "My append-only record stated the intent but also lacked enforcement. The existing content-named files can enforce it better: count only paths absent at landing.from.",
+      "impact": "Normal users and existing records are unaffected. A branch relying on an edited old record would start failing and need a new one. Help already says the change must add a record.",
+      "verify": "Commit a complete record on the target, branch, grow past the allowance, edit that record's as_is text, stage it and run check. Code reading predicts it appears in landing.growth_records and clears the violation. I did not run this.",
+      "counterexample": "This needs an unusual or deliberate edit. Git history shows no growth record modified or deleted so far, and someone willing to do this could also invent a reviewer id."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Reviewer's goal in src/help/reviewer.md: 'given a change's diff, nothing else', then 'Could this change be done with fewer lines...?'",
+      "cost": "The reviewer can challenge implementation size but not whether the requested behaviour is worth its cost. The issue is recorded later in --serves, outside the reviewer's input.",
+      "value": "The narrow question keeps the review independent of the author's arguments, cheap and focused. It produces concrete cuts and avoids reopening product decisions.",
+      "alternative": "My blind design showed the reason to the challenger, so they could question need as well as size. A limited version would supply the original issue text, but not the author's summary or plan.",
+      "impact": "This changes the review's meaning, the help and factorium's prompt, but not necessarily the record format. The maintainer should decide whether need is settled before implementation.",
+      "verify": "Give reviewers a sample of past diffs both with and without the original issue. Compare useful cuts, rejected needs, false challenges and review time.",
+      "counterexample": "A compact 200-line implementation of an unnecessary feature can correctly receive as-is. In the other direction, issue text may anchor the reviewer or be written by the author, and a maintainer may already have accepted the need."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Module boundary: growth.rs owns records and line deltas; landing::Held holds the result; core::growth_due decides; ratchet::growth_violation and tasks::justify_growth present it",
+      "cost": "Understanding the feature means following several files, and Held carries five growth-related fields beside its mutant fields.",
+      "value": "There is one calculation, one due rule, one record validator and one instruction text. next and check only format the same result, while landing also gives mutants and growth one shared definition of the change.",
+      "alternative": "My measure -> match record -> explain pipeline is nearly what exists. Grouping the five fields in a Growth value could make ownership clearer, but would not remove a rule or simplify the CLI. It is not worth a separate change on this evidence.",
+      "impact": "No user, compatibility or migration impact from keeping it. Any later grouping should preserve the flat landing.growth and landing.growth_records JSON fields.",
+      "verify": "Trace the callers of Held::growth_due, Held::missing_growth, growth::Record::checked and JUSTIFY_GROWTH. The test growth_past_the_allowance_passes_only_with_a_reviewed_record exercises record-growth, next, check and report together.",
+      "counterexample": "If another growth rule needed edits in landing, ratchet and tasks together, a dedicated Growth value would become worthwhile. Moving everything into growth.rs now would mix task and violation formatting into the record module."
+    }
+  ]
+}
