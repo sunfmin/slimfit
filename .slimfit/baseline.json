@@ -590,6 +590,12 @@
       "test": "slimfit-service::answer_tests::a_record_held_at_the_base_covers_every_landing_since",
       "hash": "c7bcc7150732f3bb",
       "reason": "read: none of its assertions (base-held record: no picks owed per landing, the promotion's unrecorded_mutants over the range, a moved base held as the same range) is in a_loosening_from_before_the_change_is_not_the_changes, which checks an earlier loosening; the setups conflict (mutants_target and growth_allowance set vs a plain target), so folding them would change what each checks"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::faults::a_suites_setup_puts_its_own_tools_first",
+      "hash": "cd14f3d101827fb3",
+      "reason": "read: its assertions (setup's PATH first for build, test, listing and mutants run; the shim's real tool found there; a failing setup named; no setup runs the PATH's own) are none of a_fresh_untimed_run_drops_the_timed_run_it_does_not_replace's (a fresh untimed run drops the timed one); the setups conflict: one overrides every command with stand-in tools, the other the test command to fail"
     }
   ],
   "kept_files": [
