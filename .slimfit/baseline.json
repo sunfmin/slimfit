@@ -768,6 +768,15 @@
       "function": "stand_in (closure)",
       "hash": "fd688799d5e08501",
       "reason": "the shim's fallback when the real tool cannot be started: it runs only inside a separate shim process that cargo/moon/go start during a mutants run, and ends in process::exit, so no in-process test can reach it; only the real tool run (e2e) does"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/select.rs",
+      "start": 367,
+      "end": 368,
+      "function": "shim (closure)",
+      "hash": "12415ae18d5d0f30",
+      "reason": "the nextest shim's build branch (nextest --no-run): it runs only inside the separate shim process cargo starts during a mutants run, and ends in process::exit, so no in-process test can reach it; only the real tool run (e2e) does"
     }
   ],
   "kept_levels": [
