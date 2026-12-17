@@ -614,6 +614,12 @@
       "test": "slimfit-service::records::tests::refuses_links_even_to_identical_evidence_or_a_missing_file",
       "hash": "288151d9a41824fa",
       "reason": "read: rethink_follows_the_problem_across_landings runs save but asserts nothing about links; this test's refusals (a linked directory, a link to a missing or identical file, dry run or not, the link and its target left untouched) map to no assertion there"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::landing::t::a_deleted_pick_with_a_namesake_still_listed_is_named_as_left_out",
+      "hash": "30e846cedb571089",
+      "reason": "read: a_change_that_removes_tests_owes_picks_over_their_lines asserts nothing about left-out picks; this test's case (a deleted survivor whose namesake is still listed is left out, rerun or not) maps to no assertion there"
     }
   ],
   "kept_files": [
