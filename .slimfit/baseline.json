@@ -596,6 +596,18 @@
       "test": "slimfit-service::measure::faults::a_suites_setup_puts_its_own_tools_first",
       "hash": "cd14f3d101827fb3",
       "reason": "read: its assertions (setup's PATH first for build, test, listing and mutants run; the shim's real tool found there; a failing setup named; no setup runs the PATH's own) are none of a_fresh_untimed_run_drops_the_timed_run_it_does_not_replace's (a fresh untimed run drops the timed one); the setups conflict: one overrides every command with stand-in tools, the other the test command to fail"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::doctor::tests::a_missing_tool_is_named_with_its_install",
+      "hash": "77d1139330d01b86",
+      "reason": "read: every_preset_through_its_standins checks only the Rust sample's missing tools; this test's per-preset ones (go, swiftc, xcodebuild, a JDK, moon, turtles and its pinned install) map to no assertion there, and it is a fast unit test standing for a slow e2e walk"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::doctor::tests::a_suites_tools_are_looked_for_after_its_setup",
+      "hash": "b3c89d704c70cfd1",
+      "reason": "read: its assertions (a tool on the setup's PATH is found; three kinds of failing setup named as SetupFails; no setup falls back to the host PATH) are none of a_turtles_of_another_build_is_named's (another turtles build named); merging would hide which behaviour failed"
     }
   ],
   "kept_files": [
