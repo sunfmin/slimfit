@@ -1,0 +1,7 @@
+{
+  "tree": "630a132bc35eed166e9dd59ada6b7be973064f7a+d1fba762150c532c",
+  "picker": "codex:01a28234-4e6a-7d13-83ba-f577df66ef9d:default",
+  "author": "claude-code:2876f60d-29d0-534e-8794-8a1ea740b2e6:opus",
+  "none": "The sole candidate replaces the whole method with a default Session. If it builds, the explicit commit-target assertion would catch the discarded override.",
+  "added_lines": 5
+}

@@ -36,11 +36,17 @@ impl Session {
     }
 
     /// The session with its change taken against `target` (`--target`), in
-    /// place of `[check] target`, when given.
+    /// place of `[check] target`, when given. A target `[check]
+    /// mutants_target` holds (that branch by any name, or its base once a
+    /// promotion moved it past) is a promotion's range: held there, as
+    /// one record and with no growth of its own.
     pub fn against(mut self, target: Option<String>) -> Session {
-        if target.is_some() {
-            self.cfg.check.target = target;
+        let Some(t) = target else { return self };
+        let check = &mut self.cfg.check;
+        if check.mutants_target.as_deref().is_some_and(|m| git::is_ancestor(&self.repo, &t, m)) {
+            check.mutants_target = Some(t.clone());
         }
+        check.target = Some(t);
         self
     }
 
