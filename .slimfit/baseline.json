@@ -750,6 +750,15 @@
       "function": "scenarios",
       "hash": "2fe854ef81bb19be",
       "reason": "The skip of a MoonBit scenario whose isolated rerun did not pass with coverage runs only after a real moon test process exits: isolated() spawns the suite's test command, so no fast in-process test reaches it, and only the real-moon fixture (tests/moonbit_rethink.py under e2e.sh) can assert the reason it records"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/doctor.rs",
+      "start": 174,
+      "end": 176,
+      "function": "tool",
+      "hash": "ce948dca22fb34a4",
+      "reason": "const fn evaluated only at compile time, in the const TOOLS initializer: no run ever executes it, so coverage cannot count it; the tool table it builds is asserted by doctor's missing-tool tests"
     }
   ],
   "kept_levels": [
