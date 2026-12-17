@@ -766,6 +766,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Already deep: one concept, a measurement's mutants (list, choose the picks, run them through the shim, read the outcomes), behind pub(super) items only measure calls; its 7 commits in 90 days each changed that one concept (setup line, tool path, matching by column), with no change spreading to its callers"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/doctor.rs",
+      "prod_lines": 411,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep: callers learn diagnose(repo, host) -> Vec<Finding> and Host::current; behind it sit the tool table, gate reading and setup PATH resolution. Its churn is new presets' tools and setup handling landing in that table and its one reader; splitting it would widen the interface without hiding more"
     }
   ],
   "kept_spans": [
