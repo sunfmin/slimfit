@@ -689,14 +689,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/measure/mutants.rs",
-      "prod_lines": 499,
-      "commits_90d": 1,
-      "commits_total": 1,
-      "reason": "Where the mutants run is now measure::place. What is left is one path, list, pick, run, read, behind Change::pick, Picked::run and what the sample shares of them."
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/config.rs",
       "prod_lines": 250,
       "commits_90d": 1,
@@ -766,6 +758,14 @@
       "commits_90d": 19,
       "commits_total": 19,
       "reason": "Already deep: the crate's whole interface is handle(Request) -> Answer, and each command's arm composes deeper modules (Session, measure, ratchet, landing, keep) in a few lines; the rest is manual(), the one place help constants are registered. Its churn is new commands and help constants landing in their one home; moving arms into files would only move them (deletion test), not hide more"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/measure/mutants.rs",
+      "prod_lines": 501,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Already deep: one concept, a measurement's mutants (list, choose the picks, run them through the shim, read the outcomes), behind pub(super) items only measure calls; its 7 commits in 90 days each changed that one concept (setup line, tool path, matching by column), with no change spreading to its callers"
     }
   ],
   "kept_spans": [
