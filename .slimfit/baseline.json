@@ -759,6 +759,15 @@
       "function": "tool",
       "hash": "ce948dca22fb34a4",
       "reason": "const fn evaluated only at compile time, in the const TOOLS initializer: no run ever executes it, so coverage cannot count it; the tool table it builds is asserted by doctor's missing-tool tests"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/select.rs",
+      "start": 555,
+      "end": 557,
+      "function": "stand_in (closure)",
+      "hash": "fd688799d5e08501",
+      "reason": "the shim's fallback when the real tool cannot be started: it runs only inside a separate shim process that cargo/moon/go start during a mutants run, and ends in process::exit, so no in-process test can reach it; only the real tool run (e2e) does"
     }
   ],
   "kept_levels": [
