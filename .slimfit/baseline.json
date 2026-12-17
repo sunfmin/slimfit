@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9929,
-      "test_lines": 9545,
+      "prod_lines": 9932,
+      "test_lines": 9562,
       "tests": 214,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6763,
+      "covered_lines": 6766,
       "uncovered_lines": 39
     }
   },
@@ -497,12 +497,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::answer_tests::a_record_held_at_the_base_covers_every_landing_since",
-      "hash": "9f168bdb1b4c8cdb",
-      "reason": "asserts [check] mutants_target: a landing owes no record, the base's check owes one for the range, growth is not held again, a range's loosening converges and is honoured. The loosening test has no mutants_target, where a landing does owe its own record, so one config cannot hold both"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::answer_tests::a_pick_killed_after_it_survived_keeps_its_first_outcome",
       "hash": "95f22f21cb98f233",
       "reason": "asserts first_outcome in the record and report's first_survived after the author kills the survivor; the loosening test asserts the survivor refused, then loosened and recorded. One change's record ends killed or loosened, not both, so a merge needs a second change and its mutants run, and saves no run"
@@ -782,7 +776,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 72,
-      "test_seconds": 67.064
+      "test_seconds": 64.432
     }
   }
 }
