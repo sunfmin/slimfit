@@ -970,6 +970,25 @@ preserve = "Signed amounts"
             "{out:#}"
         );
         assert_eq!((out["landing"]["target"].as_str(), out["landing"].get("mutants_held_at")), (Some("base"), None));
+        // Promoted before its mutants issue ran: base has moved past the range, which is named by the commit it
+        // starts from, and is held as the same range.
+        let from = crate::git::run(repo, &["rev-parse", "base"]).unwrap().trim().to_string();
+        git(repo, &["branch", "-f", "base", "proving"]);
+        let moved = check(&format!("check --target {from}"), slimfit_core::EXIT_VIOLATION);
+        let held = |o: &Value| -> Vec<(Value, Value)> {
+            o["verdict"]["violations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| (v["metric"].clone(), v["current"].clone()))
+                .collect()
+        };
+        assert_eq!(held(&moved), held(&out), "{moved:#}");
+        assert_eq!(
+            (moved["landing"]["target"].as_str(), moved["landing"].get("mutants_held_at")),
+            (Some(&*from), None)
+        );
+        git(repo, &["branch", "-f", "base", &from]);
         let (listed, _) = slimfit(repo, "check --mutants --target base").unwrap();
         let names: Vec<&str> =
             listed["candidates"]["rust"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
