@@ -638,6 +638,12 @@
       "test": "slimfit-service::model::tests::mutant_counts_count_each_status",
       "hash": "c0a60ab3132f8b6f",
       "reason": "It pins that MutantCounts::of counts each status in its own field (killed 3, survived 1, unviable 2); the measure test reaches MutantCounts only through a sample's sums of killed+survived and unviable, so a swap of killed and survived passes it. Folding it into that git-repo test would hide which count broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::python_source::tests::finds_a_test_and_its_text",
+      "hash": "04192d1ab46b3897",
+      "reason": "It pins test_function's edge cases (a class's method, parameters dropped, another module and a missing name answering None) and where def_text ends; python_sample runs it only on a real report and asserts the redundant tasks' file, so no assertion of it maps, and folding them into the fixture test would hide which rule broke."
     }
   ],
   "kept_files": [
