@@ -814,6 +814,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Already deep: Preset::suite is the one home of each language's defaults behind a single call, its length a per-language table of tools and report paths whose scripts already live in presets/; splitting it per language would spread one concept over eight small modules, and config only overrides fields of what it builds."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/model.rs",
+      "prod_lines": 245,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "A data model, not a module to deepen: the serialized shapes of a measurement (tests, coverage, mutants, picks, reach), each type the one home of its fields and their help text, with a few small derivations (MutantCounts::of, FileLines, placed/unplaced) beside the type they read. Its churn is fields added as features land; hiding them behind methods would add pass-throughs, not depth."
     }
   ],
   "kept_spans": [
