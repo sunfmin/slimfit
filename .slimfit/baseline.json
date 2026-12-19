@@ -806,6 +806,14 @@
       "commits_90d": 8,
       "commits_total": 8,
       "reason": "Already deep: one call, sample(), hides listing each suite's candidates, the seeded draw, the per-tip cache, the runs that replace a mutant that did not build, and marking kept equivalents; its other exports (cached, drew, refuse_outside_promotion, counts) each answer one caller's question, and its tests go through that interface. Its churn is the sample feature growing, not callers working around it."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/preset.rs",
+      "prod_lines": 296,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep: Preset::suite is the one home of each language's defaults behind a single call, its length a per-language table of tools and report paths whose scripts already live in presets/; splitting it per language would spread one concept over eight small modules, and config only overrides fields of what it builds."
     }
   ],
   "kept_spans": [
