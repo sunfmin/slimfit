@@ -38,6 +38,9 @@ pub enum Command {
         sample: Option<usize>,
         fresh: bool,
         target: Option<String>,
+        /// Only whether the change owes a growth record, read from git.
+        #[serde(default)]
+        growth: bool,
     },
     Ratchet {
         loosen: Vec<Bound>,

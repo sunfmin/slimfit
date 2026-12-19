@@ -476,7 +476,7 @@ pub fn check(base: &Baseline, m: &Measurement, cfg: &CheckConfig, held: Option<&
 
 /// `unrecorded_growth` of the landing `h`: when it adds more source lines net
 /// than `allowance` and no complete growth record (ADR 0012).
-fn growth_violation(h: &Held, allowance: u64) -> Option<Violation> {
+pub fn growth_violation(h: &Held, allowance: u64) -> Option<Violation> {
     if !h.growth_due(allowance) {
         return None;
     }

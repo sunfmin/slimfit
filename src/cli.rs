@@ -220,6 +220,8 @@ enum Cmd {
     ///
     /// With `--mutants` and no name it measures nothing and answers, per suite, `removed_tests`, each test the change removes that ran a candidate's line, once (file:line: name where it starts), and `candidates`, the mutants of the change's lines, as its mutation tool lists them without building, {const:CANDIDATE}; `landing`, as the plain `check` answers it, read from git alone: whether the gate wants a record when nothing is listed (`lines` above 0 or `removed_tests` present: a source line the tool lists no mutant of still owes one, a change of tests alone none); `notes`, the suites left out (their tool cannot run a mutant by name: see [mutants scope](help:mutants-scope)), which owe no record; and `next`. It exits {const:EXIT_OK}.
     ///
+    /// With `--growth` it measures nothing and lists no mutant: it reads the change from git, as the listing does, and answers `growth` (`landing.growth`; `null` with no branch it lands on), `allowance` (`growth_allowance`), `owed` (true exactly when plain `check` on the same tree fails with `unrecorded_growth`: the change adds more than the allowance net and no complete growth record), `fix` (that violation's `fix` when owed, else `null`), `landing` and `next`. It exits {const:EXIT_OK} either way.
+    ///
     /// A listing past {const:BUDGET} bytes is more than a picker reads with the diff: it is grouped per function instead. `functions` then holds, per suite, every function holding candidates, {const:FUNCTION}, and `candidates` up to {const:EXAMPLES} of each function, as many as the budget leaves room for: a round of one per function at a time, and one at least per suite. The budget is of the answer as printed. `{const:EXPAND}` lists one function's candidates in full, never grouped. Any candidate listed so may be picked, spelled out in the grouped listing or not: `--mutants <name>` refuses only a name the tool does not list.
     ///
     /// ## What it may refuse
@@ -251,6 +253,9 @@ enum Cmd {
         /// Measure again even if the working tree is unchanged; a run inside `--mutants` then drops `timed.json`, the earlier timed run, so its failures and time do not stand in for this one's.
         #[arg(long, verbatim_doc_comment)]
         fresh: bool,
+        /// Answer only whether the change owes a growth record (`unrecorded_growth`), read from git: no test or mutation tool runs, so it costs a second or so where plain `check` costs a test run. Run it before a gate to learn early that a growth record is due.
+        #[arg(long, conflicts_with_all = ["mutants", "function", "why", "sample", "fresh"], verbatim_doc_comment)]
+        growth: bool,
         #[command(flatten)]
         against: Against,
     },
@@ -671,8 +676,8 @@ impl Cmd {
             Cmd::Next { at, all, kind, sample, fresh, more_scenarios } => {
                 (at, Command::Next { all: all.all, kind, sample, fresh, more_scenarios })
             }
-            Cmd::Check { at, mutants, function, why, sample, fresh, against } => {
-                (at, Command::Check { mutants, function, why, sample, fresh, target: against.target })
+            Cmd::Check { at, mutants, function, why, sample, fresh, growth, against } => {
+                (at, Command::Check { mutants, function, why, sample, fresh, target: against.target, growth })
             }
             Cmd::Ratchet { at, loosen, reason, fresh, dry_run, against } => {
                 (at, Command::Ratchet { loosen, reason, fresh, dry_run: dry_run.dry_run, target: against.target })
