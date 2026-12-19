@@ -1,0 +1,7 @@
+{
+  "tree": "c4f2249b3fa11242bd048022514379fd73d03f79+d1fba762150c532c",
+  "picker": "codex:01a29088-4a96-7de2-a338-5daf47c56745:default",
+  "author": "claude-code:d0511019-b6e6-5ca6-b660-2195cc938440:opus",
+  "none": "Both candidates replace entire dispatchers, and the new tests explicitly require growth values and owed status that neither default response could supply.",
+  "added_lines": 22
+}

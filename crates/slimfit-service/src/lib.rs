@@ -206,6 +206,21 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             }
             Ok(list.answer(all))
         }
+        Command::Check { target, growth: true, .. } => {
+            let s = Session::open(&head)?.against(target);
+            let allowance = s.cfg.check.growth_allowance;
+            let landing = landing::hold(&repo, &s.cfg, &s.tree, false)?;
+            let fix = landing.as_ref().and_then(|h| ratchet::growth_violation(h, allowance)).map(|v| v.fix);
+            let next = if fix.is_some() { "do as `fix` says, then `slimfit check`" } else { "no growth record is due" };
+            Ok(json!({
+                "growth": landing.as_ref().map(|h| h.growth),
+                "allowance": allowance,
+                "owed": fix.is_some(),
+                "fix": fix,
+                "landing": landing,
+                "next": next,
+            }))
+        }
         Command::Check { mutants: Some(names), why, function, target, sample, .. } if names.is_empty() => {
             let s = Session::open(&head)?.against(target);
             if sample.is_some() {
@@ -229,7 +244,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             answer["next"] = next.into();
             Ok(answer)
         }
-        Command::Check { mutants, why, fresh, function, target, sample } => {
+        Command::Check { mutants, why, fresh, function, target, sample, .. } => {
             if !function.is_empty() {
                 return Err(fault::fault(
                     "--function with a mutant's name",
@@ -1201,7 +1216,9 @@ preserve = "Signed amounts"
         git(repo, &["checkout", "-qb", "grow"]);
         let lib = repo.join("src/lib.rs");
         let original = std::fs::read_to_string(&lib).unwrap();
+        // `check --growth` answers from git alone, as plain `check`'s `unrecorded_growth` does.
         let growth = || {
+            let (owes, _) = slimfit(repo, "check --growth").unwrap();
             let (out, _) = slimfit(repo, "check").unwrap();
             let violation = out["verdict"]["violations"]
                 .as_array()
@@ -1209,8 +1226,21 @@ preserve = "Signed amounts"
                 .iter()
                 .find(|v| v["metric"] == "unrecorded_growth")
                 .cloned();
+            let fix = violation.as_ref().map_or(Value::Null, |v| v["fix"].clone());
+            assert_eq!(
+                (&owes["growth"], owes["allowance"].as_u64(), owes["owed"].as_bool(), &owes["fix"]),
+                (&out["landing"]["growth"], Some(4), Some(violation.is_some()), &fix),
+                "{owes:#}"
+            );
             (out["landing"]["growth"].as_i64().unwrap(), violation, out["landing"]["growth_records"].clone())
         };
+        std::fs::write(&lib, original.clone() + "\npub fn one() -> u8 {\n    1\n}\npub fn two() -> u8 {\n    2\n}\n")
+            .unwrap();
+        std::fs::remove_dir_all(repo.join(crate::measure::OUT)).unwrap();
+        let (owes, _) = slimfit(repo, "check --growth").unwrap();
+        assert_eq!((owes["growth"].as_i64(), owes["owed"].as_bool()), (Some(6), Some(true)), "{owes:#}");
+        assert!(!repo.join(crate::measure::OUT).join("measurement.json").exists(), "`--growth` measures nothing");
+        assert!(faults(repo, "check --growth --mutants")[0].fault.contains("cannot be used with"));
         std::fs::write(&lib, original.clone() + "\npub fn one() -> u8 {\n    1\n}\n// c\n").unwrap();
         let (lines, due, _) = growth();
         assert_eq!((lines, due), (3, None), "under the allowance: no record due");
