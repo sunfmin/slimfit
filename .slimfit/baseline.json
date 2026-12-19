@@ -632,6 +632,12 @@
       "test": "slimfit-service::measure::sample::t::a_sample_counts_its_outcomes",
       "hash": "ca9362977b2be2c5",
       "reason": "It pins how a sample counts each outcome: no outcome as unviable, a kept survivor as equivalent, killed and survived apart. The measure test only checks killed+survived and unviable+1 over a real git repo and mutation tool, so neither the None nor the equivalent rule maps; folding them into it would hide which rule broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::model::tests::mutant_counts_count_each_status",
+      "hash": "c0a60ab3132f8b6f",
+      "reason": "It pins that MutantCounts::of counts each status in its own field (killed 3, survived 1, unviable 2); the measure test reaches MutantCounts only through a sample's sums of killed+survived and unviable, so a swap of killed and survived passes it. Folding it into that git-repo test would hide which count broke."
     }
   ],
   "kept_files": [
