@@ -39,7 +39,6 @@ pub enum Command {
         fresh: bool,
         target: Option<String>,
         /// Only whether the change owes a growth record, read from git.
-        #[serde(default)]
         growth: bool,
     },
     Ratchet {
@@ -302,7 +301,7 @@ mod tests {
         });
         let check = json!({
             "repo": null, "command": "check", "mutants": [], "function": ["f"], "why": [], "sample": 5,
-            "fresh": false, "target": "base",
+            "fresh": false, "target": "base", "growth": false,
         });
         for text in [growth, check, json!({ "repo": null, "command": "doctor" })] {
             let request: Request = serde_json::from_value(text.clone()).unwrap();
