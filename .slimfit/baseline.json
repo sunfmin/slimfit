@@ -626,6 +626,12 @@
       "test": "slimfit-core::request::tests::an_answers_json_holds_its_exit_code",
       "hash": "4cda0e23e3726af7",
       "reason": "It pins each Answer shape's exit code and its exact JSON round trip through serde's untagged enum, in-process; the standins test only sees exit codes of whole runs of the binary, never the round trip, and folding it in would hide which shape broke behind a minute-long end-to-end test."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::sample::t::a_sample_counts_its_outcomes",
+      "hash": "ca9362977b2be2c5",
+      "reason": "It pins how a sample counts each outcome: no outcome as unviable, a kept survivor as equivalent, killed and survived apart. The measure test only checks killed+survived and unviable+1 over a real git repo and mutation tool, so neither the None nor the equivalent rule maps; folding them into it would hide which rule broke."
     }
   ],
   "kept_files": [
