@@ -186,7 +186,9 @@ mod tests {
     /// A test that fails without the overlay too kills no mutant and is
     /// named, whether it fails or ends the program; one behind it that
     /// passes without it still kills. It is left out of the later mutants
-    /// of its package, not of another's of that name.
+    /// of its package, not of another's of that name. A mutant whose tests
+    /// are not known runs every package's (`./...`): a test known to fail
+    /// with no mutant, in any of them, is left out.
     #[test]
     fn a_go_test_that_fails_unmutated_kills_no_mutant() {
         for bad in ["run:A fail:A", "run:A"] {
@@ -202,31 +204,19 @@ mod tests {
             assert_eq!(test(dir.path(), "a", &[(skips, 0, "pass:B pass:C")]), 0);
             assert_eq!(failing_unmutated(dir.path()), ["m/a::A"]);
             assert_eq!(test(dir.path(), "b", &[(FIRST, 1, bad), ("-run ^(A)$ -failfast", 0, "pass:A")]), 1);
+            let args = ["test", OVERLAY, "o", "-failfast", "./..."].map(OsString::from);
+            let mut made = vec![];
+            let exit = tested(&dir.path().join("plan.json"), &args, |args| {
+                let args: Vec<&str> = args.iter().map(|a| a.to_str().unwrap()).collect();
+                if args[0] == "list" {
+                    return Ok((0, "m/a\nm/b\n".into()));
+                }
+                made.push(args.join(" "));
+                Ok((0, events("b", "pass:B")))
+            });
+            let every = vec!["test -json -skip ^(A)$ -overlay o -failfast ./...".to_string()];
+            assert_eq!((exit.unwrap(), made), (0, every), "{bad}: ./... leaves out A");
         }
-    }
-
-    /// A mutant whose tests are not known runs every package's (`./...`):
-    /// a test known to fail with no mutant, in any of them, is left out.
-    #[test]
-    fn every_package_leaves_out_a_test_that_fails_unmutated() {
-        let dir = tempfile::tempdir().unwrap();
-        let runs = [
-            (FIRST, 1, "run:A fail:A"),
-            ("-run ^(A)$ -failfast", 1, "fail:A"),
-            ("-skip ^(A)$ -overlay o -run ^(A|B|C)$", 0, "pass:B pass:C"),
-        ];
-        assert_eq!(test(dir.path(), "a", &runs), 0);
-        let args = ["test", OVERLAY, "o", "-failfast", "./..."].map(OsString::from);
-        let mut made = vec![];
-        let exit = tested(&dir.path().join("plan.json"), &args, |args| {
-            let args: Vec<&str> = args.iter().map(|a| a.to_str().unwrap()).collect();
-            if args[0] == "list" {
-                return Ok((0, "m/a\nm/b\n".into()));
-            }
-            made.push(args.join(" "));
-            Ok((0, events("b", "pass:B")))
-        });
-        assert_eq!((exit.unwrap(), made), (0, vec!["test -json -skip ^(A)$ -overlay o -failfast ./...".to_string()]));
     }
 
     /// Of tests that fail together, each is asked alone until one passes.

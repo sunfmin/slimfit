@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 9932,
-      "test_lines": 9562,
-      "tests": 214,
+      "test_lines": 9553,
+      "tests": 213,
       "failures": 0,
       "test_seconds": 8.816,
       "covered_lines": 6766,
@@ -620,6 +620,30 @@
       "test": "slimfit-service::landing::t::a_deleted_pick_with_a_namesake_still_listed_is_named_as_left_out",
       "hash": "30e846cedb571089",
       "reason": "read: a_change_that_removes_tests_owes_picks_over_their_lines asserts nothing about left-out picks; this test's case (a deleted survivor whose namesake is still listed is left out, rerun or not) maps to no assertion there"
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-core::request::tests::an_answers_json_holds_its_exit_code",
+      "hash": "4cda0e23e3726af7",
+      "reason": "It pins each Answer shape's exit code and its exact JSON round trip through serde's untagged enum, in-process; the standins test only sees exit codes of whole runs of the binary, never the round trip, and folding it in would hide which shape broke behind a minute-long end-to-end test."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::sample::t::a_sample_counts_its_outcomes",
+      "hash": "ca9362977b2be2c5",
+      "reason": "It pins how a sample counts each outcome: no outcome as unviable, a kept survivor as equivalent, killed and survived apart. The measure test only checks killed+survived and unviable+1 over a real git repo and mutation tool, so neither the None nor the equivalent rule maps; folding them into it would hide which rule broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::model::tests::mutant_counts_count_each_status",
+      "hash": "c0a60ab3132f8b6f",
+      "reason": "It pins that MutantCounts::of counts each status in its own field (killed 3, survived 1, unviable 2); the measure test reaches MutantCounts only through a sample's sums of killed+survived and unviable, so a swap of killed and survived passes it. Folding it into that git-repo test would hide which count broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::python_source::tests::finds_a_test_and_its_text",
+      "hash": "04192d1ab46b3897",
+      "reason": "It pins test_function's edge cases (a class's method, parameters dropped, another module and a missing name answering None) and where def_text ends; python_sample runs it only on a real report and asserts the redundant tasks' file, so no assertion of it maps, and folding them into the fixture test would hide which rule broke."
     }
   ],
   "kept_files": [
@@ -774,6 +798,30 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Already deep: callers learn diagnose(repo, host) -> Vec<Finding> and Host::current; behind it sit the tool table, gate reading and setup PATH resolution. Its churn is new presets' tools and setup handling landing in that table and its one reader; splitting it would widen the interface without hiding more"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/measure/sample.rs",
+      "prod_lines": 243,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "Already deep: one call, sample(), hides listing each suite's candidates, the seeded draw, the per-tip cache, the runs that replace a mutant that did not build, and marking kept equivalents; its other exports (cached, drew, refuse_outside_promotion, counts) each answer one caller's question, and its tests go through that interface. Its churn is the sample feature growing, not callers working around it."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/preset.rs",
+      "prod_lines": 296,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep: Preset::suite is the one home of each language's defaults behind a single call, its length a per-language table of tools and report paths whose scripts already live in presets/; splitting it per language would spread one concept over eight small modules, and config only overrides fields of what it builds."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/model.rs",
+      "prod_lines": 245,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "A data model, not a module to deepen: the serialized shapes of a measurement (tests, coverage, mutants, picks, reach), each type the one home of its fields and their help text, with a few small derivations (MutantCounts::of, FileLines, placed/unplaced) beside the type they read. Its churn is fields added as features land; hiding them behind methods would add pass-throughs, not depth."
     }
   ],
   "kept_spans": [
@@ -847,7 +895,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 72,
-      "test_seconds": 64.432
+      "test_seconds": 55.783
     }
   }
 }

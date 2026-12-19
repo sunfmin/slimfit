@@ -1,0 +1,27 @@
+{
+  "tree": "80faf2bc17e4d83939fe9ad91e83d01b640555c2+384fdde324c75572",
+  "picker": "codex:01a28ed2-cede-7000-9997-efa347d4d4b2:default",
+  "author": "claude-code:fd779259-c762-5a4f-afa4-131199d50221:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/select/go.rs:79:35: replace == with != in tested",
+        "why": "The merged test now visits package b before ./..., which could mask an error in selecting which packages contribute known failures.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/select/unmutated.rs:39:9: replace Known::named -> Vec<String> with vec![]",
+        "why": "Checks that the merged test still requires the stored failure name to reach the all-packages skip list.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/select/go.rs:211: every_package_leaves_out_a_test_that_fails_unmutated"
+    ]
+  },
+  "added_lines": 0
+}
