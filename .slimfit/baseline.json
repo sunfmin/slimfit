@@ -798,6 +798,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Already deep: callers learn diagnose(repo, host) -> Vec<Finding> and Host::current; behind it sit the tool table, gate reading and setup PATH resolution. Its churn is new presets' tools and setup handling landing in that table and its one reader; splitting it would widen the interface without hiding more"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/measure/sample.rs",
+      "prod_lines": 243,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "Already deep: one call, sample(), hides listing each suite's candidates, the seeded draw, the per-tip cache, the runs that replace a mutant that did not build, and marking kept equivalents; its other exports (cached, drew, refuse_outside_promotion, counts) each answer one caller's question, and its tests go through that interface. Its churn is the sample feature growing, not callers working around it."
     }
   ],
   "kept_spans": [
