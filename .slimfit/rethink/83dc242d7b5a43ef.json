@@ -1,0 +1,66 @@
+{
+  "after": ".slimfit/rethink/d9b1f99ff153e619.json",
+  "reviewer": "claude-code:b459c198-309f-4cad-a7d6-2917126b716f",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "crates/slimfit-service/src/ratchet.rs:70 Baseline::next; callers ratchet.rs:593 (via lib.rs:299 `slimfit ratchet`, landing.rs:210) and lib.rs:194 (`slimfit init`)",
+      "cost": "A single function holds the carry-over rule for nine fields. Reading it means knowing which fields are pruned against the run (kept, kept_spans), which are copied as they are (loosened, kept_files, kept_mutants, kept_levels, mutants_from) and which are replaced (suites, measured).",
+      "value": "The doc comment calls it 'the only place one is built from another', and that holds: both callers go through it, so there is one rule for which verdicts survive. The test pins every field, including the fresh-baseline case at ratchet.rs:738.",
+      "alternative": "My design had a single adopt(baseline, run) that also computed the bounds. The code splits that into ratchet (bounds, loosenings, refusals) and next (verdicts and trends), and passes suites in. That split is deeper than mine because init can reuse next without the ratchet rules. Same intent, better factoring.",
+      "impact": "None. This is a reason to keep it.",
+      "verify": "rg 'Baseline \\{|Baseline::next' crates/ and confirm that production builds a Baseline only through next.",
+      "counterexample": "I tried to find a caller that builds a Baseline without next, which would lose verdicts. Grep finds only the struct literal in tests and Baseline::default in load. None found."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "ratchet.rs:72-89 (eager pruning of kept and kept_spans) vs tasks.rs:293, 386, 550, 920 (lazy `holds`/`keeps` filtering for every kind)",
+      "cost": "There are two sources of truth for 'still holds'. Tasks re-check every verdict lazily with holds or keeps. next also prunes kept and kept_spans eagerly, using a slightly different predicate: for slow-test verdicts, Kept::holds ignores hash and time. kept_files, kept_mutants and kept_levels are never pruned and so pile up forever. A reader has to learn why two kinds are collected and three are not.",
+      "value": "Pruning keeps baseline.json free of dead verdicts and makes report's kept and kept_spans counts per landing (report.rs:171) mean 'live verdicts'. Deleting the pruning would lose that history meaning and grow the committed file.",
+      "alternative": "My design dropped stale decisions at adopt time for every kind. A uniform option: give each Kept* type one `stale(&Measurement) -> bool`, either applied to all kinds in next or to none (lazy only). That costs more lines but removes the 'which kinds are collected' concept.",
+      "impact": "Pruning more kinds would change the content of baseline.json and the report's kept_* counts, which users can see. Old baselines would shed entries on the next ratchet.",
+      "verify": "Compare the next filter for kept with the tasks filters for redundant and slow tests. Write a test where a kept_mutant's function is deleted, ratchet, and see that it stays in baseline.json.",
+      "counterexample": "kept_files depends on git churn and kept_levels on landings, not on the measurement. next cannot judge them from m alone, which may be why they are copied. If so, the asymmetry is forced, and a comment saying so would be enough."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "ratchet.rs:569-591 builds suites only from m.suites; ratchet.rs:99 `measured: Measured::of(m)`; test ratchet.rs:686/718 suite \"gone\" dropped from both, while kept/kept_spans of \"unseen\" are kept (ratchet.rs:76, 88)",
+      "cost": "For a suite absent from the run, the bounds and measured trends are dropped but its verdicts are kept. Because nothing ever drops them later, they stay for good. The required behaviour was 'retain decisions on unseen suites'. The code meets that, but the two halves of one suite's state disagree.",
+      "value": "measure::cached (measure.rs:88) requires the run's suites to equal the configured ones, so an absent suite means it was removed from slimfit.toml. Dropping its bounds is right. Keeping its verdicts protects a suite that is only temporarily unconfigured or renamed back.",
+      "alternative": "My rule 1 kept everything, bounds included, for any suite not run, because I assumed partial runs. Here runs are always complete over the config, so the code's 'absent means unconfigured' is the simpler truth. My design was over-general on that point. The open gap is orphaned verdicts of a suite that is gone for good.",
+      "impact": "Dropping verdicts for unconfigured suites would break the test's 'unseen' case and the behaviour pinned at lib.rs:1557-1559 ('the other suite's verdict … stays'). That is a user-visible compatibility change.",
+      "verify": "Remove a suite from slimfit.toml in a fixture, then run `slimfit ratchet`, and inspect baseline.json: suites loses it, kept and kept_spans keep it.",
+      "counterexample": "Suppose a suite is renamed in slimfit.toml. Under my design its bounds would be kept and its verdicts lost. In the code, bounds restart from the new measurement (through the new-suite path) and the verdicts stay orphaned under the old name. Neither design moves them across."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "ratchet.rs:77 `let Some(reach) = &s.reach else { return true }`",
+      "cost": "In a suite whose run records no per-test coverage, every test verdict (only slow-test verdicts are possible there, per keep.rs:190) is kept even after its test is deleted. So 'drop stale' never applies to those suites.",
+      "value": "It avoids dropping verdicts when there is no evidence, which matches my rule that absence is never evidence.",
+      "alternative": "The suite's tests (TestCase ids in s.tests) are present even without reach. Slow-test verdicts could be pruned by `s.tests.iter().any(|t| t.id == k.test)`, since slow verdicts are held to time, not text.",
+      "impact": "This would remove stale slow-test verdicts from baseline.json in suites without reach. The change is visible in the file and the report counts.",
+      "verify": "Write a unit test: a suite with reach None, a slow Kept on 'b::gone', and tests not including it. Today next keeps it.",
+      "counterexample": "Some suites may not list every test in their report, such as skipped or filtered tests. Pruning by s.tests could then drop a live verdict. I did not confirm that reports are always complete."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "ratchet.rs:84-88 kept_spans retained against `s.untested`, which measure::cut (measure.rs:882-921) derives across all suites",
+      "cost": "Whether a span verdict survives depends on other suites' coverage. When another suite starts running one line of the span, the span is cut, its start, end or hash changes, and the verdict is dropped permanently by the ratchet. A flapping line does the same. The decision is lost, not just suspended.",
+      "value": "Eager dropping means a verdict never silently covers different lines. The integration test (lib.rs:1550-1554) pins 'edited, so dropped'.",
+      "alternative": "My design had the same weakness (rule 4: unseen inside a complete run means delete), and I listed flapping as a way to disprove it. An alternative is to keep a span verdict while any untested span lies inside its range with matching text, or to rely on lazy holds only for spans. Either would make it survive a transient cut.",
+      "impact": "Changing this would alter when `uncovered` tasks reappear, which is visible to users. Existing baselines would not change format.",
+      "verify": "In a_line_any_suite_runs_is_tested-style fixtures, keep a span, make another suite cover one interior line, run `slimfit ratchet`, and check kept_spans.",
+      "counterexample": "If spans are the user's unit of judgment, a verdict on 5-9 should arguably not cover a shrunk 6-9. The current strictness may be what they want. coverage_slack also suggests flapping is known and accepted for counts, though not for spans."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "lib.rs:191-195 `slimfit init` on an existing config calls Baseline::next(&s.base, measured metrics, &m)",
+      "cost": "Re-running init replaces every suite's bounds with the current measurement, so it can raise test_seconds or uncovered_lines with no Loosening record. ratchet forbids that (never_loosened).",
+      "value": "init keeps all verdicts when re-run, which is exactly the problem statement's 'without losing earlier decisions'. Today those two bounds are trends (limit None), so raising them fails nothing.",
+      "alternative": "My design had no init path. Routing init through the ratchet rules for suites already in s.base would make 'bounds only tighten' hold everywhere.",
+      "impact": "Making init respect the ratchet would change what a re-init writes, which is user-visible.",
+      "verify": "Run `slimfit init` in a fixture with a committed baseline and a slower tree, then diff suites.*.test_seconds.",
+      "counterexample": "Failures are held to 0 whatever the baseline says, and the mutant bounds are not stored. The only values that rise are trend baselines, and Measured records them anyway. So this may be harmless by design. I did not confirm whether init refuses when a baseline exists."
+    }
+  ]
+}
