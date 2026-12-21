@@ -662,6 +662,15 @@
       "test": "slimfit-core::tests::only_a_held_unreviewed_landing_past_its_allowance_owes_a_record",
       "hash": "4808a52c7647890e",
       "reason": "It pins each edge of the pure growth_due (past the allowance, at it, a shrinking change, not held, reviewed) in 3ms; code_from_before_the_rule_is_not_charged runs it only through a whole landing over git, asserting where the landing starts and its lines, never the at-allowance, shrink or reviewed edges. No assertion maps."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::growth_past_the_allowance_passes_only_with_a_reviewed_record",
+      "kind": "slow-test",
+      "hash": "2103e45910cac8be",
+      "seconds": 3.112,
+      "suite_seconds": 65.269,
+      "reason": "Its time is ~35 real slimfit commands over a real git repo, ~90ms each in the git reads that open a session (check --growth, which measures nothing, costs what check does): each asserts a distinct state of the growth rule (under, past, paid by a deletion, invalid record, as-is, cut, committed) or a refusal of record-growth, so fewer commands would test less."
     }
   ],
   "kept_files": [
