@@ -4,7 +4,10 @@
 //! processes on both macOS and Linux, so the shim, which waits for the test
 //! tool, looks at the processes under it meanwhile.
 
+#[cfg(windows)]
+use crate::windows::Child;
 use anyhow::Result;
+#[cfg(unix)]
 use std::process::Child;
 use std::time::{Duration, Instant};
 
@@ -23,6 +26,7 @@ pub const TIMED_OUT: i32 = 124;
 const EVERY: Duration = Duration::from_millis(100);
 
 /// What the test tools start to build, by name: not the tests' memory.
+#[cfg(unix)]
 const BUILDS: [&str; 10] = ["cargo", "compile", "asm", "link", "cgo", "cc", "gcc", "clang", "moonc", "tcc"];
 
 /// The exit of `tool`, a test tool just started; past the suite's memory,
@@ -32,6 +36,23 @@ pub fn wait(tool: &mut Child, seconds: Option<f64>) -> Result<i32> {
     wait_under(tool, set.unwrap_or(DEFAULT_MIB), seconds)
 }
 
+#[cfg(windows)]
+fn wait_under(tool: &mut Child, mib: u64, seconds: Option<f64>) -> Result<i32> {
+    let start = Instant::now();
+    loop {
+        if let Some(status) = tool.try_wait()? {
+            return Ok(status.code().unwrap_or(101));
+        }
+        let late = seconds.is_some_and(|limit| start.elapsed().as_secs_f64() > limit);
+        if late || (crate::windows::usage(tool)?.1 >> 20) > mib {
+            tool.kill()?;
+            return Ok(if late { TIMED_OUT } else { OVER });
+        }
+        std::thread::sleep(EVERY);
+    }
+}
+
+#[cfg(unix)]
 fn wait_under(tool: &mut Child, mib: u64, seconds: Option<f64>) -> Result<i32> {
     let (start, mut read) = (Instant::now(), Instant::now());
     // Until it is waited for, its pid is its own.
@@ -62,6 +83,7 @@ fn wait_under(tool: &mut Child, mib: u64, seconds: Option<f64>) -> Result<i32> {
 
 /// `pid` and every process under it, each given to `meet` before its
 /// children are listed.
+#[cfg(unix)]
 fn tree(pid: i32, meet: impl Fn(i32)) -> Vec<i32> {
     let mut found = vec![pid];
     let mut i = 0;
@@ -76,6 +98,7 @@ fn tree(pid: i32, meet: impl Fn(i32)) -> Vec<i32> {
 /// Kills `pid` and every process under it, each with the group it leads (a
 /// test's own, under nextest), which may hold one whose parent is gone. Each
 /// is stopped first, so it starts none that is not found.
+#[cfg(unix)]
 fn end(pid: i32) {
     // SAFETY: plain signals, to processes under a child not yet waited for.
     let signal = |p: i32, signal| _ = unsafe { libc::kill(p, signal) };
@@ -122,7 +145,7 @@ mod system {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod system {
     use std::fs::{read_dir, read_to_string};
 
@@ -145,7 +168,7 @@ mod system {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::path::Path;

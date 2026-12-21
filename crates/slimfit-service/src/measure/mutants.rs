@@ -531,6 +531,9 @@ fn selecting(
         (crate::select::memory::MEMORY_ENV.into(), memory.into()),
     ];
     if let (Some((shim, real_env)), Some(real)) = (shim, real) {
+        #[cfg(windows)]
+        std::fs::copy(std::env::current_exe()?, shims.join(format!("{shim}.exe")))?;
+        #[cfg(unix)]
         std::os::unix::fs::symlink(std::env::current_exe()?, shims.join(shim))?;
         if suite.preset == Preset::Rust {
             crate::select::own_wrapper(&shims, std::env::var_os("RUSTC_WRAPPER"))?;

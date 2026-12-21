@@ -8,11 +8,22 @@ The manual is `slimfit --help`, and it is the only copy: read it before adopting
 
 ## Install
 
+Use Homebrew on macOS (Apple silicon or Intel) or Linux (ARM64 or x86_64).
+
 ```sh
 brew install sunfmin/tap/slimfit
 ```
 
-The formula's binary is universal (Apple silicon and Intel), Developer ID signed and notarized (ADR 0013). Or build it:
+On Windows x64 or Windows 11 on ARM with x64 emulation, run these commands in PowerShell. Add the bucket once.
+
+```powershell
+scoop bucket add sunfmin https://github.com/sunfmin/scoop-bucket
+scoop install sunfmin/slimfit
+```
+
+Use Git Bash with `sh` on PATH for suite commands. Windows symlink creation for linked workspaces requires Developer Mode or suitable permissions.
+
+The macOS binary is universal (Apple silicon and Intel), Developer ID signed and notarized (ADR 0013). Or build it:
 
 ```sh
 cargo install --locked --git https://github.com/sunfmin/slimfit
@@ -35,7 +46,7 @@ Each language is a preset (`crates/slimfit-service/src/preset.rs`): the tools it
 ## Develop
 
 - `./gate.sh`: the fast gate. Its tests run every preset end to end against stand-ins for the tools (`tests/standins.rs`, `examples/standin/`), so they need no toolchain but Rust.
-- `packaging/release.sh`: builds the release, macOS universal alone (ADR 0013, 0022). The gate runs its `check`, `cargo check -p slimfit --all-features --locked` for each macOS target, its `dry` build, and `packaging/release-test.sh`.
+- `packaging/release.sh`: builds the universal macOS package alongside the tap’s Linux and Windows jobs (ADR 0013, 0022). The gate runs its `check`, `cargo check -p slimfit --all-features --locked` for each macOS target, its `dry` build, and `packaging/release-test.sh`.
 - `./verify.sh`: Flux checks every function of the pure crates under `crates/` (`[package.metadata.flux]`), as the gate does with `--gate`; it needs Homebrew's `sunfmin/tap/flux-toolchain`.
 - `./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...`: the real toolchains end to end, in no gate; `E2E_MUTANTS=1` adds Rust's mutants.
 
