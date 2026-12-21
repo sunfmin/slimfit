@@ -857,6 +857,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Deep enough: tasks() and record() are its whole interface to tasks.rs and lib.rs; scope checks, the facts hash, the link from comparison to blind design, exact retries and discovery (rethink/discover.rs) hide behind them. Its churn built the feature (two-stage review, discovery, MoonBit scenarios); nothing outside reaches past the two functions, and splitting it would spread one concept."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-core/src/request.rs",
+      "prod_lines": 211,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Deep enough for what it is: each command as data, the Request/Answer every command is parsed into and answered as (handle(Request) -> Answer). A new command or flag lands here by design, so its churn is the CLI's growth; its types hold no logic to deepen, and the help is generated from them, one home."
     }
   ],
   "kept_spans": [
