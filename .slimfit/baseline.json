@@ -656,6 +656,12 @@
       "test": "slimfit-service::ratchet::t::a_test_run_inside_mutants_neither_checks_nor_moves_test_seconds",
       "hash": "66e57350f1e0880c",
       "reason": "It checks an untimed suite (a test run inside --mutants): test_seconds neither checked, ratcheted, recorded as measured nor loosened, and a new suite's bound not set from it; failures_are_held_to_none_and_their_fix_is_a_gain checks failing tests on a timed run. No assertion of one maps to the other, and folding them would hide which rule broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-core::tests::only_a_held_unreviewed_landing_past_its_allowance_owes_a_record",
+      "hash": "4808a52c7647890e",
+      "reason": "It pins each edge of the pure growth_due (past the allowance, at it, a shrinking change, not held, reviewed) in 3ms; code_from_before_the_rule_is_not_charged runs it only through a whole landing over git, asserting where the landing starts and its lines, never the at-allowance, shrink or reviewed edges. No assertion maps."
     }
   ],
   "kept_files": [
