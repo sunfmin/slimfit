@@ -1414,7 +1414,7 @@ preserve = "Signed amounts"
     /// Just after a promotion, proving is main, which holds the record of
     /// mutants: a branch merged onto proving past its allowance still owes a
     /// growth record, to plain `check` and to `check --growth`, the
-    /// landing's branch named or not (slimfit#382); only `--target
+    /// landing's branch named or not; only `--target
     /// origin/main`, the promotion's range, holds no growth of its own.
     #[test]
     fn a_landing_owes_its_growth_while_proving_is_main() {

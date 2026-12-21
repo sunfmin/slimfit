@@ -42,7 +42,7 @@ impl Session {
     /// one record and with no growth of its own. But the branch plain
     /// `check` lands on, named as it names it, is that landing whatever
     /// commit it shares with `mutants_target` (just after a promotion,
-    /// proving is main): `--target` naming it changes nothing (slimfit#382).
+    /// proving is main): `--target` naming it changes nothing.
     pub fn against(mut self, target: Option<String>) -> Session {
         let Some(t) = target else { return self };
         let check = &mut self.cfg.check;
