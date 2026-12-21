@@ -849,6 +849,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Deep enough: the one home of slimfit.toml's shape behind load/parse/resolve/detect; each overridable field is named once in the overrides! list, which derives Overrides and its apply, and parse names every fault at once. Its 90-day churn is new suite fields (setup, mutants_copy_vcs, the xcode preset) landing in that one list, as they should; deleting it would spread the schema and its faults over every caller."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/rethink.rs",
+      "prod_lines": 226,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Deep enough: tasks() and record() are its whole interface to tasks.rs and lib.rs; scope checks, the facts hash, the link from comparison to blind design, exact retries and discovery (rethink/discover.rs) hide behind them. Its churn built the feature (two-stage review, discovery, MoonBit scenarios); nothing outside reaches past the two functions, and splitting it would spread one concept."
     }
   ],
   "kept_spans": [
