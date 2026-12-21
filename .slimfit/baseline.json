@@ -644,6 +644,12 @@
       "test": "slimfit-service::python_source::tests::finds_a_test_and_its_text",
       "hash": "04192d1ab46b3897",
       "reason": "It pins test_function's edge cases (a class's method, parameters dropped, another module and a missing name answering None) and where def_text ends; python_sample runs it only on a real report and asserts the redundant tasks' file, so no assertion of it maps, and folding them into the fixture test would hide which rule broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::tests::plans_go_functions_from_the_lines_each_test_ran",
+      "hash": "0513bba56c93aeb6",
+      "reason": "Go plans from the lines each test ran (Reach.lines), over the Go sample's list, with a file-less report and an unreadable profile; plans_each_listed_functions_tests plans Rust from named functions (Reach.functions) over the Rust sample, with a const fn and timeouts. No Go assertion maps to it, and folding the two would hide which language's planning failed."
     }
   ],
   "kept_files": [
