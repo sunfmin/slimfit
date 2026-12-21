@@ -508,6 +508,26 @@ mod answer_tests {
         slimfit(repo, args).unwrap_err()
     }
 
+    /// Plain `check{args}`'s `unrecorded_growth`, held to what `check --growth{args}` answers of the same tree
+    /// (`growth`, `owed`, `fix`); with both answers, `--growth`'s first.
+    fn unrecorded_growth(repo: &Path, args: &str) -> (Value, Option<Value>, Value) {
+        let (owes, _) = slimfit(repo, &format!("check --growth{args}")).unwrap();
+        let (out, _) = slimfit(repo, &format!("check{args}")).unwrap();
+        let violation = out["verdict"]["violations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["metric"] == "unrecorded_growth")
+            .cloned();
+        let fix = violation.as_ref().map_or(Value::Null, |v| v["fix"].clone());
+        assert_eq!(
+            (&owes["growth"], owes["owed"].as_bool(), &owes["fix"]),
+            (&out["landing"]["growth"], Some(violation.is_some()), &fix),
+            "check --growth{args}: {owes:#}"
+        );
+        (owes, violation, out)
+    }
+
     /// Each fault of a command line, a place and a repo carries its fix;
     /// slimfit.toml's and the baseline's are named together.
     #[test]
@@ -1227,20 +1247,8 @@ preserve = "Signed amounts"
         let original = std::fs::read_to_string(&lib).unwrap();
         // `check --growth` answers from git alone, as plain `check`'s `unrecorded_growth` does.
         let growth = || {
-            let (owes, _) = slimfit(repo, "check --growth").unwrap();
-            let (out, _) = slimfit(repo, "check").unwrap();
-            let violation = out["verdict"]["violations"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|v| v["metric"] == "unrecorded_growth")
-                .cloned();
-            let fix = violation.as_ref().map_or(Value::Null, |v| v["fix"].clone());
-            assert_eq!(
-                (&owes["growth"], owes["allowance"].as_u64(), owes["owed"].as_bool(), &owes["fix"]),
-                (&out["landing"]["growth"], Some(4), Some(violation.is_some()), &fix),
-                "{owes:#}"
-            );
+            let (owes, violation, out) = unrecorded_growth(repo, "");
+            assert_eq!(owes["allowance"].as_u64(), Some(4));
             (out["landing"]["growth"].as_i64().unwrap(), violation, out["landing"]["growth_records"].clone())
         };
         std::fs::write(&lib, original.clone() + "\npub fn one() -> u8 {\n    1\n}\npub fn two() -> u8 {\n    2\n}\n")
@@ -1379,10 +1387,8 @@ preserve = "Signed amounts"
         .unwrap();
         commit(15..18, "the change: 9 lines");
         let landing = || {
-            let (out, _) = slimfit(repo, "check").unwrap();
-            let v = out["verdict"]["violations"].as_array().unwrap();
-            let due = v.iter().any(|v| v["metric"] == "unrecorded_growth");
-            (out["landing"]["growth"].as_i64().unwrap(), due, out["landing"].clone())
+            let (_, v, out) = unrecorded_growth(repo, "");
+            (out["landing"]["growth"].as_i64().unwrap(), v.is_some(), out["landing"].clone())
         };
         let (growth, due, l) = landing();
         assert_eq!((growth, due), (9, false), "{l:#}");
@@ -1403,6 +1409,47 @@ preserve = "Signed amounts"
             let (growth, due, l) = landing();
             assert_eq!((growth, due, l["target"].as_str()), (54, true, Some("origin/HEAD")), "{l:#}");
         }
+    }
+
+    /// Just after a promotion, proving is main, which holds the record of
+    /// mutants: a branch merged onto proving past its allowance still owes a
+    /// growth record, to plain `check` and to `check --growth`, the
+    /// landing's branch named or not (slimfit#382); only `--target
+    /// origin/main`, the promotion's range, holds no growth of its own.
+    #[test]
+    fn a_landing_owes_its_growth_while_proving_is_main() {
+        let (dir, mut cfg) = sample_repo();
+        let repo = dir.path();
+        cfg.check.mutants_target = Some("origin/main".into());
+        cfg.check.growth_allowance = 4;
+        std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
+        std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "B"]);
+        git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        git(repo, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"]);
+        git(repo, &["update-ref", "refs/remotes/origin/proving", "HEAD"]);
+        git(repo, &["checkout", "-qb", "grow"]);
+        let lib = repo.join("src/lib.rs");
+        let text = std::fs::read_to_string(&lib).unwrap();
+        std::fs::write(&lib, text + "\npub fn one() -> u8 {\n    1\n}\npub fn two() -> u8 {\n    2\n}\n").unwrap();
+        git(repo, &["commit", "-qam", "the change: 6 lines"]);
+        // Another landing, promoted: proving and main are one commit.
+        git(repo, &["checkout", "-qb", "other", "origin/main"]);
+        std::fs::write(repo.join("NOTES"), "x\n").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "other"]);
+        git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        git(repo, &["update-ref", "refs/remotes/origin/proving", "HEAD"]);
+        // HEAD a merge of proving, as a worker's branch is.
+        git(repo, &["checkout", "-q", "grow"]);
+        git(repo, &["merge", "-q", "--no-ff", "--no-edit", "origin/proving"]);
+        let plain = unrecorded_growth(repo, "").1.expect("plain check owes a growth record");
+        assert!(plain["fix"].as_str().unwrap().contains("adds 6 source line(s) net"), "{plain:#}");
+        let (owes, named, _) = unrecorded_growth(repo, " --target origin/proving");
+        assert_eq!((owes["owed"].as_bool(), &owes["fix"], named.as_ref()), (Some(true), &plain["fix"], Some(&plain)));
+        assert_eq!(unrecorded_growth(repo, " --target origin/main").1, None, "the promotion's range");
     }
 
     /// Code from before the rule is not charged: the baseline's
