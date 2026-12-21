@@ -1,0 +1,86 @@
+{
+  "after": ".slimfit/rethink/7effeec96dee69dc.json",
+  "reviewer": "claude-code:f1ae0443-0fe8-46e9-a734-52daca1ee89a",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "crates/slimfit-core/src/lib.rs:16 growth_due, called through Held::growth_due (crates/slimfit-service/src/landing.rs:715) by ratchet::growth_violation (crates/slimfit-service/src/ratchet.rs:479), tasks::justify_growth (crates/slimfit-service/src/tasks.rs:244) and `check --growth` (crates/slimfit-service/src/lib.rs:215-219)",
+      "cost": "Small. It is one predicate with a flux signature and four argument cases.",
+      "value": "`check`, `check --growth` and `next` all decide 'owed' with this one function, so they cannot disagree. The test at crates/slimfit-service/src/lib.rs:1240 asserts that they agree. Shrinking a change never owes a record.",
+      "alternative": "My blind design had several metrics, each checked separately and combined with AND. What exists has one metric (net source lines) and one predicate. That is simpler to use and to understand. My extra metrics (deps, bytes) would each need a deterministic command and a place for their configuration, and no problem in this repo asks for them.",
+      "impact": "None. Keep it as it is.",
+      "verify": "Grep `growth_due` and confirm the only callers are Held::growth_due and its two uses. Run the test only_a_held_unreviewed_landing_past_its_allowance_owes_a_record.",
+      "counterexample": "I looked for a fourth caller that recomputes the rule and found none. A change that adds a large dependency but few lines passes without review. That is a real gap, but ADR 0012 scopes the rule to lines because the problem it answers is a repo of 220k lines."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "crates/slimfit-service/src/growth.rs:26-28 (Record.tree, Record.lines), written only by Record::of (crates/slimfit-service/src/growth.rs:68) from crates/slimfit-service/src/lib.rs:336-337. No gate reads them. The required behaviour is stated at src/cli.rs:393 and ADR 0012:17.",
+      "cost": "A record approved at 60 lines also clears the same landing at 600 lines. `lines` looks like a binding but is not one, and src/cli.rs:393 has to explain that it isn't.",
+      "value": "`tree` keeps two branches' records apart, so their content-hash file names don't collide and merges stay clean. `lines` keeps an audit trail of the size the reviewer actually saw, for example 295 in .slimfit/growth/4a2a5db9118a56cc.json.",
+      "alternative": "My blind design treated a claim as a ceiling: growing past the approved number creates a new to-do. Doing that here would mean `reviewed` compares record.lines + allowance against h.growth in crates/slimfit-service/src/landing.rs:751. That is a one-line change, but it changes what passes.",
+      "impact": "User-visible gate change. Changes that pass today would fail after growing past their record, and all 4+ existing records would become ceilings. This needs the user's decision and a change to the ADR.",
+      "verify": "Write a record at 6 lines in the test growth_past_the_allowance_passes_only_with_a_reviewed_record, add 100 more lines, and see that `check` still passes.",
+      "counterexample": "ADR 0012:17 chose this on purpose: 'Later edits may change the tree and line count without invalidating the review'. A ceiling would force a second review after small fixups past the recorded number. Some of that churn could be absorbed by adding a margin of `growth_allowance` above the recorded number."
+    },
+    {
+      "verdict": "keep",
+      "reference": "crates/slimfit-service/src/landing.rs:186 by_another, shared by mutants Record::picked_by_another (crates/slimfit-service/src/landing.rs:86) and growth Record::checked (crates/slimfit-service/src/growth.rs:55)",
+      "cost": "The ids are taken on the caller's word, so the 'distinct reviewer' rule is enforced only as a string comparison.",
+      "value": "One fact lives in one place for both second-agent records. It works offline and needs no key setup. It fits agents, whose ids are sessions, not people with signing keys.",
+      "alternative": "My blind design used maintainer signing keys and a maintainers file that only the gate itself could change. That would add key management and a maintainers concept, and agent sessions have no stable keys. ADR 0012:28 already admits that the step is held, not its rightness. My design listed 'weak identity' as something that could disprove it. The repo accepts that weakness openly and checks behaviour after the fact (see the next finding).",
+      "impact": "None. Keep it.",
+      "verify": "Grep `by_another(` and confirm there are exactly two record types calling it and one definition.",
+      "counterexample": "An author can pass `--reviewer x --author y` without asking anyone. Signing keys would stop that only if every agent session were provisioned with a key, which no constraint here supplies."
+    },
+    {
+      "verdict": "keep",
+      "reference": "`slimfit report` growth_records (crates/slimfit-service/src/report.rs:304, crates/slimfit-service/src/growth.rs:87-104); help at src/cli.rs:503",
+      "cost": "One small counter type (Records) and one help constant.",
+      "value": "It makes the main risk my design named, rubber-stamping, observable. Many `as_is` verdicts while `prod` lines keep rising shows up in the history. That keeps the gate's checks objective and leaves judging rightness to people.",
+      "alternative": "My design had no way to detect rubber-stamping and only named it as a failure mode. What exists is better on this point.",
+      "impact": "None.",
+      "verify": "Run `slimfit report --points 1 --lines-only`. The `growth_records` field should match `git ls-tree -r HEAD .slimfit/growth`.",
+      "counterexample": "Counts can't show whether a `cut` answer was honest. They only measure trend and proportion. I found nothing cheaper that does more."
+    },
+    {
+      "verdict": "keep",
+      "reference": "crates/slimfit-service/src/growth.rs:134 JUSTIFY_GROWTH, used by ratchet (crates/slimfit-service/src/ratchet.rs:352, crates/slimfit-service/src/ratchet.rs:498) and tasks (crates/slimfit-service/src/tasks.rs:269); Held::missing_growth (crates/slimfit-service/src/landing.rs:705)",
+      "cost": "It is one long string constant.",
+      "value": "`check`'s `fix` and `next`'s steps get 'what remains to do' from one source. Both tell a missing record apart from an invalid one, which the preserved behaviour asks for.",
+      "alternative": "This matches my design's TODO lines. My version listed one to-do per metric. Here there is a single instruction, which is enough with one metric.",
+      "impact": "None.",
+      "verify": "Grep `JUSTIFY_GROWTH` and `missing_growth`. Each has one definition, and every use is a reference to it.",
+      "counterexample": "I checked whether `check --growth` builds its own text. It reuses growth_violation's fix (crates/slimfit-service/src/lib.rs:219), so it doesn't."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "src/help/reviewer.md:16-17 and src/cli.rs:372 restate the record-growth command shape that crates/slimfit-service/src/growth.rs:134-140 already holds. The help renderer already substitutes {const:...} (crates/slimfit-service/src/lib.rs:86-88).",
+      "cost": "The full `--serves/--considered/--as-is|--cut --answer/--reviewer/--author` invocation is written in three places. Renaming a flag means editing all three, and the build doesn't catch prose drift.",
+      "value": "reviewer.md is meant to be readable on its own by the author, and ADR 0012:15 names it the goal's one home. The duplicated part is the author's command, not the reviewer's goal.",
+      "alternative": "Register JUSTIFY_GROWTH as a help constant and write {const:JUSTIFY_GROWTH} in reviewer.md's 'How the author asks' section. Lowering change cost this way is worth it even though it adds a line of registration.",
+      "impact": "The help text changes, which users will see. There is no compatibility effect, but the wording is the user's decision.",
+      "verify": "Compare the flag lists in the three places. Rename a flag in GrowthArgs (crates/slimfit-core/src/request.rs:109) and see which help text goes stale without any test failing.",
+      "counterexample": "The numbered steps in reviewer.md read better than the single run-on string. Substituting the constant could make the help harder to read. A test asserting that the help mentions every GrowthArgs flag would catch drift without changing any text."
+    },
+    {
+      "verdict": "keep",
+      "reference": "ADR 0012:29 scenario: a change split into several landings, each under growth_allowance (default 50)",
+      "cost": "Large growth can land with no record if it is split into pieces of 50 lines or fewer.",
+      "value": "Small fixes (about 71% of landings, per ADR 0012:14) cost no extra agent call. The split remains visible in `report` history.",
+      "alternative": "My blind design had no free allowance, so splitting gains nothing, but every +1 change would owe a claim. The data favours the allowance as the lower-cost choice.",
+      "impact": "None.",
+      "verify": "Run `git log` over the landings against `report` history and count how many land just under 50 lines net, which would suggest gaming.",
+      "counterexample": "I tried to argue against the allowance. A zero allowance would roughly triple the number of reviews, and the reviewers would likely start rubber-stamping, which is the failure my own design named."
+    },
+    {
+      "verdict": "keep",
+      "reference": "crates/slimfit-service/src/landing.rs:754 growth_held, and the test at crates/slimfit-service/src/lib.rs:945-989 (a promotion range against mutants_target)",
+      "cost": "It adds an extra boolean to Held, which a reader has to understand.",
+      "value": "Growth isn't held twice when a landing is promoted to base. Each landing already held its own growth, so the rule composes over a range without a second review.",
+      "alternative": "My design recomputed base against head with no stored state. Without this flag, it would ask for a second review of the same growth at promotion time. What exists handles composition across stages better.",
+      "impact": "None.",
+      "verify": "Run the test at crates/slimfit-service/src/lib.rs:945. The promotion should owe only mutants and not unrecorded_growth for landings already held.",
+      "counterexample": "I looked for growth that skips the gate on a range. A landing made with no target holds no growth (ADR 0012:30), and `doctor` reports that as `no_target`, so the gap is surfaced."
+    }
+  ]
+}

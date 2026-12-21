@@ -1,0 +1,96 @@
+{
+  "after": ".slimfit/rethink/b9d8dbe0ef54019f.json",
+  "reviewer": "claude-code:8bdb9746-a49f-4b1d-aabc-da83f0e26b79",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "tasks::all sorts by the derived Ord of TaskKind (crates/slimfit-service/src/tasks.rs:162). FailingTest is the first variant (crates/slimfit-core/src/request.rs:137-140). Rethink tasks are added after the sort (tasks.rs:94-96).",
+      "cost": "The priority order lives only in the order the enum variants are declared. A future edit that reorders the variants silently changes which task comes first. No named rule says so, and no test of tasks::next asserts that a failing test comes first.",
+      "value": "There is one place for the order, and it is the same order `--kind` shows in help (cli.rs:126 'in the order of `--kind`'s values'). Failures come first, as required. ADR 0027 deliberately puts rethink last. No score is stored, so none can drift.",
+      "alternative": "My blind design also had fixed tiers with failures first and priority derived on every call, never stored. The code uses fewer concepts than my tier/score split: the kind is the tier. Within a kind, each producer orders its own tasks (seconds saved, survivors per file, churn times lines), which matches my hidden ordering inside a tier.",
+      "impact": "None if kept. An optional test asserting that FailingTest is first would be internal only.",
+      "verify": "Read request.rs:137-167 and tasks.rs:152-164. Grep the tests in tasks.rs and lib.rs for an assertion that a failing task is first.",
+      "counterexample": "I looked for a path where a lower kind could come before FailingTest. all() sorts with sort_by_key, which is stable, and rethink tasks are appended only after that sort. I found none. The one gap is that nothing guards the variant order with a test."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "tasks::next filters by kind (tasks.rs:97) before it builds `counts` (tasks.rs:98-101) and the `next` text (tasks.rs:122-131). Scenario: tests fail, and the user runs `slimfit next --kind deepen` with no deepen tasks.",
+      "cost": "The answer says 'nothing left to do: the codebase is at its fittest by these measures' while a test fails. `remaining` counts only the kind that was asked for, so the failures are hidden from someone who asked a narrow question. This conflicts with 'give failures priority' and with 'distinguish all outstanding work from the part shown'.",
+      "value": "`--kind` stays a cheap, focused view, for example `next --all --kind rethink` in rethink.md:59. The counts match what is listed.",
+      "alternative": "My design kept the total of all outstanding work separate from what is shown. Here that would mean building `counts` and the empty-list message from the unfiltered list, then filtering only `tasks`/`task`, or saying 'nothing of kind X; N other tasks, failures first'.",
+      "impact": "USER-VISIBLE: `remaining`/`counts` and the `next` message would change under --kind. Scripts that read counts under --kind would see other kinds as well. This is for the user to decide.",
+      "verify": "Make a fixture with one failing test and run `slimfit next --kind deepen`. Expect a null task, a fittest message and no failing-test count. Compare with `slimfit next`.",
+      "counterexample": "Someone who passes --kind has narrowed the question on purpose, and the fittest wording could be read as applying to that kind only. But the text says 'the codebase', not 'this kind'. The lib.rs test nothing_to_do_is_an_answer exercises this path."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "TaskList::answer(all) (tasks.rs:142-149) returns {task, remaining} by default and {tasks, counts} with --all. Both are documented at src/cli.rs:134-135. The standins test reaches both names (tests/standins.rs:1431).",
+      "cost": "One fact, the per-kind counts before the cap, has two names, and one list has two shapes, chosen by a flag. `remaining` includes the task being shown, so with one task you get that task plus remaining=1.",
+      "value": "A single `task` suits the one-at-a-time loop the help describes (cli.rs:126). `counts` before the cap already separates outstanding work from what is shown, which the requirement asks for.",
+      "alternative": "My design had one shape, plan(limit), where 'next' is a batch of one and the totals sit apart from the items. The direct equivalent here would be `tasks` and `counts` in both modes, with one element by default.",
+      "impact": "COMPATIBILITY BREAK for the user's decision if `task` or `remaining` is renamed or removed. Changing only the help text breaks nothing.",
+      "verify": "Grep the consumers (factorium, skills, tests/standins.rs, the lib.rs tests that index ['task']/['remaining']). On a fixture with one task, compare `next` with `next --all`.",
+      "counterexample": "External agents and the factorium idle line parse this JSON, and nothing in this repo shows anyone misreading `remaining`. A rename costs every consumer, and the gain is only conceptual. Changing the help text alone ('remaining includes this task') fixes the confusion with no break."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Batching for idle workers: `slimfit next --all` in factorium.toml:33 [idle] goes to cap() (tasks.rs:62-72), with LISTED_PER_KIND=5 and LISTED_DEEPEN=3 per (suite, kind). Each Task carries `files`. There is no task id and no claim state anywhere in the module.",
+      "cost": "Two tasks in one batch can touch the same file, for example an uncovered span in X and a deepen task for X. The batch also has no stable id that a dispatcher could deduplicate on across runs.",
+      "value": "Nothing has to persist, expire or recover after a crash. factorium.md:5 says idle work runs in a throwaway clone and commits nothing, so dispatch and ownership belong to factorium, not slimfit. Capping per kind and suite gives a batch breadth across kinds, which greedy conflict packing would not.",
+      "alternative": "My design added expiring claims, stable ids and greedy batches with no overlapping `touches`. The existing code shows claims belong to the dispatcher. Within this module they would be a second source of truth with no consumer. I withdraw that part of my design. A content-derived id is the one idea left that could help a dispatcher, but nothing in this repo asks for one.",
+      "impact": "None if kept. Adding an `id` field would be an additive output change, for the user to decide only if factorium asks for it.",
+      "verify": "Read factorium.toml:29-33 and src/help/factorium.md:5,20. Grep for 'id' in the Task struct (tasks.rs:20-29) and for any persisted claim file under .slimfit/.",
+      "counterexample": "I tried to find a consumer that needs an id or claims: grep found none in this repo, and the idle line just runs the command. Whether workers collide on the same task is factorium's concern, and I can't see factorium from here."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Staleness and unmeasured evidence: the `notes` in tasks::next (tasks.rs:102-121) cover mutants that were not measured and missing per-test coverage. The empty-list `next` text tells 'fittest' apart from 'only mutants would show' (tasks.rs:127-130). The measurement is reused only while the tree is unchanged (cli.rs:130).",
+      "cost": "Each note is a hand-written string in the list builder. A new kind of missing evidence needs its own branch here.",
+      "value": "Tying the measurement to the tree means evidence cannot be stale, so my design's `stale` list has nothing to report. The notes name what was not measured and what that hides, without running anything extra, as the constraints require.",
+      "alternative": "My design marked items whose evidence predates the code as unverified. The existing cache-by-tree rule removes that whole concept, which is simpler. Missing evidence is what remains, and notes cover it.",
+      "impact": "None.",
+      "verify": "Run `slimfit next` without `check --mutants` and confirm the note and the 'what mutants would show' text. The lib.rs/tasks.rs test an_empty_list_is_the_fittest_only_with_mutants_measured covers it.",
+      "counterexample": "Landings for rising-trend and the git history for deepen are read live from git, not cached, so they cannot be stale either. Surviving-mutant tasks come from the cached check of the same tree (cli.rs:158). I found no stale path."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "`--sample` on Command::Next (request.rs:30) goes to lib.rs:210-212, then TaskList::sample_moved (tasks.rs:137-139) and SAMPLE_MOVED (tasks.rs:878-880). The help says 'Taken and ignored' (cli.rs:176), and factorium.md:7 explains it.",
+      "cost": "A flag that does nothing, plus a public method, a constant, a note and help prose in three places, all to say it does nothing.",
+      "value": "Idle tasks lines that still pass `next --all --sample 5` keep running, and the note tells them where the sample went (ADR 0011).",
+      "alternative": "My design has no sample. Removing the flag would delete sample_moved, SAMPLE_MOVED and its help, at the price of an 'unknown argument' error for old invocations.",
+      "impact": "COMPATIBILITY BREAK for the user's decision: any idle line or script passing `--sample` would fail. It could be removed after a stated deprecation window.",
+      "verify": "Grep the factorium.toml files of the managed repos for `next .*--sample`. Grep this repo for sample_moved and SAMPLE_MOVED callers (only lib.rs:211 and its test).",
+      "counterexample": "This repo's own factorium.toml:33 no longer passes --sample, but other repos' idle lines may still do so. That is exactly why the flag was kept."
+    },
+    {
+      "verdict": "keep",
+      "reference": "TaskKind::accept() returns \"slimfit check\" for every kind (request.rs:172-176). accepts() deduplicates that to one element and is used only for the ACCEPT_COMMANDS help constant (lib.rs:66). Every Task has `accept` set to that constant (for example tasks.rs:186).",
+      "cost": "A per-kind method, a deduplicating collector and a field on every task, all holding one constant. Readers look for per-kind differences that do not exist. The real per-task check sits in `steps` prose, for example 'test_seconds falls' (tasks.rs:469-470).",
+      "value": "`accept` is part of the documented task schema (cli.rs:140) and of the loop ('run its accept command'). It leaves room for a kind with a different accept command without a schema change.",
+      "alternative": "My design's `verify` was specific to each item: which check should change, and how. Here the check is the same and the expectation is in `steps`. A smaller internal version keeps the `accept` field but replaces accept()/accepts() with one const. A richer version moves the expected outcome (for example 'failing test X passes') into `accept`/evidence.",
+      "impact": "Collapsing it internally is not user-visible. Removing the `accept` field or changing its content is USER-VISIBLE and needs the user's decision.",
+      "verify": "Grep for accept( and accepts() across the workspace. Check that every TaskKind returns the same string, and that cli.rs:140 lists `accept` in the task schema.",
+      "counterexample": "The comment at request.rs:173-174 explains that it is uniform by design (every change picks its own mutants), and the help constant is generated from it, so a future kind would show up automatically. Collapsing it saves a few lines and loses that seam."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "`--kind` filters after everything is computed: tasks::next calls all() (tasks.rs:92), which runs pick_mutants, which runs measure::candidates (the mutation tool's listing, tasks.rs:198), plus landed() (git show for each landing), plus deepen's git log, for every kind. Only then does it filter (tasks.rs:97).",
+      "cost": "`next --kind rethink` or `--kind failing-test` still pays for the mutant listing (seconds, cli.rs:159) and for the git history reads. factorium.toml:30 records `slimfit next --all` at 113s cold.",
+      "value": "There is one path that builds the list, and GLOSSARY.md:15 says 'tasks::next is the one place it is built'. A filtered view can never disagree with the full list.",
+      "alternative": "My design is also a pure function over the measurements, and it has the same cost. Skipping producers when the kind is known, and calling only the matching producer, keeps the single builder and avoids the work. Rethink is already gated this way (tasks.rs:94).",
+      "impact": "Internal only, with no change to the output, unless it is combined with finding 2. This is a proposal for the user.",
+      "verify": "Time `slimfit next --kind failing-test` against `slimfit next` on a tree with an unrecorded change. Read tasks.rs:193-198 and 152-161.",
+      "counterexample": "If finding 2 is accepted (counts under --kind should cover every kind), all producers have to run anyway, and this saving disappears. The two proposals pull against each other."
+    },
+    {
+      "verdict": "keep",
+      "reference": "The top-level `candidates` field in TaskList::answer (tasks.rs:132, 145-147) comes from candidates() (tasks.rs:538-541), which reads `evidence[\"candidates\"]` of redundant-test tasks before the cap.",
+      "cost": "The detail of one kind's evidence becomes part of the list's schema. It is computed by reading back into untyped JSON, so renaming that evidence key would silently give 0.",
+      "value": "For redundant-test, `counts` gives files and `candidates` gives tests across every file, including those past the cap. That separates outstanding work from what is shown at the level that matters for that kind.",
+      "alternative": "My design had a per-item total only. Moving this count into each redundant-test task's evidence (which already lists its candidates) would lose the total for capped files. Keeping it is the honest choice. Computing it from a typed count in redundant(), instead of re-reading the JSON, would remove the coupling.",
+      "impact": "None if kept. Removing the field is USER-VISIBLE.",
+      "verify": "Read tasks.rs:420-446 and 537-541. Run the a_redundant_test_task_is_a_file_of_candidates test.",
+      "counterexample": "Tests already assert candidates(&tasks)==4 (tasks.rs:1393), so a key rename would be caught in tests. The coupling is guarded."
+    }
+  ]
+}
