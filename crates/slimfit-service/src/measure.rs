@@ -1164,6 +1164,13 @@ pub(crate) mod t {
         };
         let tool = tempfile::tempdir().unwrap();
         let t = tool.path().display();
+        // Replacing an unviable draw needs the nextest shim. The fake
+        // mutants command supplies both outcomes without running nextest.
+        let nextest = tool.path().join(crate::select::SHIM);
+        std::fs::write(&nextest, "#!/bin/sh\nexit 1\n").unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(nextest, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        cfg.suites[0].overrides.setup = Some(format!("PATH='{t}':\"$PATH\""));
         std::fs::write(tool.path().join("list"), serde_json::json!(twins.each_ref().map(mutant)).to_string()).unwrap();
         cfg.suites[0].overrides.mutants_command = Some(format!(
             "f() {{ case \" $* \" in *\" --list-files \"*) echo src/lib.rs;; *\" --list \"*) cat {t}/list;; \
