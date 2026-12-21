@@ -1,0 +1,86 @@
+{
+  "after": ".slimfit/rethink/f6c8604cf1ef9e56.json",
+  "reviewer": "claude-code:3564cf88-31c6-41ce-a92a-342cbcee5188",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "src/cli.rs:14 (rule 2) together with the Command::Check arms at crates/slimfit-service/src/lib.rs:230-291. `slimfit check --mutants` with no name only lists candidates. With names it runs only a second agent's picks. A plain `check` only verifies that a record exists (Bound::UnrecordedMutants, crates/slimfit-core/src/request.rs:211).",
+      "cost": "There are three steps (list, run picks, record-mutants), a second agent, and a listing budget with grouping (listing::BUDGET). There is also a background-priority rule that the agent has to remember.",
+      "value": "The gate stays a single instrumented test run. Mutation cost scales with what the picker judges worth testing, not with the diff's mutant count. The rule that picker differs from author gives the independent judgment the brief asks for.",
+      "alternative": "My blind design ran incremental mutation inside `vet check` and named this exact risk as its first falsifier: incremental mutation might not fit a fast gate. The existing design confirms that risk and handles it better. Mutation runs off the gate, and the gate holds only that a judgment was recorded.",
+      "impact": "None. This keeps current behaviour.",
+      "verify": "Time `slimfit check` against `slimfit check --mutants <picks>` on one change. Confirm that `slimfit doctor` reports mutants_in_gate for a factorium gate line that holds `--mutants`.",
+      "counterexample": "I looked for a case where gating on a record lets a weak change through. A colluding or careless picker can choose trivial mutants. `report`'s mutants_survival tally (picker vs sampled rate, cli.rs:500-502) is the stated detector, so the weakness is measured, not hidden."
+    },
+    {
+      "verdict": "keep",
+      "reference": "The redundant-test evidence at src/cli.rs:146 (subset/overlap from per-test coverage, then the tree-sitter class asserts-contained / same-shape / read), produced by tasks::redundant from `slimfit next`.",
+      "cost": "It needs per-test coverage, which only some presets have ({const:PER_TEST}). It also needs a tree-sitter shape reader per language, and the help text explaining it is long.",
+      "value": "It proposes deletions without running any mutants. Each candidate comes with a class that tells the agent how to decide it. When a test is deleted, the deletion still owes picks over the removed test's lines, so a candidate is never deleted without evidence.",
+      "alternative": "My design defined redundancy as 'kills no unique mutant', which requires a mutation run per test across all tests. The existing coverage proposal plus mutant confirmation of each deletion is cheaper. It reaches the same guarantee for the tests that are actually removed.",
+      "impact": "None.",
+      "verify": "Delete a test classed asserts-contained in a stand-in repo. `slimfit check` should then fail with unrecorded_mutants until `record-mutants` runs (tests/standins.rs covers presets end to end).",
+      "counterexample": "Coverage cannot see assertions, so the `read` class still leaves a judgment to the agent. The manual says so (cli.rs:162). I found no path where a delete skips the pick-mutants obligation."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Measurement cache key: git.rs:110 (`HEAD+DefaultHasher(changed files)`), read by measure::cached (measure.rs:86-97) and reused by next, check, ratchet, record-mutants, keep and report.",
+      "cost": "The key covers the tree only. It leaves out the slimfit build and the toolchain (cargo-nextest, go, pytest, mutmut versions). After upgrading slimfit, or brew-upgrading a suite tool on a shared host, an unchanged tree returns the old metrics and mutant outcomes. That lasts until the shape of measurement.json changes and fails to parse, or someone passes `--fresh`.",
+      "value": "Reuse is exact and cheap within one toolchain, which is what keeps the loop at one test run.",
+      "alternative": "My design keyed every result on (input hash, tool digest). Adding env!(\"SLIMFIT_VERSION\"), plus perhaps the doctor-resolved tool paths, to `key` and `content` would close the gap. It adds no new concept and only a few lines.",
+      "impact": "Users only see one extra re-measurement after an upgrade. The JSON stays the same. No migration is needed beyond the cache invalidating itself once.",
+      "verify": "Run `slimfit check`, swap the slimfit binary for one with a different SLIMFIT_VERSION, then run `slimfit check` again with no edits. Stderr shows no 'slimfit: measuring' line today, which means the result came from the cache.",
+      "counterexample": "Possibly not worth it: `.slimfit/out` is per worktree and short-lived, and doctor already checks tool builds for turtles. However, a ratchet right after a tool upgrade could lock in numbers that were never measured with the new tool, and nothing reports that."
+    },
+    {
+      "verdict": "keep",
+      "reference": "measure::save (measure.rs:173-186) writes a single slot, `.slimfit/out/measurement.json` plus timed.json, with a plain std::fs::write.",
+      "cost": "Switching between two trees in one worktree re-measures each time. A crash in the middle of a write leaves a truncated file, which then fails to parse and quietly re-measures.",
+      "value": "There is one obvious place to look, there is no garbage collection, and a corrupt cache fails safe because parse failure means a cache miss.",
+      "alternative": "My design used an append-only content-addressed store, so partial runs could merge across hosts. Here factorium gives each worker its own worktree, so sharing across hosts is not a requirement. A single slot is the simpler fit for that.",
+      "impact": "None.",
+      "verify": "Truncate `.slimfit/out/measurement.json` and run `slimfit next`. It should re-measure (stderr 'measuring') and not refuse.",
+      "counterexample": "I tried to find a correctness failure. The parse-or-miss behaviour means corruption only costs time. The real atomicity risk is in the committed baseline, which an earlier review already raised (Keep arm, lib.rs:344)."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "`slimfit keep <arg>` decides what it keeps from the argument's shape: keep.rs:140 span_at (`file:start-end`), then whether a suite counts the argument as a source file, then a test name. `--kind rising-trend` turns the argument into `suite:metric` (keep.rs:136, 219), and `--mutant` is a separate flag. The answer lists all five kept collections (lib.rs:345-353).",
+      "cost": "One verb covers five kinds of verdict, and each has its own staleness rule. The positional argument's meaning comes from its text plus `--kind`. A test name shaped like `x:1-2`, or a Python test id that is also a path, is read as a span or a file. The answer repeats every verdict in the baseline, so it grows without limit.",
+      "value": "There is one command to learn for 'stop proposing this', and every verdict carries a reason in the baseline.",
+      "alternative": "My design had no keep at all, only findings with IDs derived from content. A smaller change would leave the five kinds alone and make the target explicit: `keep --span/--file/--test/--mutant/--trend`, with each task's `evidence.keep` giving the exact command (rising-trend already does this). The answer would then return only the verdicts written in this call.",
+      "impact": "This is a user-visible CLI and JSON change, so it is your decision. Explicit flags could be added alongside the positional form and the old form deprecated later. Narrowing the answer would break consumers that read `kept*` from keep's output.",
+      "verify": "grep the steps text in tasks.rs for `slimfit keep` to confirm each task kind gives the full command. Then try `slimfit keep 'tests/a.py::t' --reason x` in a Python stand-in where tests/a.py is a counted source file.",
+      "counterexample": "Today every task's steps already print the exact keep line, so agents rarely compose the argument themselves and ambiguity may never happen in practice. I did not find a preset whose test names match the span pattern."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Answer is `#[serde(untagged)]` (crates/slimfit-core/src/request.rs:237-250). Each command, and each mode of check (plain, `--mutants` listing, `--growth`), prints its own shape. No field states a schema or answer version.",
+      "cost": "Existing JSON automation has to infer which shape it received from which fields are present. Any change to a shape can only be detected by a consumer breaking.",
+      "value": "The shared contract already has what matters: a `next` field everywhere, `{error:[{fault,fix}]}` on refusal, and exits 0/1/2. That matches my design exactly.",
+      "alternative": "My design added `schema: \"vet/1\"` with an add-only rule. Here that would be one additive field, for example `\"answer\": \"check\"|\"listing\"|\"growth\"|...`, and possibly a version. It would cost a few lines in Answer and nothing for existing consumers.",
+      "impact": "Additive and user-visible. Existing consumers are unaffected, and new ones get stable dispatch.",
+      "verify": "grep factorium-side and gate scripts for fields they read from slimfit output. Confirm that none of them branch on whether a field is present.",
+      "counterexample": "Consumers today are agents reading the manual plus factorium, which pin the slimfit version through brew. The CHANGELOG and tests (a_request_reads_back_from_one_object) may already cover compatibility well enough."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Retired inputs kept as special cases: `--all-mutants` and `--mutants` on next/ratchet/record-mutants are refused by hand in cli::read (src/cli.rs:628-645). doctor reports RetiredSetting for settings that are 'accepted and ignored for one release, then refused' (doctor.rs:19).",
+      "cost": "Each retired flag adds parsing code outside clap and an extra line in the help text.",
+      "value": "Unattended agents and old idle scripts get a fault with a working fix instead of a generic clap error. That is the 'actionable next step' the brief asks to preserve.",
+      "alternative": "My design had nothing to retire. Given that automation exists, a refusal that names the replacement is the right shape, but it needs a recorded end date like RetiredSetting has.",
+      "impact": "None now. Removing these special cases later would be user-visible.",
+      "verify": "Run `slimfit next --mutants` and `slimfit check --all-mutants`. Each should exit 2 with a fix that names `slimfit check --mutants`.",
+      "counterexample": "Clap's own 'unexpected argument' error is already turned into a fault with a fix (cli.rs:652-664). That generic fix, however, does not name `check --mutants`, so the special case adds information."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Scenario: a test fails once, nondeterministically, during `slimfit check`. measure::current caches that run under the tree key (measure.rs:157-160). `slimfit next` then returns `failing-test` first (TaskKind order, request.rs:139), and ratchet/record-mutants refuse, until the tree changes or `--fresh` is passed.",
+      "cost": "A single flaky failure becomes the top task for an unattended agent, and its evidence is indistinguishable from a real failure. Looking for nondeterminism is left to the agent. failing_unmutated (select.rs:592) only detects tests that fail where mutants run.",
+      "value": "Fail-closed: no flaky pass is ever cached as green, and the coverage and time noise thresholds (coverage_slack, TIME_NOISE) already absorb jitter in the trend metrics.",
+      "alternative": "My design recorded a `nondeterministic` finding whenever identical inputs gave different results. A smaller change here would be to add the failing-test step 'run `slimfit check --fresh` once; if it now passes, the test is flaky' to the task's steps. It could also compare against timed.json, which may already hold a run of the same content.",
+      "impact": "Changing the task text is low-risk. A new task kind or evidence field would be a user-visible JSON addition.",
+      "verify": "Read the failing-test steps in tasks.rs. In a stand-in, make a test fail on its first run only, then run `slimfit check` and then `slimfit next`, and check whether the task tells the agent to re-measure.",
+      "counterexample": "It is possible that the failing-test steps already say to re-run with --fresh. I did not read tasks.rs's failing-test steps in full, so this may already be covered."
+    }
+  ]
+}
