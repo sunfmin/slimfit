@@ -12,7 +12,6 @@ clap.workspace = true
 globset = "0.4.21"
 libc.workspace = true
 quick-xml = "0.42.0"
-rustix = { version = "1", features = ["fs"] }
 rustc-demangle = "0.1.28"
 slimfit-core = { path = "../slimfit-core" }
 serde.workspace = true
@@ -26,3 +25,12 @@ tree-sitter-rust = "0.24.2"
 [dev-dependencies]
 # The command line its tests are given, parsed: a cycle only tests have.
 slimfit = { path = "../.." }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+cap-std = "4.0.3"
+cap-fs-ext = "4.0.3"
+process-wrap = { version = "11.1.0", default-features = false, features = ["std", "job-object"] }
+windows-sys = { version = "0.61", features = ["Win32_System_JobObjects", "Win32_Foundation", "Win32_System_Threading"] }

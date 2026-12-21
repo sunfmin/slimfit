@@ -74,6 +74,13 @@ pub struct Host {
 pub const BUSY: f64 = 0.5;
 
 /// The host's 1-minute load average, and its core count.
+#[cfg(windows)]
+fn load() -> (f64, usize) {
+    // Windows has no one-minute Unix load average. Skip the busy-host advisory.
+    (0.0, std::thread::available_parallelism().map_or(1, |n| n.get()))
+}
+
+#[cfg(unix)]
 fn load() -> (f64, usize) {
     let mut load = [0f64; 3];
     // SAFETY: `load` has room for the 3 samples asked for.
@@ -117,9 +124,13 @@ pub fn setup_path(suite: &Suite, root: &Path, path: Vec<PathBuf>) -> anyhow::Res
     }
     // Printed last, after what the setup prints itself.
     const LEFT: &str = "slimfit-setup-left-PATH=";
-    let out = std::process::Command::new("/bin/sh")
+    #[cfg(unix)]
+    let (sh, show) = ("/bin/sh", "\"$PATH\"");
+    #[cfg(windows)]
+    let (sh, show) = ("sh", "\"$(cygpath -wp \"$PATH\")\"");
+    let out = std::process::Command::new(sh)
         .arg("-c")
-        .arg(format!("{{ {}\n}} || exit $?\nprintf '\\n{LEFT}%s' \"$PATH\"", suite.setup))
+        .arg(format!("{{ {}\n}} || exit $?\nprintf '\\n{LEFT}%s' {show}", suite.setup))
         .current_dir(root)
         .env("PATH", std::env::join_paths(&path)?)
         .stdin(std::process::Stdio::null())
@@ -137,6 +148,14 @@ pub fn setup_path(suite: &Suite, root: &Path, path: Vec<PathBuf>) -> anyhow::Res
     ))
 }
 
+#[cfg(windows)]
+pub fn find(path: &[PathBuf], exe: &str) -> Option<PathBuf> {
+    path.iter()
+        .flat_map(|dir| ["", ".exe", ".cmd", ".bat"].map(|ext| dir.join(format!("{exe}{ext}"))))
+        .find(|file| file.is_file())
+}
+
+#[cfg(unix)]
 pub fn find(path: &[PathBuf], exe: &str) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     path.iter()
@@ -563,9 +582,11 @@ mod tests {
     }
 
     fn install(bin: &Path, exe: &str) {
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
         let p = bin.join(exe);
         std::fs::write(&p, "#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
@@ -826,6 +847,7 @@ mod tests {
     /// have the pinned build's version: each is named, with the pinned
     /// build's install as the fix.
     #[test]
+    #[cfg(unix)]
     fn a_turtles_of_another_build_is_named() {
         let r = repo(&[(config::FILE, "[[suite]]\nname = \"s\"\npreset = \"moonbit\"\n")]);
         let bin = every_tool();
@@ -839,6 +861,7 @@ mod tests {
             assert_eq!(f[0].fix, format!("`moon install {}`", crate::tools::TURTLES));
         }
         // A file that cannot be run is no tool.
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(bin.path().join("turtles"), std::fs::Permissions::from_mode(0o644)).unwrap();
         let f = diagnose(r.path(), &h);

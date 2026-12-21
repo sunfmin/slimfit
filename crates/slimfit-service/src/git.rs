@@ -97,6 +97,9 @@ pub fn worktree(head: &Head) -> Result<Worktree> {
             // A symlink by its target, as git records it; the rest by contents and mode.
             std::fs::read_link(&p).ok().hash(&mut h);
             std::fs::read(&p).ok().hash(&mut h);
+            #[cfg(windows)]
+            std::fs::symlink_metadata(&p).ok().map(|m| m.permissions().readonly()).hash(&mut h);
+            #[cfg(unix)]
             std::fs::symlink_metadata(&p)
                 .ok()
                 .map(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()))

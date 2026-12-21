@@ -422,7 +422,12 @@ fn real(args: &[OsString]) -> Result<i32> {
     let real =
         std::env::var_os(NEXTEST_ENV).context(format!("{NEXTEST_ENV} is not set: the real {SHIM} is unknown"))?;
     // A run left with no test catches nothing: nextest would fail it.
-    let nextest = Command::new(&real).args(args).env("NEXTEST_NO_TESTS", "pass").spawn();
+    let mut cmd = Command::new(&real);
+    cmd.args(args).env("NEXTEST_NO_TESTS", "pass");
+    #[cfg(unix)]
+    let nextest = cmd.spawn();
+    #[cfg(windows)]
+    let nextest = crate::windows::spawn(cmd);
     memory::wait(&mut nextest.with_context(|| format!("running {}", Path::new(&real).display()))?, None)
 }
 

@@ -22,6 +22,7 @@ mod mutants;
 mod place;
 mod removed;
 pub mod sample;
+#[cfg(unix)]
 mod turtles;
 
 use mutants::{Change, Mutation, Picked};
@@ -246,9 +247,7 @@ fn measure_suite(
     let test_cpu = run.out.join(crate::tools::TEST_CPU);
     std::fs::create_dir_all(&test_cpu)?;
     let started = Instant::now();
-    let before = children_cpu();
-    let (log, _) = run.shell(&suite.test_command, "test", &[])?;
-    let tree_cpu = children_cpu() - before;
+    let (log, _, tree_cpu) = run.timed_shell(&suite.test_command, "test", &[])?;
     let command_seconds = started.elapsed().as_secs_f64();
     let tests = run.read("tests_report", &suite.tests_report, &log, formats::read_tests)?;
     let coverage = run.read("coverage_report", &suite.coverage_report, &log, formats::read_coverage)?;
@@ -272,6 +271,7 @@ fn measure_suite(
 /// The CPU time (user + sys) of this process's children that have ended
 /// and been waited for, with theirs: a command's whole tree, as `sh` waits
 /// for what it starts.
+#[cfg(unix)]
 fn children_cpu() -> f64 {
     // SAFETY: an all-zero rusage is valid, and getrusage only writes it.
     let mut u: libc::rusage = unsafe { std::mem::zeroed() };
@@ -330,6 +330,16 @@ impl<'a> Run<'a> {
     /// still write reports. The log is kept; the flag says whether the
     /// command exited 0.
     fn shell(&self, command: &str, label: &str, env: &[(String, std::ffi::OsString)]) -> Result<(PathBuf, bool)> {
+        let (log, ok, _) = self.timed_shell(command, label, env)?;
+        Ok((log, ok))
+    }
+
+    fn timed_shell(
+        &self,
+        command: &str,
+        label: &str,
+        env: &[(String, std::ffi::OsString)],
+    ) -> Result<(PathBuf, bool, f64)> {
         if command.trim().is_empty() {
             return Err(fault(
                 format!("no {label} command configured"),
@@ -346,13 +356,19 @@ impl<'a> Run<'a> {
         let script = match self.suite.setup.trim() {
             "" => command.to_string(),
             setup => {
-                format!("{{ {setup}\n}} || exit $?\nPATH={}; export PATH\n{command}", quoted(&path.to_string_lossy()))
+                #[cfg(unix)]
+                let restored = quoted(&path.to_string_lossy());
+                #[cfg(windows)]
+                let restored = format!("\"$(cygpath -up {})\"", quoted(&path.to_string_lossy()));
+                format!("{{ {setup}\n}} || exit $?\nPATH={restored}; export PATH\n{command}")
             }
         };
+        #[cfg(unix)]
         let _swept = label.starts_with("mutants").then(|| turtles::Swept::around(self.suite.preset));
         let log = self.out.join(format!("{label}.log"));
         let file = std::fs::File::create(&log)?;
-        let status = Command::new("sh")
+        let mut shell = Command::new("sh");
+        shell
             .arg("-c")
             .arg(&script)
             .current_dir(&self.root)
@@ -364,11 +380,18 @@ impl<'a> Run<'a> {
             .env_remove(crate::tools::MUTANT_ENV)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdout(file.try_clone()?)
-            .stderr(file)
-            .status()
-            .with_context(|| format!("running {label} command: {command}"))?;
+            .stderr(file);
+        #[cfg(unix)]
+        let (status, cpu) = {
+            let start = children_cpu();
+            let status = shell.status().with_context(|| format!("running {label} command: {command}"))?;
+            (status, children_cpu() - start)
+        };
+        #[cfg(windows)]
+        let (status, cpu) =
+            crate::windows::timed(shell).with_context(|| format!("running {label} command: {command}"))?;
         eprintln!("slimfit: {label} command exited {status}; log {}", log.display());
-        Ok((log, status.success()))
+        Ok((log, status.success(), cpu))
     }
 
     /// Where `report` is: its path, `$SLIMFIT_OUT` replaced, under the root.
@@ -475,6 +498,10 @@ fn tail(log: &Path) -> String {
 
 /// Paths matching an absolute glob, walking only below its literal prefix.
 fn expand(pattern: &str) -> Result<Vec<PathBuf>> {
+    #[cfg(windows)]
+    let normalized = pattern.replace('\\', "/");
+    #[cfg(windows)]
+    let pattern = normalized.as_str();
     if !pattern.contains(['*', '?', '[']) {
         return Ok(if Path::new(pattern).exists() { vec![pattern.into()] } else { vec![] });
     }
@@ -535,8 +562,10 @@ impl Resolver {
             Some(inside) => inside.to_string(),
             None => real().unwrap_or(p),
         };
+        #[cfg(windows)]
+        let p = p.replace('\\', "/");
         let p = p.as_str();
-        if p.starts_with('/') {
+        if p.starts_with('/') || Path::new(p).is_absolute() {
             return None; // outside the repository: std, dependencies
         }
         if self.files.iter().any(|f| f == p) {
@@ -1386,6 +1415,7 @@ pub(crate) mod t {
     /// A file named through a link to the repository, or the repository
     /// through a link to it, is the repository's.
     #[test]
+    #[cfg(unix)]
     fn resolver_follows_a_link_to_the_repository() {
         let d = tempfile::tempdir().unwrap();
         let real = d.path().canonicalize().unwrap();
@@ -1505,6 +1535,7 @@ mod faults {
     /// that PATH too, and the shim stays first. A setup that fails fails the
     /// measurement, naming it; a suite with none runs the PATH's own.
     #[test]
+    #[cfg(unix)]
     fn a_suites_setup_puts_its_own_tools_first() {
         let (dir, mut cfg) = t::sample_repo();
         let repo = dir.path();

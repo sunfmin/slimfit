@@ -27,8 +27,16 @@ const NONE_NAMED: i32 = 2;
 pub fn shim(args: Vec<OsString>) -> ! {
     stand_in(GO_ENV, &args[1..], runs_tests(&args[1..]), |plan, args| {
         tested(plan, args, |args| {
-            let mut go = real_without_shims(GO_ENV)?.args(args).stdout(Stdio::piped()).spawn()?;
+            let mut cmd = real_without_shims(GO_ENV)?;
+            cmd.args(args).stdout(Stdio::piped());
+            #[cfg(unix)]
+            let mut go = cmd.spawn()?;
+            #[cfg(windows)]
+            let mut go = crate::windows::spawn(cmd)?;
+            #[cfg(unix)]
             let mut stdout = go.stdout.take().context("go's stdout")?;
+            #[cfg(windows)]
+            let mut stdout = go.stdout().take().context("go's stdout")?;
             let mut read = Vec::new();
             let exit = std::thread::scope(|s| {
                 s.spawn(|| stdout.read_to_end(&mut read));
