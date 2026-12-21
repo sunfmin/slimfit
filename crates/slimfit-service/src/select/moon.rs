@@ -12,6 +12,7 @@ use super::{
 use anyhow::{Context, Result};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
@@ -46,7 +47,11 @@ struct Ended {
 /// The shim, run by turtles as `moon <args>`.
 pub fn shim(args: Vec<OsString>) -> ! {
     stand_in(MOON_ENV, &args[1..], runs_tests(&args[1..]), |plan, args| {
-        let moon = |args: &[OsString], limit| ended(real_without_shims(MOON_ENV)?.args(args), plan, limit);
+        let moon = |args: &[OsString], limit| {
+            let mut cmd = real_without_shims(MOON_ENV)?;
+            cmd.args(args);
+            ended(cmd, plan, limit)
+        };
         let (exit, output) = tested(plan, &std::env::current_dir()?, args, moon)?;
         print!("{output}");
         Ok(exit)
@@ -62,15 +67,19 @@ fn runs_tests(args: &[OsString]) -> bool {
 /// Runs `moon` to its end, or, given `limit`, to that many seconds or the
 /// suite's memory ([`memory::wait`]); its output goes through a file beside
 /// `plan`.
-fn ended(moon: &mut Command, plan: &Path, limit: Option<f64>) -> Result<Ended> {
+fn ended(mut moon: Command, plan: &Path, limit: Option<f64>) -> Result<Ended> {
     let log = plan.with_file_name(format!("moon-{}.log", std::process::id()));
     let file = std::fs::File::create(&log).with_context(|| format!("writing {}", log.display()))?;
     moon.stdout(file.try_clone()?).stderr(file);
+    #[cfg(unix)]
     if limit.is_some() {
         moon.process_group(0);
     }
     let start = Instant::now();
+    #[cfg(unix)]
     let mut child = moon.spawn().context("running moon")?;
+    #[cfg(windows)]
+    let mut child = crate::windows::spawn(moon).context("running moon")?;
     let exit = match limit {
         None => child.wait()?.code().unwrap_or(101),
         limit => memory::wait(&mut child, limit)?,
@@ -327,7 +336,11 @@ mod tests {
     #[test]
     fn a_run_past_its_limit_is_killed_whole() {
         let t = Turtles::new();
-        let run = |script: &str, limit| ended(Command::new("sh").args(["-c", script]), &t.plan(), limit).unwrap();
+        let run = |script: &str, limit| {
+            let mut cmd = Command::new("sh");
+            cmd.args(["-c", script]);
+            ended(cmd, &t.plan(), limit).unwrap()
+        };
         let hung = run("sleep 30 & echo $!; wait", Some(0.2));
         assert_eq!(hung.exit, TIMED_OUT);
         assert!(hung.seconds < 10.0, "{}", hung.seconds);

@@ -21,6 +21,7 @@ mod moonbit_source;
 mod preset;
 mod python_source;
 mod ratchet;
+#[cfg_attr(windows, path = "records_windows.rs")]
 mod records;
 mod report;
 mod rethink;
@@ -30,6 +31,8 @@ mod session;
 mod tasks;
 mod test_shape;
 mod tools;
+#[cfg(windows)]
+mod windows;
 mod workspace;
 
 use anyhow::Result;
@@ -42,7 +45,10 @@ use slimfit_core::{Answer, Command, EXIT_ERROR, EXIT_OK, EXIT_VIOLATION, Request
 /// run), the shim that judges a mutant's tests (ADR 0007, 0018, 0023), which
 /// never returns; under any other name, nothing.
 pub fn shim(args: &[std::ffi::OsString]) {
-    match args.first().and_then(|a| std::path::Path::new(a).file_name()?.to_str()) {
+    let name = args.first().and_then(|a| std::path::Path::new(a).file_name()?.to_str());
+    #[cfg(windows)]
+    let name = name.map(|n| n.strip_suffix(".exe").unwrap_or(n));
+    match name {
         Some(select::SHIM) => select::shim(args.to_vec()),
         Some(select::moon::SHIM) => select::moon::shim(args.to_vec()),
         Some(select::go::SHIM) => select::go::shim(args.to_vec()),
@@ -743,6 +749,9 @@ preserve = "Signed amounts"
         assert_eq!(list()["counts"]["rethink"], 2);
         fs::write(repo.join("src/new.rs"), "pub fn new() {}").unwrap();
         assert_eq!(list()["counts"]["rethink"], 3);
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file("usage.md", repo.join("alias")).unwrap();
+        #[cfg(unix)]
         std::os::unix::fs::symlink("usage.md", repo.join("alias")).unwrap();
         for invalid in ["../outside", ".slimfit/baseline.json", "alias"] {
             fs::write(&config, text.replace("usage.md", invalid)).unwrap();

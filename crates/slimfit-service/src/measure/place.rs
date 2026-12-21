@@ -86,6 +86,9 @@ fn tree(run: &Run) -> Result<Option<PathBuf>> {
         let Ok(meta) = from.symlink_metadata() else { continue };
         std::fs::create_dir_all(to.parent().unwrap_or(&tree))?;
         if meta.is_symlink() {
+            #[cfg(windows)]
+            crate::windows::link(&std::fs::read_link(&from)?, &to, from.is_dir())?;
+            #[cfg(unix)]
             std::os::unix::fs::symlink(std::fs::read_link(&from)?, &to)?;
         } else if !to.exists() {
             std::fs::copy(&from, &to)?;
@@ -113,6 +116,9 @@ fn link(top: &Path, tree: &Path, at: &Path, copied: &[&Path]) -> Result<()> {
             std::fs::create_dir_all(tree.join(&rel))?;
             link(top, tree, &rel, copied)?;
         } else {
+            #[cfg(windows)]
+            crate::windows::link(&top.join(&rel), &tree.join(&rel), e.path().is_dir())?;
+            #[cfg(unix)]
             std::os::unix::fs::symlink(top.join(&rel), tree.join(&rel))?;
         }
     }

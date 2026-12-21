@@ -170,11 +170,23 @@ build() {
 class Slimfit < Formula$audience
   desc "$desc"
   homepage "$REPO"
-  url "@URL@"
-  sha256 "@SHA256@"
   version "$version"
 
-  depends_on :macos
+  on_macos do
+    url "@URL@"
+    sha256 "@SHA256@"
+  end
+
+  on_linux do
+    on_arm do
+      url "https://github.com/sunfmin/homebrew-tap/releases/download/slimfit-v$version/slimfit-$version-linux-arm64.tar.gz"
+      sha256 "@FIT_ARM64_SHA256@"
+    end
+    on_intel do
+      url "https://github.com/sunfmin/homebrew-tap/releases/download/slimfit-v$version/slimfit-$version-linux-x86_64.tar.gz"
+      sha256 "@FIT_X86_64_SHA256@"
+    end
+  end
 
   def install
     bin.install "slimfit"
@@ -228,8 +240,9 @@ published() {
         echo "release: $TAP's Formula/slimfit.rb is not slimfit $version" >&2
         exit 1
     }
-    url=$(sed -n 's/^ *url "\(.*\)"$/\1/p' "$out/slimfit.rb")
-    want=$(sed -n 's/^ *sha256 "\(.*\)"$/\1/p' "$out/slimfit.rb")
+    # The signed macOS archive is first. Linux follows in its own block.
+    url=$(sed -n 's/^ *url "\(.*\)"$/\1/p' "$out/slimfit.rb" | head -n1)
+    want=$(sed -n 's/^ *sha256 "\(.*\)"$/\1/p' "$out/slimfit.rb" | head -n1)
     curl -fsSL --retry 3 -o "$out/slimfit.tar.gz" "$url"
     [ "$(shasum -a 256 "$out/slimfit.tar.gz" | cut -d' ' -f1)" = "$want" ] || {
         echo "release: $url is not the sha256 $want the formula names" >&2
