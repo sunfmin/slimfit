@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 9950,
-      "test_lines": 9567,
-      "tests": 213,
+      "prod_lines": 10264,
+      "test_lines": 9583,
+      "tests": 214,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6778,
+      "covered_lines": 6828,
       "uncovered_lines": 39
     }
   },
@@ -86,12 +86,6 @@
       "test": "slimfit-service::tasks::t::cap_keeps_the_first_few_of_each_kind_in_each_suite",
       "hash": "fe0476c8d46fde50",
       "reason": "It asserts cap()'s per-kind per-suite limit; the other test asserts the empty answer of main: nothing maps"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::answer_tests::growth_is_taken_against_the_proving_tip",
-      "hash": "e86e334b2a1510e1",
-      "reason": "asserts growth against origin/proving with no check.target; code_from_before_the_rule_is_not_charged sets check.target and asserts the mutants_from cut, no assertion maps, and folding one config into the other changes what each checks"
     },
     {
       "suite": "rust",
@@ -431,12 +425,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::answer_tests::rethink_follows_the_problem_across_landings",
-      "hash": "d41682485ff1fa02",
-      "reason": "It asserts the rethink review cycle (designs, comparisons, retired and reopened scopes) on a repo with three [[rethink]] scopes; nothing_to_do_is_an_answer asserts exit 0 on an empty task list, which those scopes would change, so the setups conflict and none of its assertions maps"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::config::tests::overrides_replace_preset_fields",
       "hash": "b9992bc83b1c29b1",
       "reason": "It asserts how a suite's overrides replace its preset's fields (test_command, reach_report, mutants_tests kept, tests_report from the preset, root); a_missing_tool_is_named_with_its_install only loads presets to name missing tools and asserts none of those fields"
@@ -482,12 +470,6 @@
       "test": "slimfit-service::measure::t::only_the_picked_mutants_of_the_landing_run",
       "hash": "d8a626780fce718f",
       "reason": "asserts what the picks become (refusals, the listing and diff the tool gets, the anchored -F names, each pick's outcome, an untimed run's time not held, a timed run re-run beside kept mutants, a suite below the root); the fresh-run test asserts only that a fresh untimed run drops a stale timed one. Nothing maps, and that one's failing test command and fresh run would break this one's count of test runs"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::t::mutants_alike_but_for_their_column_get_their_own_outcomes",
-      "hash": "c9bfca4c73c87561",
-      "reason": "asserts that two mutants alike but for their column each get their own outcome, as picks and in a sample, in either order, and one with no column its pick's; the fresh-run test asserts no pick's outcome. Its mutation tool is replaced by one listing only the twins, which the other test's pick is not among, so the setups conflict"
     },
     {
       "suite": "rust",
@@ -888,24 +870,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/doctor.rs",
-      "start": 174,
-      "end": 176,
-      "function": "tool",
-      "hash": "ce948dca22fb34a4",
-      "reason": "const fn evaluated only at compile time, in the const TOOLS initializer: no run ever executes it, so coverage cannot count it; the tool table it builds is asserted by doctor's missing-tool tests"
-    },
-    {
-      "suite": "rust",
-      "file": "crates/slimfit-service/src/select.rs",
-      "start": 555,
-      "end": 557,
-      "function": "stand_in (closure)",
-      "hash": "fd688799d5e08501",
-      "reason": "the shim's fallback when the real tool cannot be started: it runs only inside a separate shim process that cargo/moon/go start during a mutants run, and ends in process::exit, so no in-process test can reach it; only the real tool run (e2e) does"
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/select.rs",
       "start": 367,
       "end": 368,
@@ -937,8 +901,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 72,
-      "test_seconds": 62.244
+      "uncovered_lines": 73,
+      "test_seconds": 62.834
     }
   }
 }

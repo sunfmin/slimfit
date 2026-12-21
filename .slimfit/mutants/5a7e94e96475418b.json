@@ -1,0 +1,7 @@
+{
+  "tree": "23e6b3bf82dc0d608aef9b6361454fabc2de7aeb+d1fba762150c532c",
+  "picker": "codex:01a29965-0993-70e1-a570-cf3cb9fd10b0:default",
+  "author": "claude-code:af0b7fd5-7f66-50f2-a6b7-895871dc0216:opus",
+  "none": "The new test explicitly checks that naming origin/proving still owes growth when both branches share a commit, which catches both guard mutations.",
+  "added_lines": 3
+}
