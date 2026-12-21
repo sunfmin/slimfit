@@ -650,6 +650,12 @@
       "test": "slimfit-service::select::tests::plans_go_functions_from_the_lines_each_test_ran",
       "hash": "0513bba56c93aeb6",
       "reason": "Go plans from the lines each test ran (Reach.lines), over the Go sample's list, with a file-less report and an unreadable profile; plans_each_listed_functions_tests plans Rust from named functions (Reach.functions) over the Rust sample, with a const fn and timeouts. No Go assertion maps to it, and folding the two would hide which language's planning failed."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::ratchet::t::a_test_run_inside_mutants_neither_checks_nor_moves_test_seconds",
+      "hash": "66e57350f1e0880c",
+      "reason": "It checks an untimed suite (a test run inside --mutants): test_seconds neither checked, ratcheted, recorded as measured nor loosened, and a new suite's bound not set from it; failures_are_held_to_none_and_their_fix_is_a_gain checks failing tests on a timed run. No assertion of one maps to the other, and folding them would hide which rule broke."
     }
   ],
   "kept_files": [
