@@ -117,9 +117,9 @@ kept_forever = true
 
 [[promise]]
 name = "a-lost-runner-is-dispatched-again"
-says = "A run GitHub never gave a runner is dispatched again within that bound; any other failed run fails the cut."
+says = "A run that failed because GitHub never gave one of its jobs a runner, with no job that ran failing, is dispatched again within that bound; any other failed run fails the cut."
 source = "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md:15"
-kept = "packaging/release-test.sh checks it (runs never given a runner dispatched again, any other failure failing the cut), run by ./gate.sh; it is a shell test, which the cargo listing `[promises] tests` reads does not list, so no `test` check can name it"
+kept = "packaging/release-test.sh checks it (a run with a job never given a runner, and none that ran failed, dispatched again, any other failure failing the cut), run by ./gate.sh; it is a shell test, which the cargo listing `[promises] tests` reads does not list, so no `test` check can name it"
 kept_until = "2027-03-01"
 
 [[promise]]

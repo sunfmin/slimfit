@@ -4,7 +4,7 @@
 # repo here, and the archive the tap's formula names is a file here.
 # check checks each target the release builds. The cut
 # dispatches the tap's workflow, waits for that run, dispatches it again when
-# GitHub never gave it a runner, and fails with its annotations and its log
+# GitHub never gave a job of it a runner and none that ran failed, and fails with its annotations and its log
 # when it fails otherwise, and fails too when what the tap published is not the version,
 # at the formula's sha256, universal and Developer ID signed; a tag it pushed is gone from origin when it ends, and a tag
 # origin already had on HEAD stays. prepare builds and tags nothing; publish
@@ -66,8 +66,8 @@ formula() {
 }
 formula 1.2.3 "$sum"
 # gh: `workflow run` makes run <n+1>, which `run view` reports as $RUN_ENDS,
-# its jobs $JOBS, else one that ran a step. Runs up to number $LOST are ones
-# GitHub gave no runner, and failed. The first `run list` after a dispatch does
+# its jobs $JOBS, else one that ran a step and failed. Runs up to number $LOST
+# failed, their jobs $JOBS, else one GitHub gave no runner. The first `run list` after a dispatch does
 # not have its run yet. `api` applies --jq with jq.
 # `run view` fails with HTTP 500 as many times as $s.fail-view says, and
 # `run list` after a dispatch as many as $s.fail-list says, and the read of a
@@ -91,8 +91,8 @@ flaky() {
     echo "HTTP 500: Internal Server Error" >&2
     exit 1
 }
-no_runner='{"jobs": [{"id": 90, "runner_id": 0, "steps": []}]}'
-started='{"jobs": [{"id": 91, "runner_id": 7, "steps": [{"name": "Build"}]}]}'
+no_runner='{"jobs": [{"id": 90, "conclusion": "cancelled", "runner_id": 0, "steps": []}]}'
+started='{"jobs": [{"id": 91, "conclusion": "failure", "runner_id": 7, "steps": [{"name": "Build"}]}]}'
 lost() { [ "$1" -le "${LOST:-0}" ]; }
 term() { [ "${TERM_IN:-}" != "$1" ] || { kill -TERM "$PPID"; exit 143; }; }
 case "$1 $2" in
@@ -103,7 +103,7 @@ case "$1 $2" in
 "api repos/sunfmin/homebrew-tap/actions/runs/"*/jobs)
     flaky jobs
     n=${2%/jobs}
-    if lost "${n##*/}"; then jobs=$no_runner; else jobs=${JOBS:-$started}; fi
+    if lost "${n##*/}"; then jobs=${JOBS:-$no_runner}; else jobs=${JOBS:-$started}; fi
     echo "$jobs" | jq -r "$4" ;;
 "api repos/sunfmin/homebrew-tap/check-runs/90/annotations")
     echo '[{"annotation_level": "failure", "message": "The job was not acquired by Runner"}]' | jq -r "$4" ;;
@@ -235,6 +235,18 @@ again 3 "two lost runs, then a green one"
 [ "$(grep -c "failure: The job was not acquired by Runner" "$t/out")" = 2 ] || fail "the cut does not say why it runs each run again"
 grep -q "^cancel" "$t/gh.calls" && fail "the cut cancelled a run GitHub never started"
 
+# So is a run whose macOS job alone was never given a runner, beside jobs that
+# ran green, were skipped, or were cancelled with it.
+green='{"id": 92, "conclusion": "success", "runner_id": 7, "steps": [{"name": "Test"}]}'
+skipped='{"id": 93, "conclusion": "skipped", "runner_id": null, "steps": []}'
+cancelled='{"id": 94, "conclusion": "cancelled", "runner_id": 8, "steps": [{"name": "Test"}]}'
+unstarted='{"id": 90, "conclusion": "cancelled", "runner_id": 0, "steps": []}'
+fresh
+(LOST=1 JOBS="{\"jobs\": [$green, $skipped, $cancelled, $unstarted]}"; run_cut "completed success") ||
+    fail "a run whose macOS job alone had no runner fails the cut"
+again 2 "a run whose macOS job alone had no runner, then a green one"
+[ "$(grep -c "failure: The job was not acquired by Runner" "$t/out")" = 1 ] || fail "the cut does not say why it runs the run again"
+
 # Every run lost: the cut gives up at its limit, naming them.
 fresh
 if (LOST=99 LIMIT=45; run_cut "completed success"); then fail "a cut with no run started passes"; fi
@@ -263,11 +275,15 @@ not_again() {
     if (JOBS=$3; run_cut "$2"); then fail "$1 passes the cut"; fi
     again 1 "$1"
 }
-not_again "a run cancelled in the queue" "completed cancelled" '{"jobs": [{"id": 90, "runner_id": 0, "steps": []}]}'
+not_again "a run cancelled in the queue" "completed cancelled" "{\"jobs\": [$unstarted]}"
 not_again "a run with no job" "completed failure" '{"jobs": []}'
-not_again "a run one of whose jobs had a runner" "completed failure" \
-    '{"jobs": [{"id": 91, "runner_id": 7, "steps": []}, {"id": 90, "runner_id": 0, "steps": []}]}'
-not_again "a run that ran a step" "completed failure" '{"jobs": [{"id": 91, "runner_id": 0, "steps": [{"name": "Build"}]}]}'
+not_again "a run with a job that failed beside one with no runner" "completed failure" \
+    "{\"jobs\": [{\"id\": 91, \"conclusion\": \"failure\", \"runner_id\": 7, \"steps\": [{\"name\": \"Test\"}]}, $unstarted]}"
+not_again "a run with a job that had a runner and failed before a step" "completed failure" \
+    "{\"jobs\": [{\"id\": 91, \"conclusion\": \"failure\", \"runner_id\": 7, \"steps\": []}, $unstarted]}"
+not_again "a run whose jobs were all skipped" "completed failure" "{\"jobs\": [$skipped]}"
+not_again "a run that ran a step" "completed failure" \
+    '{"jobs": [{"id": 91, "conclusion": "failure", "runner_id": 0, "steps": [{"name": "Build"}]}]}'
 
 # The run succeeds, and what it published is not what a release is.
 # refused <what> <said> [NAME=value]: the cut fails, saying <said>.

@@ -26,9 +26,11 @@
 #                             for that run, bounded (RELEASE_WAIT_LIMIT seconds
 #                             from publish's start, default 2400);
 #                             a failing `gh run list` / `gh run view` is asked
-#                             again until then, a run GitHub never gave a
-#                             runner is dispatched again until then, and a run
-#                             still unfinished when the cut fails is cancelled.
+#                             again until then, a run that failed as GitHub
+#                             never gave a job of it a runner, none that ran
+#                             having failed, is dispatched again until then,
+#                             and a run still unfinished when the cut fails is
+#                             cancelled.
 #                             Any other red run fails the cut. Then what the tap
 #                             published is checked: its formula says the
 #                             version, the archive it names is at its sha256,
@@ -316,14 +318,16 @@ latest_run() {
         --jq "[.[] | select(.displayTitle == \"slimfit $1\") | .databaseId] | max // empty"
 }
 
-# run_jobs <run>: the run's jobs, a line each: its id, its runner's id (0: GitHub
-# gave it none) and how many steps it ran. Nothing when they cannot be read in
-# 5 tries: a read that fails prints the error's body on stdout, --jq not
-# applied, so only one that succeeded is printed.
+# run_jobs <run>: the run's jobs, a line each: its id and how it went: `skipped`,
+# `unstarted` (GitHub gave it no runner, and it ran no step), else the
+# conclusion of a job that ran. Nothing when they cannot be read in 5 tries: a
+# read that fails prints the error's body on stdout, --jq not applied, so only
+# one that succeeded is printed.
 run_jobs() {
     for _ in 1 2 3 4 5; do
         jobs=$(gh api "repos/$TAP/actions/runs/$1/jobs" \
-            --jq '.jobs[] | "\(.id) \(.runner_id // 0) \(.steps | length)"') && echo "$jobs" && return
+            --jq '.jobs[] | "\(.id) \(if .conclusion != "skipped" and (.runner_id // 0) == 0 and .steps == []
+                then "unstarted" else .conclusion end)"') && echo "$jobs" && return
         sleep 5
     done
 }
@@ -337,10 +341,11 @@ annotations() {
     done
 }
 
-# never_started <jobs>: exit 0 if there are jobs, and none of them had a
-# runner or ran a step.
-never_started() {
-    [ -n "$1" ] && ! echo "$1" | grep -qv ' 0 0$'
+# lacked_runner <jobs>: exit 0 if a job was never given a runner and none that
+# ran failed: one that ran is green, or was cancelled with its run's others.
+lacked_runner() {
+    echo "$1" | grep -q ' unstarted$' &&
+        ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|cancelled)$'
 }
 
 # in_time: the limit is not up.
@@ -389,7 +394,8 @@ publish() {
     # dispatched stands: asked of GitHub, going, green or red, or empty with
     # none dispatched.
     pushed='' state_of_run='' run=''
-    # What a cut that fails adds to its reason: the runs never given a runner.
+    # What a cut that fails adds to its reason: the runs with a job never
+    # given a runner.
     lost=
     before=$(latest_run "$tag")
     trap finish EXIT
@@ -408,12 +414,12 @@ publish() {
             state_of_run=red
             jobs=$(run_jobs "$run")
             annotations "$jobs" >&2
-            # A run GitHub never started ends in failure; one cancelled in the
+            # A run that lacked a runner ends in failure; one cancelled in the
             # queue was stopped by someone, and is not run again.
-            if [ "$state" = "completed failure" ] && never_started "$jobs"; then
+            if [ "$state" = "completed failure" ] && lacked_runner "$jobs"; then
                 lost="${lost:-; GitHub gave no runner to run} $run"
                 if in_time; then
-                    echo "release: run $run of slimfit $tag was never given a runner: running it again" >&2
+                    echo "release: run $run of slimfit $tag had a job never given a runner: running it again" >&2
                     sleep 15
                     before=$run
                     dispatch
@@ -485,7 +491,7 @@ check_tag "$2"
 tag=$2
 # The limit's start: publish's own, or the whole cut's.
 started=$(date +%s)
-# Room for two runs GitHub gives no runner (about 900s each, when it gives up)
+# Room for two runs that lack a runner (about 900s each, when it gives up)
 # and a green one (about 200s), and in `cut` the build (up to about 200s).
 limit=${RELEASE_WAIT_LIMIT:-2400}
 case "$1" in
