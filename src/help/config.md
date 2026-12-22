@@ -63,6 +63,7 @@ Commands run with `sh -c` in the suite's `root`, with the environment slimfit wa
 - `$SLIMFIT_TEST_ARGS`: the suite's `test_args`.
 - `$SLIMFIT_MUTANTS_COPY_VCS`: `1` when the suite sets `mutants_copy_vcs`, else empty.
 - `$SLIMFIT_MUTANT`: `1` in a mutants run, unset in any other.
+- `$SLIMFIT_SUITE_SECONDS`: in a mutants run, the wall-clock seconds the suite's `test_command` took.
 
 A `test_command` of your own writes `tests_report` and `coverage_report` where the suite says, whether or not tests fail: its exit status is not read, only its reports. Without the preset's `reach_report` the suite has no redundant-test tasks, and each mutant runs every test. For a profile, a filter or a feature, set `test_args` and keep the preset's command.
 

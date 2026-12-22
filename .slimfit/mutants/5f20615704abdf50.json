@@ -1,0 +1,7 @@
+{
+  "tree": "64c615c605b1682ea69afc32fb0673ba9c40853d+d1fba762150c532c",
+  "picker": "codex:01a29c6c-4815-7282-8826-3e1b04a4d9b2:default",
+  "author": "claude-code:712bd386-33f6-5ead-b00c-f53ae39c19c9:opus",
+  "none": "Both whole-function replacements would suppress the timeout fault that the new stand-in test explicitly requires, and neither isolates the timeout calculation or its boundaries.",
+  "added_lines": 19
+}

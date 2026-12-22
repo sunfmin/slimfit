@@ -9,7 +9,8 @@
 # expression) names run in turtles, by id, one at a time, each against
 # every test: turtles copies the module, runs its tests unmutated (twice),
 # then per mutant `moon check` (one that fails is unviable) and `moon test`,
-# under 5x the unmutated run's time. Under slimfit's shim (`SLIMFIT_SELECT`)
+# under 5x the unmutated run's time; the unmutated run has a limit of its
+# own, which `timeout` sets. Under slimfit's shim (`SLIMFIT_SELECT`)
 # that `moon` is slimfit, which fails a mutant's test run only for a test
 # that passes without the mutant, and holds each run to that limit itself:
 # turtles' own, over them all, which counts a mutant killed, is put out of
@@ -26,6 +27,7 @@
 # Usage: moonbit-mutants.py --turtles <moon install's arguments> --output
 #        <file> --in-diff <diff> [--list --json] [-F <re>]...
 import json
+import math
 import os
 import re
 import shlex
@@ -211,6 +213,23 @@ PLACES = "{MOON_PLACES}"
 # What the `--help` of the turtles slimfit pins prints, and no other's.
 BUILD = "{TURTLES_BUILD}"
 
+# turtles' default `--timeout`, in seconds, and how many of it each command
+# of the unmutated run may take.
+TIMEOUT, UNMUTATED = 60, 10
+# What turtles says of an unmutated run past that limit.
+TIMED_OUT = re.compile(r"temporary workspace validation timed out during (`moon \w+`)")
+
+
+def timeout():
+    """turtles' `--timeout`, which bounds only the unmutated run, as
+    `--timeout-multiplier` bounds the mutants: its default, more on a host
+    with more load than cores (the copy is built cold, which the suite's
+    time leaves out), and at least 3 times what the suite took."""
+    load = os.getloadavg()[0] if hasattr(os, "getloadavg") else 0
+    suite = float(os.environ.get("SLIMFIT_SUITE_SECONDS") or 0)
+    return math.ceil(max(TIMEOUT, TIMEOUT * load / (os.cpu_count() or 1), 3 * suite))
+
+
 # turtles' outcomes, as cargo-mutants names them.
 OUTCOMES = {"KILLED": "CaughtMutant", "SURVIVED": "MissedMutant", "UNVIABLE": "Unviable", "TIMEOUT": "Timeout"}
 
@@ -263,13 +282,20 @@ def main(args):
     command = [turtles, "--dir", root, "--only", ids, "--in-diff", diff, "--json", str(report)]
     multiplier = "1000" if os.environ.get("SLIMFIT_SELECT") else "5"
     command += ["--output-dir", str(out), *target(test_args), "--jobs", "1", "--timeout-multiplier", multiplier]
+    limit = timeout()
+    command += ["--timeout", str(limit)]
     say(f"{len(kept)} mutants, each against every test: {shlex.join(command)}")
     with log.open("w") as logged:
         ran = subprocess.run(command, stdout=logged, stderr=subprocess.STDOUT)
     sys.stderr.write(log.read_text()[-4000:])
-    # 0: every mutant killed; 1: one survived; 2: the unmutated tests fail
-    # (turtles writes no report).
-    if ran.returncode == 2:
+    # 0: every mutant killed; 1: one survived; 2: the unmutated tests fail,
+    # or pass their time limit (turtles writes no report).
+    late = TIMED_OUT.search(log.read_text()) if ran.returncode == 2 else None
+    if late:
+        passed = f"{limit * UNMUTATED} s for {late[1]}"
+        say(f"the unmutated run passed its time limit, {passed}: {log}")
+        outcomes = [{"scenario": "Baseline", "summary": "Timeout", "limit": passed, "log_path": str(log)}]
+    elif ran.returncode == 2:
         say(f"the tests fail unmutated, or turtles refused: {log}")
         outcomes = [{"scenario": "Baseline", "summary": "Failure", "log_path": str(log)}]
     elif ran.returncode in (0, 1) and report.exists():
