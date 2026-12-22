@@ -1265,7 +1265,7 @@ pub(crate) mod t {
     fn each_tests_cpu_time_is_its_own_or_its_share_of_the_trees() {
         let tree = crate::landing::Tree::at(Path::new("/r"), vec![]);
         let cfg = Config::one("rust", crate::preset::Preset::Rust);
-        let case = |id: &str, seconds| TestCase { id: id.into(), seconds, passed: true, said: String::new(), cpu: 0.0 };
+        let case = |id: &str, seconds| TestCase { id: id.into(), seconds, passed: true, ..Default::default() };
         let measure = |tests, test_cpu| {
             let timing = Timing { command_seconds: 9.87654, tree_cpu: 12.0, test_cpu };
             reduce(tree.suite(&cfg, "rust").unwrap(), tests, Coverage::default(), None, None, timing)
@@ -1289,7 +1289,7 @@ pub(crate) mod t {
     fn a_suites_start_up_is_its_own_not_its_tests() {
         let tree = crate::landing::Tree::at(Path::new("/r"), vec![]);
         let cfg = Config::one("swift", crate::preset::Preset::Swift);
-        let case = |id: &str, seconds| TestCase { id: id.into(), seconds, passed: true, said: String::new(), cpu: 0.0 };
+        let case = |id: &str, seconds| TestCase { id: id.into(), seconds, passed: true, ..Default::default() };
         let measure = |command_seconds| {
             let tests = vec![case("written", 0.02), case("memory", 0.01), case("trivial", 0.01)];
             let timing = Timing { command_seconds, tree_cpu: 1.2, test_cpu: BTreeMap::new() };

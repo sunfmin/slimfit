@@ -53,7 +53,7 @@ mod t {
     }
 
     fn failing(id: String, said: &str) -> TestCase {
-        TestCase { id, seconds: 0.0, passed: false, said: clip(said), cpu: 0.0 }
+        TestCase { id, passed: false, said: clip(said), ..Default::default() }
     }
 
     /// A long output keeps its start and its end, cut between characters.

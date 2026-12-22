@@ -123,23 +123,22 @@ fn go_test_json(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
         let ran = (e.package, test);
         match e.action.as_str() {
             // `=== RUN`, `=== PAUSE`: the runner's own.
-            "output" if !e.output.starts_with("=== ") => *said.entry(ran.clone()).or_default() += &e.output,
+            "output" if !e.output.starts_with("=== ") => {
+                *said.entry(ran).or_default() += &e.output;
+                continue;
+            }
             "pass" | "skip" => _ = said.remove(&ran),
-            _ => {}
+            "fail" => {}
+            _ => continue,
         }
         let (package, test) = ran;
-        if test.contains('/') {
+        if test.contains('/') || e.action == "skip" {
             continue;
         }
-        let passed = match e.action.as_str() {
-            "pass" => true,
-            "fail" => false,
-            _ => continue,
-        };
-        let id = format!("{package}::{test}");
-        let sub = format!("{test}/");
+        let (id, sub) = (format!("{package}::{test}"), format!("{test}/"));
+        let passed = e.action == "pass";
         let words = said.iter().filter(|((p, t), _)| *p == package && (*t == test || t.starts_with(&sub)));
-        let said = if passed { String::new() } else { words.map(|(_, w)| w.as_str()).collect() };
+        let said = words.map(|(_, w)| w.as_str()).collect();
         let seconds = e.elapsed.unwrap_or(0.0);
         seen.insert(id.clone(), TestCase { id, seconds, passed, said, cpu: 0.0 });
     }
@@ -203,17 +202,17 @@ fn xcresult_tests(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
 /// or moon's total.
 pub fn moon_tests(text: &str) -> impl Iterator<Item = (TestCase, u32)> + '_ {
     let mut out: Vec<(TestCase, u32)> = Vec::new();
-    // The last test read is followed by its message, if it failed.
-    let mut failing = false;
+    // What the last test read said, if it failed: its message goes on.
+    let mut failing: Option<&mut String> = None;
     for line in text.lines() {
-        if let Some((test, at)) = moon_test(line) {
-            failing = !test.passed;
-            out.push((test, at));
+        if let Some(test) = moon_test(line) {
+            out.push(test);
+            failing = out.last_mut().filter(|(t, _)| !t.passed).map(|(t, _)| &mut t.said);
         } else if line.starts_with("Total tests: ") {
-            failing = false;
-        } else if let Some((test, _)) = out.last_mut().filter(|_| failing) {
-            test.said += "\n";
-            test.said += line;
+            failing = None;
+        } else if let Some(said) = &mut failing {
+            **said += "\n";
+            **said += line;
         }
     }
     out.into_iter()
