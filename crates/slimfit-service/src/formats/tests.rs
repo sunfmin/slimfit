@@ -54,46 +54,49 @@ impl From<JunitCase> for TestCase {
 pub fn junit(text: &str) -> Result<Vec<JunitCase>> {
     let mut out = Vec::new();
     let mut current: Option<(JunitCase, bool)> = None;
-    // The words of the element open in the test case, its `message` apart.
+    // The text since the last element started, and a failure's `message`.
     let (mut message, mut words) = (String::new(), String::new());
-    walk(text, |node| match node {
-        Node::Open { name, attrs } if name == "testcase" => {
-            let attr = |k: &str| attrs.get(k).cloned().unwrap_or_default();
-            let seconds = attrs.get("time").and_then(|t| t.replace(',', "").parse().ok()).unwrap_or(0.0);
-            let (class, name) = (attr("classname"), attr("name"));
-            current = Some((JunitCase { class, name, seconds, passed: true, said: String::new() }, false));
-        }
-        Node::Open { name, attrs } if name == "failure" || name == "error" => {
-            if let Some((t, _)) = current.as_mut() {
-                t.passed = false;
-            }
-            message = attrs.get("message").cloned().unwrap_or_default();
+    walk(text, |node| {
+        if let Node::Open { .. } = node {
             words.clear();
         }
-        Node::Open { name, .. } if name == "system-out" || name == "system-err" => words.clear(),
-        Node::Text(t) => words += &t,
-        Node::Close(name) if ["failure", "error", "system-out", "system-err"].contains(&name.as_str()) => {
-            let (message, words) = (std::mem::take(&mut message), std::mem::take(&mut words));
-            if let Some((t, _)) = current.as_mut() {
-                if !words.contains(message.trim()) {
-                    t.say(&message);
+        match node {
+            Node::Open { name, attrs } if name == "testcase" => {
+                let attr = |k: &str| attrs.get(k).cloned().unwrap_or_default();
+                let seconds = attrs.get("time").and_then(|t| t.replace(',', "").parse().ok()).unwrap_or(0.0);
+                let (class, name) = (attr("classname"), attr("name"));
+                current = Some((JunitCase { class, name, seconds, passed: true, said: String::new() }, false));
+            }
+            Node::Open { name, attrs } if name == "failure" || name == "error" => {
+                if let Some((t, _)) = current.as_mut() {
+                    t.passed = false;
                 }
-                t.say(&words);
+                message = attrs.get("message").cloned().unwrap_or_default();
             }
-        }
-        Node::Open { name, .. } if name == "skipped" => {
-            if let Some((_, skipped)) = current.as_mut() {
-                *skipped = true;
+            Node::Text(t) => words += &t,
+            Node::Close(name) if ["failure", "error", "system-out", "system-err"].contains(&name.as_str()) => {
+                let (message, words) = (std::mem::take(&mut message), std::mem::take(&mut words));
+                if let Some((t, _)) = current.as_mut() {
+                    if !words.contains(message.trim()) {
+                        t.say(&message);
+                    }
+                    t.say(&words);
+                }
             }
-        }
-        Node::Close(name) if name == "testcase" => {
-            if let Some((t, skipped)) = current.take()
-                && !skipped
-            {
-                out.push(t);
+            Node::Open { name, .. } if name == "skipped" => {
+                if let Some((_, skipped)) = current.as_mut() {
+                    *skipped = true;
+                }
             }
+            Node::Close(name) if name == "testcase" => {
+                if let Some((t, skipped)) = current.take()
+                    && !skipped
+                {
+                    out.push(t);
+                }
+            }
+            _ => {}
         }
-        _ => {}
     })?;
     Ok(out)
 }
@@ -258,10 +261,11 @@ mod t {
     fn junit_says_a_failures_message_and_the_output_captured() {
         let x = r#"<testsuite><testcase name="attr"><failure message="1 is not 2"/></testcase>
             <testcase name="printed"><failure>left: 2</failure><system-out>printed</system-out></testcase>
+            <testcase name="error"><error>no way on</error><properties><property>p</property></properties><system-err>its own</system-err></testcase>
             <testcase name="fine"><system-out>printed</system-out></testcase></testsuite>"#;
         let t = read(TestsFormat::Junit, &[x.into()]).unwrap();
         let said: Vec<_> = t.iter().map(|t| t.said.as_str()).collect();
-        assert_eq!(said, ["1 is not 2", "left: 2\nprinted", ""]);
+        assert_eq!(said, ["1 is not 2", "left: 2\nprinted", "no way on\nits own", ""]);
     }
 
     /// A failing test's words and its failing subtests', not a passing
