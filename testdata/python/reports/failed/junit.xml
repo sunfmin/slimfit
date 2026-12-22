@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="7" time="0.795" timestamp="2026-12-22T13:54:23.354263+09:00" hostname="host"><testcase classname="tests.test_calc" name="test_adds" time="0.000" /><testcase classname="tests.test_calc" name="test_adds_again" time="0.000" /><testcase classname="tests.test_calc" name="test_adult" time="0.000" /><testcase classname="tests.test_calc" name="test_negates" time="0.025" /><testcase classname="tests.test_calc" name="test_triples" time="0.000" /><testcase classname="tests.test_calc" name="test_slow" time="0.600" /><testcase classname="tests.test_calc" name="test_fails" time="0.001"><failure message="assert 2 == 3&#10; +  where 2 = add(1, 1)">def test_fails():
+        print("printed out")
+&gt;       assert add(1, 1) == 3
+E       assert 2 == 3
+E        +  where 2 = add(1, 1)
+
+tests/test_calc.py:33: AssertionError</failure></testcase></testsuite></testsuites>

@@ -417,6 +417,7 @@ fn every_preset_through_its_standins() {
     rust_names_a_setup_script_that_fails_unmutated();
     rust_runs_every_test_whatever_fails();
     rust_mutates_a_file_its_crate_climbs_to();
+    a_red_check_says_what_each_failing_test_said();
 
     go();
     swift();
@@ -593,6 +594,44 @@ fn dry_ratchet(s: &Sample, lang: &Lang, base: &str) -> Vec<(&'static str, Value)
     assert_eq!(s.read(".slimfit/baseline.json"), base, "{}", lang.name);
     let none = s.dry_run(&["ratchet", "--dry-run"], &[]);
     vec![("ratchet", would), ("ratchet", ratchet), ("ratchet", none)]
+}
+
+/// Real reports of the sample with failing tests added (`reports/failed/`),
+/// JUnit's and moon's: `check` prints each one's own message on stderr, the
+/// measurement cached or not, and stdout stays its one answer. Green, it
+/// prints none.
+fn a_red_check_says_what_each_failing_test_said() {
+    let junit =
+        ["python: tests.test_calc::test_fails failed", "E       assert 2 == 3\n  E        +  where 2 = add(1, 1)"];
+    let moon = [
+        "moonbit: calc/calc_test.mbt::fails by assert failed",
+        "calc/calc_test.mbt:22:3-22:32@example/calc FAILED: `2 != 3`\n  diff:\n  -2 +3",
+        "moonbit: calc/calc_test.mbt::fails by inspect failed",
+        "  -x\n  +b",
+        "FAILED: line one\n  line two",
+    ];
+    for (lang, report, says) in [(&PYTHON, "junit.xml", &junit[..]), (&MOONBIT, "moon-test.txt", &moon[..])] {
+        let s = Sample::new(lang);
+        s.ok(&["init"]);
+        let (code, json, stderr) = s.slimfit(&["check", "--fresh"]);
+        assert_eq!(code, 0, "{}: {json:#}\n{stderr}", lang.name);
+        assert!(!stderr.contains(" failed"), "{}: {stderr}", lang.name);
+        // The sample's reports, this one with failing tests in it.
+        let (reports, red) = (s.state().reports, s.bin.with_file_name("red"));
+        std::fs::create_dir(&red).unwrap();
+        for e in std::fs::read_dir(&reports).unwrap().flatten().filter(|e| e.path().is_file()) {
+            std::fs::copy(e.path(), red.join(e.file_name())).unwrap();
+        }
+        std::fs::copy(reports.join("failed").join(report), red.join(report)).unwrap();
+        State { reports: red, ..s.state() }.save(&s.state);
+        for args in [&["check", "--fresh"][..], &["check"]] {
+            let (code, json, stderr) = s.slimfit(args);
+            assert_eq!((code, &json["verdict"]["ok"]), (1, &false.into()), "{json:#}\n{stderr}");
+            for said in says {
+                assert!(stderr.contains(said), "{} {args:?}: no {said:?} in {stderr}", lang.name);
+            }
+        }
+    }
 }
 
 /// An error's faults, one per line, each followed by its fix; a fault

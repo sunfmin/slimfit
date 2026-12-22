@@ -341,6 +341,23 @@ fn xcresult_tests_of_each_outcome() {
         ("CalcTests/Clamping/fails()", false),
     ];
     assert_eq!(got, want, "{tests:?}");
+    let said: Vec<&str> = tests.iter().filter(|t| !t.passed).map(|t| t.said.as_str()).collect();
+    assert_eq!(
+        said,
+        ["XCTAssertEqual failed: (\"4\") is not equal to (\"5\")", "Expectation failed: isAdult(3)\n3 → ()"]
+    );
+}
+
+/// nextest's report says a panic three times, as the failure's message, its
+/// text and the test's stderr: it is kept once, then the test's stdout.
+#[test]
+fn a_nextest_failure_is_said_once() {
+    let tests = formats::read_tests(TestsFormat::Junit, &read("rust", &["failed/junit.xml"])).unwrap();
+    let failing: Vec<_> = tests.iter().filter(|t| !t.passed).collect();
+    let [t] = failing[..] else { panic!("{tests:?}") };
+    assert_eq!(t.id, "calc::bad::fails");
+    assert!(t.said.contains("assertion `left == right` failed: the sum\n  left: 2\n right: 3\n"), "{}", t.said);
+    assert_eq!((t.said.matches("panicked at").count(), t.said.matches("printed out").count()), (1, 1), "{}", t.said);
 }
 
 /// moon writes no JUnit: its `-v` line per test is read, with no time, and

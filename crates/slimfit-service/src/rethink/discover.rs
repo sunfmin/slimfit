@@ -209,7 +209,8 @@ fn a_suite_without_its_evidence_is_named_in_the_notes() {
     let tree = Tree::at(dir.path(), Vec::new());
     let mut cfg = Config::one("moon", Preset::Moonbit);
     cfg.suites.extend(Config::one("py", Preset::Python).suites);
-    let test = |id: &str| crate::model::TestCase { id: id.into(), seconds: 0.0, passed: true, cpu: 0.0 };
+    let test =
+        |id: &str| crate::model::TestCase { id: id.into(), seconds: 0.0, passed: true, said: String::new(), cpu: 0.0 };
     let suites = vec![
         SuiteMeasurement { suite: "moon".into(), ..Default::default() },
         SuiteMeasurement { suite: "py".into(), tests: vec![test("a"), test("b")], ..Default::default() },

@@ -957,7 +957,13 @@ mod t {
         let cfg = CheckConfig::default();
         let failing = base(Metrics { failures: 2, ..m(10, 10.0) });
         let mut one = measurement(Metrics { failures: 1, ..m(10, 10.0) }, None);
-        let case = |id: &str, passed| crate::model::TestCase { id: id.into(), seconds: 0.0, passed, cpu: 0.0 };
+        let case = |id: &str, passed| crate::model::TestCase {
+            id: id.into(),
+            seconds: 0.0,
+            passed,
+            said: String::new(),
+            cpu: 0.0,
+        };
         one.suites[0].tests = vec![case("a::passes", true), case("a::fails", false)];
         let v = check(&failing, &one, &cfg, None);
         assert_eq!(v.violations.iter().map(|v| (v.metric, v.limit)).collect::<Vec<_>>(), [(Bound::Failures, 0.0)]);

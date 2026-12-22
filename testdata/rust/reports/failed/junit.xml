@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="7" skipped="0" failures="1" errors="0" uuid="8b8eda4c-da1c-4ce3-96c4-d715e5b24c4b" timestamp="2026-12-22T13:54:37.336+09:00" time="0.607">
+    <testsuite name="calc" tests="7" skipped="0" errors="0" failures="1">
+        <testcase name="tests::triples" classname="calc" timestamp="2026-12-22T13:54:37.337+09:00" time="0.007"/>
+        <testcase name="tests::negates" classname="calc" timestamp="2026-12-22T13:54:37.337+09:00" time="0.007"/>
+        <testcase name="tests::adds_again" classname="calc" timestamp="2026-12-22T13:54:37.337+09:00" time="0.008"/>
+        <testcase name="tests::adds" classname="calc" timestamp="2026-12-22T13:54:37.336+09:00" time="0.008"/>
+        <testcase name="bad::fails" classname="calc" timestamp="2026-12-22T13:54:37.337+09:00" time="0.008">
+            <failure message="thread &apos;bad::fails&apos; (950942768) panicked at src/lib.rs:61:43" type="test failure with exit code 101">thread &apos;bad::fails&apos; (950942768) panicked at src/lib.rs:61:43:
+assertion `left == right` failed: the sum
+  left: 2
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+printed out
+test bad::fails ... FAILED
+
+failures:
+
+failures:
+    bad::fails
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;bad::fails&apos; (950942768) panicked at src/lib.rs:61:43:
+assertion `left == right` failed: the sum
+  left: 2
+ right: 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+        <testcase name="tests::adult" classname="calc" timestamp="2026-12-22T13:54:37.336+09:00" time="0.011"/>
+        <testcase name="tests::slow" classname="calc" timestamp="2026-12-22T13:54:37.336+09:00" time="0.607"/>
+    </testsuite>
+</testsuites>

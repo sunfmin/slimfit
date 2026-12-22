@@ -633,7 +633,13 @@ mod tests {
         let lib = std::fs::read_to_string(sample.join("src/lib.rs")).unwrap();
         std::fs::write(dir.path().join("src/lib.rs"), lib.replace("pub fn is_adult", "pub const fn is_adult")).unwrap();
         let listed = std::fs::read_to_string(sample.join("reports/mutants.list.json")).unwrap();
-        let tests = vec![TestCase { id: "calc::tests::slow".into(), seconds: 0.62, passed: true, cpu: 0.0 }];
+        let tests = vec![TestCase {
+            id: "calc::tests::slow".into(),
+            seconds: 0.62,
+            passed: true,
+            said: String::new(),
+            cpu: 0.0,
+        }];
         let p = plan(dir.path(), &listed, |f| format!("sub/{f}"), &reach(), &tests).unwrap();
         let got: Vec<(u32, u32, Option<Vec<u32>>)> =
             p.functions.iter().map(|f| (f.start, f.end, f.tests.clone())).collect();
@@ -800,7 +806,13 @@ mod tests {
         assert_eq!(of(105, script()), (0, 0, Some("nextest's setup script `workers` failed".into())));
         let mut passed = script();
         passed[0].passed = true;
-        passed.push(JunitCase { class: "calc".into(), name: "t".into(), seconds: 0.1, passed: false });
+        passed.push(JunitCase {
+            class: "calc".into(),
+            name: "t".into(),
+            seconds: 0.1,
+            passed: false,
+            said: String::new(),
+        });
         assert_eq!(of(TESTS_FAILED, passed), (0, 1, None));
         assert_eq!(of(104, vec![]).2.as_deref(), Some("nextest exited 104"));
         for exit in [TESTS_FAILED, 0, memory::OVER] {

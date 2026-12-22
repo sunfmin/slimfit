@@ -1,5 +1,6 @@
 use super::TestsFormat;
 use super::xml::{Node, walk};
+use crate::failures::clip;
 use crate::model::TestCase;
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
@@ -14,6 +15,9 @@ pub fn read(format: TestsFormat, texts: &[String]) -> Result<Vec<TestCase>> {
             TestsFormat::XcresultTests => xcresult_tests(t, &mut out)?,
         }
     }
+    for t in &mut out {
+        t.said = if t.passed { String::new() } else { clip(&t.said) };
+    }
     Ok(out)
 }
 
@@ -24,12 +28,25 @@ pub struct JunitCase {
     pub name: String,
     pub seconds: f64,
     pub passed: bool,
+    /// What it holds of the test's run: the failure's message and text,
+    /// then the output captured, each unless what is before it says it too.
+    pub said: String,
+}
+
+impl JunitCase {
+    fn say(&mut self, words: &str) {
+        let words = words.trim_matches('\n').trim_end();
+        if !self.said.contains(words) {
+            self.said += if self.said.is_empty() { "" } else { "\n" };
+            self.said += words;
+        }
+    }
 }
 
 impl From<JunitCase> for TestCase {
     fn from(c: JunitCase) -> Self {
         let id = if c.class.is_empty() { c.name } else { format!("{}::{}", c.class, c.name) };
-        TestCase { id, seconds: c.seconds, passed: c.passed, cpu: 0.0 }
+        TestCase { id, seconds: c.seconds, passed: c.passed, said: c.said, cpu: 0.0 }
     }
 }
 
@@ -37,15 +54,31 @@ impl From<JunitCase> for TestCase {
 pub fn junit(text: &str) -> Result<Vec<JunitCase>> {
     let mut out = Vec::new();
     let mut current: Option<(JunitCase, bool)> = None;
+    // The words of the element open in the test case, its `message` apart.
+    let (mut message, mut words) = (String::new(), String::new());
     walk(text, |node| match node {
         Node::Open { name, attrs } if name == "testcase" => {
             let attr = |k: &str| attrs.get(k).cloned().unwrap_or_default();
             let seconds = attrs.get("time").and_then(|t| t.replace(',', "").parse().ok()).unwrap_or(0.0);
-            current = Some((JunitCase { class: attr("classname"), name: attr("name"), seconds, passed: true }, false));
+            let (class, name) = (attr("classname"), attr("name"));
+            current = Some((JunitCase { class, name, seconds, passed: true, said: String::new() }, false));
         }
-        Node::Open { name, .. } if name == "failure" || name == "error" => {
+        Node::Open { name, attrs } if name == "failure" || name == "error" => {
             if let Some((t, _)) = current.as_mut() {
                 t.passed = false;
+            }
+            message = attrs.get("message").cloned().unwrap_or_default();
+            words.clear();
+        }
+        Node::Open { name, .. } if name == "system-out" || name == "system-err" => words.clear(),
+        Node::Text(t) => words += &t,
+        Node::Close(name) if ["failure", "error", "system-out", "system-err"].contains(&name.as_str()) => {
+            let (message, words) = (std::mem::take(&mut message), std::mem::take(&mut words));
+            if let Some((t, _)) = current.as_mut() {
+                if !words.contains(message.trim()) {
+                    t.say(&message);
+                }
+                t.say(&words);
             }
         }
         Node::Open { name, .. } if name == "skipped" => {
@@ -65,7 +98,8 @@ pub fn junit(text: &str) -> Result<Vec<JunitCase>> {
     Ok(out)
 }
 
-/// Top-level tests only: a subtest's time is already inside its parent's.
+/// Top-level tests only: a subtest's time is already inside its parent's,
+/// and what a failing one said is its parent's words too.
 fn go_test_json(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
     #[derive(serde::Deserialize)]
     struct Event {
@@ -77,19 +111,37 @@ fn go_test_json(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
         test: Option<String>,
         #[serde(rename = "Elapsed")]
         elapsed: Option<f64>,
+        #[serde(rename = "Output", default)]
+        output: String,
     }
+    // What each test and subtest said, until it passes.
+    let mut said: BTreeMap<(String, String), String> = BTreeMap::new();
     let mut seen = BTreeMap::new();
     for line in text.lines().filter(|l| l.starts_with('{')) {
         let e: Event = serde_json::from_str(line).with_context(|| format!("go test -json line: {line}"))?;
-        let Some(test) = e.test.filter(|t| !t.contains('/')) else { continue };
+        let Some(test) = e.test else { continue };
+        let ran = (e.package, test);
+        match e.action.as_str() {
+            // `=== RUN`, `=== PAUSE`: the runner's own.
+            "output" if !e.output.starts_with("=== ") => *said.entry(ran.clone()).or_default() += &e.output,
+            "pass" | "skip" => _ = said.remove(&ran),
+            _ => {}
+        }
+        let (package, test) = ran;
+        if test.contains('/') {
+            continue;
+        }
         let passed = match e.action.as_str() {
             "pass" => true,
             "fail" => false,
             _ => continue,
         };
-        let id = format!("{}::{}", e.package, test);
+        let id = format!("{package}::{test}");
+        let sub = format!("{test}/");
+        let words = said.iter().filter(|((p, t), _)| *p == package && (*t == test || t.starts_with(&sub)));
+        let said = if passed { String::new() } else { words.map(|(_, w)| w.as_str()).collect() };
         let seconds = e.elapsed.unwrap_or(0.0);
-        seen.insert(id.clone(), TestCase { id, seconds, passed, cpu: 0.0 });
+        seen.insert(id.clone(), TestCase { id, seconds, passed, said, cpu: 0.0 });
     }
     out.extend(seen.into_values());
     Ok(())
@@ -117,6 +169,11 @@ fn xcresult_tests(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
         #[serde(default)]
         children: Vec<Node>,
     }
+    /// The messages of the failures under a test case: its runs' and its arguments' too.
+    fn failures(nodes: &[Node]) -> String {
+        let own = |n: &Node| if n.kind == "Failure Message" { format!("{}\n", n.name) } else { String::new() };
+        nodes.iter().map(|n| own(n) + &failures(&n.children)).collect()
+    }
     fn walk(nodes: &[Node], bundle: &str, out: &mut Vec<TestCase>) {
         for n in nodes {
             match n.kind.as_str() {
@@ -127,7 +184,8 @@ fn xcresult_tests(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
                     }
                     let passed = result == "Passed" || result == "Expected Failure";
                     let id = format!("{bundle}/{}", n.identifier.as_deref().unwrap_or(&n.name));
-                    out.push(TestCase { id, seconds: n.seconds.unwrap_or(0.0), passed, cpu: 0.0 });
+                    let said = failures(&n.children);
+                    out.push(TestCase { id, seconds: n.seconds.unwrap_or(0.0), passed, said, cpu: 0.0 });
                 }
                 k if k.ends_with("test bundle") => walk(&n.children, &n.name, out),
                 _ => walk(&n.children, bundle, out),
@@ -140,19 +198,39 @@ fn xcresult_tests(text: &str, out: &mut Vec<TestCase>) -> Result<()> {
 }
 
 /// A test is `<file>::<name>`, its file as moon names it (from the module's
-/// root). A failure's message follows its line, and is no test.
+/// root). A failure's message follows its line, and is no test: what a
+/// failing test said is its line's end and the lines up to the next test's
+/// or moon's total.
 pub fn moon_tests(text: &str) -> impl Iterator<Item = (TestCase, u32)> + '_ {
-    text.lines().filter_map(|line| {
-        let (_, rest) = line.strip_prefix('[')?.split_once("] test ")?;
-        let (at, rest) = rest.split_once(" (\"")?;
-        let (name, passed) = match (rest.rsplit_once("\") ok"), rest.rsplit_once("\") failed")) {
-            (Some((n, "")), _) => (n, true),
-            (_, Some((n, _))) => (n, false),
-            _ => return None,
-        };
-        let (file, line) = at.rsplit_once(':').unwrap_or((at, ""));
-        Some((TestCase { id: format!("{file}::{name}"), seconds: 0.0, passed, cpu: 0.0 }, line.parse().unwrap_or(0)))
-    })
+    let mut out: Vec<(TestCase, u32)> = Vec::new();
+    // The last test read is followed by its message, if it failed.
+    let mut failing = false;
+    for line in text.lines() {
+        if let Some((test, at)) = moon_test(line) {
+            failing = !test.passed;
+            out.push((test, at));
+        } else if line.starts_with("Total tests: ") {
+            failing = false;
+        } else if let Some((test, _)) = out.last_mut().filter(|_| failing) {
+            test.said += "\n";
+            test.said += line;
+        }
+    }
+    out.into_iter()
+}
+
+/// The test a line of `moon test -v` names, and the line it starts at.
+fn moon_test(line: &str) -> Option<(TestCase, u32)> {
+    let (_, rest) = line.strip_prefix('[')?.split_once("] test ")?;
+    let (at, rest) = rest.split_once(" (\"")?;
+    let (name, passed, said) = match (rest.rsplit_once("\") ok"), rest.rsplit_once("\") failed")) {
+        (Some((n, "")), _) => (n, true, ""),
+        (_, Some((n, said))) => (n, false, said.trim_start_matches(": ")),
+        _ => return None,
+    };
+    let (file, line) = at.rsplit_once(':').unwrap_or((at, ""));
+    let id = format!("{file}::{name}");
+    Some((TestCase { id, seconds: 0.0, passed, said: said.into(), cpu: 0.0 }, line.parse().unwrap_or(0)))
 }
 
 #[cfg(test)]
@@ -170,10 +248,39 @@ mod t {
         assert_eq!(
             t,
             vec![
-                TestCase { id: "a::ok".into(), seconds: 0.5, passed: true, cpu: 0.0 },
-                TestCase { id: "a::bad".into(), seconds: 1.25, passed: false, cpu: 0.0 },
+                TestCase { id: "a::ok".into(), seconds: 0.5, passed: true, said: String::new(), cpu: 0.0 },
+                TestCase { id: "a::bad".into(), seconds: 1.25, passed: false, said: "x\nboom".into(), cpu: 0.0 },
             ]
         );
+    }
+
+    /// Swift's reports hold a failure's message alone.
+    #[test]
+    fn junit_says_a_failures_message_and_the_output_captured() {
+        let x = r#"<testsuite><testcase name="attr"><failure message="1 is not 2"/></testcase>
+            <testcase name="printed"><failure>left: 2</failure><system-out>printed</system-out></testcase>
+            <testcase name="fine"><system-out>printed</system-out></testcase></testsuite>"#;
+        let t = read(TestsFormat::Junit, &[x.into()]).unwrap();
+        let said: Vec<_> = t.iter().map(|t| t.said.as_str()).collect();
+        assert_eq!(said, ["1 is not 2", "left: 2\nprinted", ""]);
+    }
+
+    /// A failing test's words and its failing subtests', not a passing
+    /// one's, another test's or the runner's.
+    #[test]
+    fn go_json_says_what_a_failing_test_and_its_subtests_said() {
+        let j = r#"{"Action":"output","Package":"p","Test":"TestF","Output":"=== RUN   TestF\n"}
+{"Action":"output","Package":"p","Test":"TestF","Output":"    a_test.go:3: logged\n"}
+{"Action":"output","Package":"p","Test":"TestF/bad","Output":"    a_test.go:4: got 2, want 3\n"}
+{"Action":"fail","Package":"p","Test":"TestF/bad","Elapsed":0}
+{"Action":"output","Package":"p","Test":"TestF/good","Output":"    a_test.go:5: fine\n"}
+{"Action":"pass","Package":"p","Test":"TestF/good","Elapsed":0}
+{"Action":"output","Package":"p","Test":"TestF2","Output":"    a_test.go:9: another\n"}
+{"Action":"output","Package":"q","Test":"TestF","Output":"    b_test.go:9: elsewhere\n"}
+{"Action":"fail","Package":"p","Test":"TestF","Elapsed":0}"#;
+        let t = read(TestsFormat::GoTestJson, &[j.into()]).unwrap();
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].said, "    a_test.go:3: logged\n    a_test.go:4: got 2, want 3");
     }
 
     #[test]
@@ -198,13 +305,17 @@ diff:
 [m/calc] test calc/calc.mbt:18 (\"says \\\\\\\"hi\\\\\\\") ok\") ok
 Total tests: 3, passed: 2, failed: 1.";
         let t = read(TestsFormat::MoonTest, &[o.into()]).unwrap();
-        let got: Vec<_> = t.iter().map(|t| (t.id.as_str(), t.passed)).collect();
+        let got: Vec<_> = t.iter().map(|t| (t.id.as_str(), t.passed, t.said.as_str())).collect();
         assert_eq!(
             got,
             [
-                ("calc/calc_test.mbt::clamp low", true),
-                ("calc/calc_test.mbt::fails", false),
-                (r#"calc/calc.mbt::says \\\"hi\\\") ok"#, true)
+                ("calc/calc_test.mbt::clamp low", true, ""),
+                (
+                    "calc/calc_test.mbt::fails",
+                    false,
+                    "calc/calc_test.mbt:13:3-13:32@m/calc FAILED: `2 != 3`\ndiff:\n-2 +3"
+                ),
+                (r#"calc/calc.mbt::says \\\"hi\\\") ok"#, true, "")
             ]
         );
     }
