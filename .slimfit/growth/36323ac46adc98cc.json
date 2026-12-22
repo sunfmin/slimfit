@@ -1,0 +1,10 @@
+{
+  "tree": "53e4802c4b7825a68955baa63e50125457b0014d+d1fba762150c532c",
+  "lines": 105,
+  "serves": "slimfit#386",
+  "considered": "The fault tail of a log (measure::tail) prints only the last 30 lines, not a failing test by name; the report readers and TestCase are extended rather than a second reader of each report added",
+  "reviewer": "codex:01a29c24-e0b8-7332-a722-c31269796559:default",
+  "author": "claude-code:59694eef-4f0f-56b0-951f-b25863e3fab8:opus",
+  "cut": "In crates/slimfit-service/src/formats/tests.rs, combine Go’s subtest and action guards into one match, and replace Moon’s separate failing flag and last_mut lookup with an optional mutable reference to the current failure’s output. In model.rs derive Default for TestCase and use struct update syntax to omit empty said and zero timing fields in measure.rs, ratchet.rs, rethink/discover.rs, select.rs, tasks.rs and failures.rs.",
+  "answer": "All made: one match on the Go action, an optional reference in the MoonBit reader, Default with struct update in the test constructors; the JUnit reader also lost an arm"
+}

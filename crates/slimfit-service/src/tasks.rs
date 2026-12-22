@@ -971,7 +971,7 @@ mod t {
                 crate::model::TestSource { file: format!("tests/{name}.rs"), line, hash: "h".into(), shape: None };
             reach.tests.push(ReachTest { binary: binary.into(), name: name.into(), source: Some(source) });
             reach.lines.as_mut().unwrap().push([("a.rs".to_string(), lines.into_iter().collect())].into());
-            cases.push(TestCase { id: format!("{binary}::{name}"), seconds: 0.0, passed: true, cpu: secs });
+            cases.push(TestCase { id: format!("{binary}::{name}"), passed: true, cpu: secs, ..Default::default() });
         }
         SuiteMeasurement {
             suite: "s".into(),

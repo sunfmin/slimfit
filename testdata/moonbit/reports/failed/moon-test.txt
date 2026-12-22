@@ -1,0 +1,31 @@
+said before failing
+[example/calc] test calc/calc_test.mbt:2 ("adds") ok
+[example/calc] test calc/calc_test.mbt:7 ("adds again") ok
+[example/calc] test calc/calc_test.mbt:15 ("adult") ok
+[example/calc] test calc/calc_test.mbt:20 ("fails by assert") failed: calc/calc_test.mbt:22:3-22:32@example/calc FAILED: `2 != 3`
+diff:
+-2 +3
+[example/calc] test calc/calc_test.mbt:26 ("fails by inspect") failed
+expect test failed at /REPO/calc/calc_test.mbt:27:3-27:40
+Diff: (- expected, + actual)
+----
+ a
+-x
++b
+ c
+\ No newline at end of file
+----
+
+[example/calc] test calc/calc_test.mbt:31 ("aborts") failed: Error
+    at @example/calc/calc_blackbox_test.__test_63616c635f746573742e6d6274_5 (wasm://wasm/000c94f2:wasm-function[99]:0x2352)
+    at @example/calc/calc_blackbox_test.__test_63616c635f746573742e6d6274_5.dyncall (wasm://wasm/000c94f2:wasm-function[69]:0x1a2a)
+    at @example/calc/calc_blackbox_test.moonbit_test_driver_internal_catch_error (wasm://wasm/000c94f2:wasm-function[85]:0x2012)
+    at impl @example/calc/calc_blackbox_test.MoonBit_Test_Driver for @example/calc/calc_blackbox_test.MoonBit_Test_Driver_Internal_No_Args with run_test (wasm://wasm/000c94f2:wasm-function[82]:0x1f8b)
+    at @example/calc/calc_blackbox_test.moonbit_test_driver_internal_do_execute (wasm://wasm/000c94f2:wasm-function[78]:0x1af0)
+    at @example/calc/calc_blackbox_test.moonbit_test_driver_internal_execute (wasm://wasm/000c94f2:wasm-function[77]:0x1a79)
+    at @example/calc/calc_blackbox_test.moonbit_test_driver_internal_execute.wrapper[stamp=5050] (wasm://wasm/000c94f2:wasm-function[76]:0x1a63)
+[example/calc] test calc/calc_test.mbt:36 ("fails by fail") failed: calc/calc_test.mbt:37:3-37:29@example/calc FAILED: line one
+line two
+[example/calc] test calc/calc.mbt:21 ("adds inline") ok
+[example/calc] test calc/calc_wbtest.mbt:2 ("adult at the boundary") ok
+Total tests: 9, passed: 5, failed: 4.

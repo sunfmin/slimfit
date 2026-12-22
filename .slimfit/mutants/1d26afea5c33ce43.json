@@ -1,0 +1,16 @@
+{
+  "tree": "88600edec991dee0f488146d3f145b02d73cf332+d1fba762150c532c",
+  "picker": "codex:01a29c26-a8fc-7c62-911a-218523071cdf:default",
+  "author": "claude-code:59694eef-4f0f-56b0-951f-b25863e3fab8:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/formats/tests.rs:86:40: replace match guard name == \"skipped\" with false in junit",
+        "why": "The new JUnit fixtures exercise failures, errors and captured output but may miss skipped cases leaking into the reported tests.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 145
+}

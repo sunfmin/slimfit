@@ -216,6 +216,8 @@ enum Cmd {
     /// - `sampled`: with `--sample`, the sample of the range (see [the sample](help:sample)): `record`, {const:SAMPLE}; `path`, where `slimfit ratchet --target` writes it; `counts`, its mutants by outcome; `tasks`, each survivor as a `surviving-mutant` task in `slimfit next`'s format, `evidence.source` `sampled`; and `notes`, the suites left out (their tool cannot run a mutant by name). No bound holds it. `null` without `--sample`.
     /// - `next`: what to do now.
     ///
+    /// When tests fail it also prints on stderr, under each one's suite and name, what the test run said of it, as the suite's `tests_report` holds it (the assertion, and any output captured with it): your own log keeps it once the next run rewrites `.slimfit/out/`. At most {const:SAID_PER_TEST} bytes of each test, its start and its end, and {const:SAID_IN_ALL} of them all; what was cut is said.
+    ///
     /// It exits {const:EXIT_OK} when `ok`, {const:EXIT_VIOLATION} when a bound is violated.
     ///
     /// With `--mutants` and no name it measures nothing and answers, per suite, `removed_tests`, each test the change removes that ran a candidate's line, once (file:line: name where it starts), and `candidates`, the mutants of the change's lines, as its mutation tool lists them without building, {const:CANDIDATE}; `landing`, as the plain `check` answers it, read from git alone: whether the gate wants a record when nothing is listed (`lines` above 0 or `removed_tests` present: a source line the tool lists no mutant of still owes one, a change of tests alone none); `notes`, the suites left out (their tool cannot run a mutant by name: see [mutants scope](help:mutants-scope)), which owe no record; and `next`. It exits {const:EXIT_OK}.

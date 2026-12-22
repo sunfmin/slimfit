@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10264,
-      "test_lines": 9583,
-      "tests": 214,
+      "prod_lines": 10369,
+      "test_lines": 9701,
+      "tests": 219,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6828,
+      "covered_lines": 6912,
       "uncovered_lines": 39
     }
   },
@@ -449,12 +449,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::select::tests::plans_each_listed_functions_tests",
-      "hash": "2e2618e34fa38927",
-      "reason": "It asserts in milliseconds which tests plan assigns to each listed function (const fn and an unnamed function unknown, each timeout from its duration); every_preset_through_its_standins is the slow integration run of the binary and asserts no plan's functions or timeouts"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::tasks::t::a_mutant_kept_as_equivalent_returns_once_its_function_changes",
       "hash": "5cf8597fe4c182fa",
       "reason": "It asserts the counts and the survivors as the function moves and then changes, and that a twin of the kept mutant stays a survivor; the stand-ins keep a mutant and never change its function."
@@ -500,12 +494,6 @@
       "test": "slimfit-service::doctor::tests::a_gate_running_only_the_excluded_binary_runs_tests_apart",
       "hash": "c5666f625194fdd1",
       "reason": "asserts that a run of only the --test binary the suite's test_args excludes is no second run, and four shapes beside it; the twice-run test has no slimfit.toml filter and asserts the fix's script line. Its repository needs a suite with that filter and another gate line per case, so no setup is shared"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::ratchet::t::failures_are_held_to_none_and_their_fix_is_a_gain",
-      "hash": "227a9403bfe26753",
-      "reason": "asserts the failures bound: limit 0 whatever the baseline, the fix naming only the failing tests, the gain locked, never loosened; the untimed test asserts only test_seconds of an untimed run, where no test fails. 5 ms, nothing maps"
     },
     {
       "suite": "rust",
@@ -902,7 +890,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 73,
-      "test_seconds": 62.834
+      "test_seconds": 72.843
     }
   }
 }

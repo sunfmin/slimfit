@@ -4,6 +4,7 @@
 
 mod config;
 mod doctor;
+mod failures;
 mod fault;
 #[cfg(test)]
 mod fixtures;
@@ -125,6 +126,8 @@ pub fn manual(help: agent_help::Help) -> agent_help::Help {
         .constant("KEPT_GROWTH", format!("{:.0}%", keep::KEPT_GROWTH * 100.0))
         .constant("KEPT_CHURN", keep::KEPT_CHURN)
         .constant("MEASURE_REFUSALS", measure::refusals_help())
+        .constant("SAID_PER_TEST", failures::PER_TEST)
+        .constant("SAID_IN_ALL", failures::IN_ALL)
         .constant("CACHE_PITFALL", measure::CACHE_HELP)
         .constant("PRESETS", preset::table())
         .constant("TYPESCRIPT_TEST", Preset::Typescript.suite().test_command)
@@ -269,6 +272,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             let with_mutants = scope != measure::Mutants::None;
             let m =
                 s.measure(measure::Options { mutants: scope, fresh, timed: !with_mutants, ..Default::default() })?;
+            eprint!("{}", failures::said(&m.suites));
             if m.with_mutants {
                 landing::remember_firsts(&repo, s.tree.wt.head.commit.as_deref(), &m)?;
             }

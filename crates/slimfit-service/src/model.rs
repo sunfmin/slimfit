@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct TestCase {
     /// `classname::name` when the report has a class, else `name`.
     pub id: String,
@@ -12,6 +12,10 @@ pub struct TestCase {
     /// stretches. A mutant's timeout for the test is set from it (ADR 0007).
     pub seconds: f64,
     pub passed: bool,
+    /// What the run said of it failing, clipped (`failures::clip`); empty
+    /// when it passed, or its report does not say.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub said: String,
     /// The CPU time (user + sys) its own processes spent: what
     /// `test_seconds` and slow-test tasks count (ADR 0010). 0 as a report
     /// is read; the measurement sets it.
