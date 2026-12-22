@@ -353,7 +353,8 @@ pub(super) fn mutate_picks(
     let prefix = run.suite.prefix();
     let files: BTreeSet<&str> = listed.candidates.iter().map(|c| c.file.as_str()).collect();
     let files = files.into_iter().map(|f| f.strip_prefix(&prefix).unwrap_or(f).to_string()).collect();
-    let env = selecting(run, tested, &command, files, picks, stop)?;
+    let mut env = selecting(run, tested, &command, files, picks, stop)?;
+    env.push((crate::tools::SUITE_SECONDS_ENV.into(), tested.command_seconds.to_string().into()));
     let reported = mutate(run, resolver, &command, &env)?;
     // A pick is the mutant the run reports at its place, its column too where
     // the report gives one, as its name describes it.

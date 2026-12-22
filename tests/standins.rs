@@ -435,6 +435,7 @@ fn every_preset_through_its_standins() {
     go_kills_no_mutant_by_a_test_that_fails_unmutated();
     moonbit_test_args();
     moonbit_toolchain_off_path();
+    moonbit_unmutated_run_has_a_limit_of_its_own();
 }
 
 /// `doctor` reads and writes nothing: on a fresh sample it says to run
@@ -1307,6 +1308,64 @@ fn moonbit_toolchain_off_path() {
         assert_eq!(std::fs::read_to_string(&ran).unwrap().trim(), dir.to_str().unwrap());
         assert_eq!(missing(), Vec::<String>::new(), "{}", dir.display());
     }
+}
+
+/// The preset's own driver, run by a real python, gives turtles a `--timeout`
+/// for its unmutated run: turtles' default or more, and three times what the
+/// suite took. Where that run passes the limit all the same, the fault names
+/// the limit, and no failing test.
+fn moonbit_unmutated_run_has_a_limit_of_its_own() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = Sample::new(&MOONBIT);
+    s.ok(&["init"]);
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "slimfit"]);
+    let calc = s.repo.join("calc/calc.mbt");
+    let text = std::fs::read_to_string(&calc).unwrap();
+    std::fs::write(&calc, text.replacen("a + b", "a + b // c", 1)).unwrap();
+    // Measured, and red: the change has no record of its mutants.
+    s.slimfit(&["check"]);
+
+    let found = Command::new("uv").args(["python", "find", "--no-project"]).output().unwrap();
+    let python = String::from_utf8(found.stdout).unwrap();
+    let ran = s.bin.with_file_name("turtles-args");
+    let script = |tool: &str, text: String| {
+        let _ = std::fs::remove_file(s.bin.join(tool));
+        std::fs::write(s.bin.join(tool), format!("#!/bin/sh\n{text}\n")).unwrap();
+        std::fs::set_permissions(s.bin.join(tool), std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    // `uv run --no-project python <driver> ...`
+    script("uv", format!("shift 3\nexec '{}' \"$@\"", python.trim()));
+    // What turtles prints of the sample's mutant, and of an unmutated run past its limit.
+    let turtles = |command: &str| {
+        format!(
+            "case \" $* \" in\n*' --help '*) echo '{}' ;;\n\
+             *' --list '*) echo 'calc/calc.mbt:3:5: + -> - [public] [m-fba9a7c9dd585e88]' ;;\n\
+             *) echo \"$*\" > '{}'\necho 'turtles: Failure: cmd/turtles/runner.mbt:583:7-583:74@f4ah6o/turtles FAILED: \
+             temporary workspace validation timed out during `moon {command}`'\nexit 2 ;;\nesac",
+            tools::TURTLES_BUILD,
+            ran.display()
+        )
+    };
+    let timeout = |command: &str| {
+        script("turtles", turtles(command));
+        let e = s.error(&["check", "--mutants", MOONBIT_PICK, "--why", "the sum"], &["passed its time limit"]);
+        let args = std::fs::read_to_string(&ran).unwrap();
+        let args: Vec<&str> = args.split_whitespace().collect();
+        let given = |flag| args.windows(2).find(|w| w[0] == flag).unwrap_or_else(|| panic!("no {flag}: {args:?}"))[1];
+        let timeout: u64 = given("--timeout").parse().unwrap();
+        assert!(e.contains(&format!("{} s for `moon {command}`", timeout * 10)), "{e}");
+        assert!(!e.contains("the tests fail"), "{e}");
+        assert_eq!(given("--timeout-multiplier"), "1000", "a mutant's bound is as it was: {args:?}");
+        timeout
+    };
+    // The sample's stand-ins take no time: turtles' default, or more on a busy host.
+    assert!(timeout("check") >= 60);
+    let cache = s.repo.join(".slimfit/out/measurement.json");
+    let mut m: Value = serde_json::from_slice(&std::fs::read(&cache).unwrap()).unwrap();
+    m["suites"][0]["command_seconds"] = 20000.5.into();
+    std::fs::write(cache, m.to_string()).unwrap();
+    assert_eq!(timeout("test"), 60002);
 }
 
 /// A failing test stops none of the Rust test run (slimfit#79): every test

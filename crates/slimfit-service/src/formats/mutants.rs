@@ -75,15 +75,29 @@ fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
             // The baseline: when the unmutated tests fail, no mutant was
             // tested, and an empty report would read as a file with none.
             if o["scenario"] == "Baseline" && o["summary"] != "Success" {
+                let log = o["log_path"].as_str().unwrap_or("");
+                // The turtles driver's own: the time limit that run passed.
+                if let Some(limit) = o["limit"].as_str() {
+                    return Err(crate::fault::fault(
+                        format!(
+                            "the unmutated run passed its time limit ({limit}), so no mutant was tested; no test is \
+                             known to fail"
+                        ),
+                        format!(
+                            "run the mutants again when the host is less busy, or with `--fresh`, which times the \
+                             suite under the load there is now (`slimfit help host-load` says what sets the limit); \
+                             its log is {log}"
+                        ),
+                    ));
+                }
                 return Err(crate::fault::fault(
                     format!(
                         "cargo-mutants: the tests fail on the unmutated tree ({}), so no mutant was tested",
                         o["summary"].as_str().unwrap_or("?")
                     ),
                     format!(
-                        "make the tests pass unmutated (its log {} says why they fail; `slimfit check` runs them), \
-                         then run the mutants again",
-                        o["log_path"].as_str().unwrap_or("")
+                        "make the tests pass unmutated (its log {log} says why they fail; `slimfit check` runs \
+                         them), then run the mutants again"
                     ),
                 ));
             }

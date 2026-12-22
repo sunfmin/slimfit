@@ -21,6 +21,9 @@ pub const MUTANT_ENV: &str = "SLIMFIT_MUTANT";
 /// The environment variable that gives a suite's commands its
 /// `mutants_copy_vcs`: `1` when set, empty when not.
 pub const COPY_VCS_ENV: &str = "SLIMFIT_MUTANTS_COPY_VCS";
+/// The environment variable that gives a run of a suite's mutants the
+/// seconds its test command took, by the wall clock.
+pub const SUITE_SECONDS_ENV: &str = "SLIMFIT_SUITE_SECONDS";
 /// nextest's store: a directory per profile, holding its JUnit report.
 pub const NEXTEST_STORE: &str = "target/nextest";
 /// The JUnit file name slimfit configures nextest with.
