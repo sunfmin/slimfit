@@ -124,7 +124,7 @@ const SWIFT: Lang = Lang {
     test_tools: &["swift", "xcrun"],
     build_steps: &["swift build"],
     // `xcrun swift` finds the toolchain, here with nothing to run each test alone.
-    test_steps: &["swift test", "xcrun llvm-cov", "xcrun swift"],
+    test_steps: &["swift test", "swift package", "xcrun llvm-cov", "xcrun swift"],
     runs_tests: "swift test",
     reach_steps: &[],
     // `swiftc` compiles the preset's mutator, which runs it.
@@ -423,6 +423,7 @@ fn every_preset_through_its_standins() {
     go();
     swift();
     swift_testing();
+    swift_modules();
     xcode();
     python();
     moonbit();
@@ -704,9 +705,16 @@ fn faults_reach_the_agent(s: &Sample, lang: &Lang) {
     // cargo's `nextest` writes nothing: `cargo-nextest` does. Nor does
     // `moon coverage clean`, which only deletes the last run's data, or
     // `moon test --dry-run`, which only prints its plan, or `xcodegen
-    // generate`, which writes the project, or `xcrun -f swift`, which prints a path.
-    let writes_none =
-        ["cargo nextest", "moon coverage clean", "moon test --dry-run", "xcodegen generate", "xcrun swift"];
+    // generate`, which writes the project, or `xcrun -f swift`, which prints a
+    // path, or `swift package describe`, which prints the targets.
+    let writes_none = [
+        "cargo nextest",
+        "moon coverage clean",
+        "moon test --dry-run",
+        "xcodegen generate",
+        "xcrun swift",
+        "swift package",
+    ];
     for step in lang.test_steps.iter().filter(|s| !writes_none.contains(*s)) {
         s.fault(step, no_report);
         s.error(
@@ -1757,6 +1765,18 @@ fn swift_testing() {
     assert_eq!(slow(s.ok(&["next", "--all"])), [burns]);
     s.ok(&["keep", burns, "--kind", "slow-test", "--reason", "its time is what it checks"]);
     assert_eq!(slow(s.ok(&["next", "--all", "--fresh"])), [Value::Null; 0]);
+}
+
+/// A package of two libraries with a test target each: SwiftPM builds a
+/// bundle a test target, and the coverage is of every bundle's binary, but
+/// for one a target since removed left in the build.
+fn swift_modules() {
+    let s = Sample::new(&Lang { name: "swift-modules", ..SWIFT });
+    std::fs::create_dir_all(s.repo.join(".build/arm64-apple-macosx/debug/AOldTests.xctest")).unwrap();
+    s.ok(&["init"]);
+    let export = s.take().into_iter().find(|c| c.step == "xcrun llvm-cov").unwrap();
+    let binary = |t: &str| format!(".build/debug/{t}.xctest/Contents/MacOS/{t}");
+    assert_eq!(export.args[4..], [binary("ATests"), "-object".into(), binary("BTests")], "{:?}", export.args);
 }
 
 /// A change's mutants of the Xcode sample's real list (the Swift sample's

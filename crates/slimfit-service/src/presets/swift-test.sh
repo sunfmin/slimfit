@@ -7,10 +7,24 @@
 # shell's `times` after it, less what a process that runs no test spends, is
 # its CPU time ({TEST_CPU}, ADR 0010).
 swift test --parallel --num-workers 1 --enable-code-coverage --xunit-output "$SLIMFIT_OUT/xunit.xml"; rc=$?
-# .build/debug is a symlink, so find needs the trailing slash.
-bundle=$(find {SWIFT_DEBUG}/ -maxdepth 1 -name '*.xctest' | head -1)
-xcrun llvm-cov export -format=lcov -instr-profile={SWIFT_PROFDATA} \
-  "$bundle/Contents/MacOS/$(basename "$bundle" .xctest)" > "$SLIMFIT_OUT/lcov.info"
+# The test bundles, by name: SwiftPM builds one a test target, or one for all.
+# It leaves a removed target's in place, whose old lines would be measured, so
+# only those the package names count. .build/debug is a symlink, so find needs
+# the trailing slash.
+bundles=$(swift package describe --type text | awk '
+  /^ *Name: / { sub(/^ *Name: /, ""); name = $0 }
+  /^ *Type: test$/ { print name }' |
+  while IFS= read -r b; do [ ! -d "{SWIFT_DEBUG}/$b.xctest" ] || printf '%s\n' "$b"; done)
+[ -n "$bundles" ] || bundles=$(basename "$(find {SWIFT_DEBUG}/ -maxdepth 1 -name '*.xctest' | head -1)" .xctest)
+# The run's one profile, over every bundle's binary.
+set --
+while IFS= read -r b; do
+  exe="{SWIFT_DEBUG}/$b.xctest/Contents/MacOS/$b"
+  if [ $# -eq 0 ]; then set -- "$exe"; else set -- "$@" -object "$exe"; fi
+done <<BUNDLES
+$bundles
+BUNDLES
+xcrun llvm-cov export -format=lcov -instr-profile={SWIFT_PROFDATA} "$@" > "$SLIMFIT_OUT/lcov.info"
 
 # After a red run SwiftPM leaves no profile to measure by: no test runs again.
 [ $rc = 0 ] || exit $rc
@@ -43,15 +57,14 @@ case $1 in
 esac
 RUN
 # A library, a bundle and a test a line, the test left out in three of each
-# library and bundle. SwiftPM builds a bundle a test module, or one for all.
-find {SWIFT_DEBUG}/ -maxdepth 1 -name '*.xctest' | while IFS= read -r b; do
-  b=$(basename "$b" .xctest)
+# library and bundle.
+printf '%s\n' "$bundles" | while IFS= read -r b; do
   sh "$ALONE/run.sh" list "$b" 2>> "$ALONE/list.log" | sort -u | sed "s/^/testing	$b	/"
 done > "$ALONE/tests.txt"
 [ -s "$ALONE/tests.txt" ] || exit 0
 sed -n 's/.*<testcase classname="\([^".]*\)\([^"]*\)" name="\([^"]*\)".*/\1	\1\2\/\3/p' "$SLIMFIT_OUT/xunit.xml" |
   while IFS='	' read -r b test; do
-    [ -d "{SWIFT_DEBUG}/$b.xctest" ] || b=$(basename "$bundle" .xctest)
+    [ -d "{SWIFT_DEBUG}/$b.xctest" ] || b=$(printf '%s\n' "$bundles" | head -1)
     printf 'xctest\t%s\t%s\n' "$b" "$test"
   done >> "$ALONE/tests.txt"
 cut -f 1,2 "$ALONE/tests.txt" | sort -u | sed 's/$/	/;p;p' > "$ALONE/idle.txt"

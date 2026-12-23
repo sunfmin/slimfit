@@ -1025,12 +1025,23 @@ fn mutator(args: &[String], dir: &Path, reports: &Path, outcomes: &str) -> Resul
 }
 
 /// `swift test`: XCTest's xunit at the path given, swift-testing's beside
-/// it, and the build a coverage export reads: the test bundle and the
-/// profile, under `.build/debug`, a symlink as SwiftPM makes it.
+/// it, and the build a coverage export reads: a test bundle for each test
+/// target (a directory of `Tests`) and the one profile of them all, under
+/// `.build/debug`, a symlink as SwiftPM makes it.
 /// `swift build --build-tests` (the build) writes nothing.
+/// `swift package describe --type text`: each target's name, then its type.
 fn swift(sub: &str, args: &[String], dir: &Path) -> Result<Work, Refusal> {
     if sub == "build" {
         has(args, "--build-tests")?;
+        return Ok(Work::default());
+    }
+    let targets = std::fs::read_dir(dir.join("Tests")).unwrap();
+    let mut targets: Vec<String> = targets.map(|t| t.unwrap().file_name().into_string().unwrap()).collect();
+    targets.sort();
+    if args == ["package", "describe", "--type", "text"] {
+        println!("Name: Standin\nTargets:");
+        targets.iter().for_each(|t| println!("    Name: {t}\n    Type: test\n    C99name: {t}\n"));
+        println!("    Name: Lib\n    Type: library");
         return Ok(Work::default());
     }
     sub_is(sub, "test")?;
@@ -1041,9 +1052,9 @@ fn swift(sub: &str, args: &[String], dir: &Path) -> Result<Work, Refusal> {
     let build = dir.join(".build");
     let prepare: Box<dyn FnOnce()> = Box::new(move || {
         let real = build.join("arm64-apple-macosx/debug");
-        let bundle = real.join("StandinPackageTests.xctest/Contents/MacOS");
-        std::fs::create_dir_all(&bundle).unwrap();
-        std::fs::write(bundle.join("StandinPackageTests"), "").unwrap();
+        for target in targets {
+            empty(real.join(format!("{target}.xctest/Contents/MacOS/{target}")))();
+        }
         std::fs::create_dir_all(real.join("codecov")).unwrap();
         std::fs::write(real.join("codecov/default.profdata"), "").unwrap();
         let link = build.join("debug");
@@ -1096,8 +1107,8 @@ fn swift_helper(args: &[String], dir: &Path) -> Result<Work, Refusal> {
     Ok(Work::default())
 }
 
-/// `xcrun llvm-cov export -format=lcov -instr-profile=<p> <binary>`: the
-/// LCOV on stdout, when the profile and the binary exist.
+/// `xcrun llvm-cov export -format=lcov -instr-profile=<p> <binary> [-object
+/// <binary>]...`: the LCOV on stdout, when the profile and each binary exist.
 /// `xcrun xcresulttool get test-results tests --compact --path <bundle>`:
 /// the tests' JSON on stdout, when the result bundle exists.
 /// `xcrun -f swift`: the path of a toolchain's `swift` beside the state, with
@@ -1137,8 +1148,11 @@ fn xcrun(args: &[String], dir: &Path, reports: &Path, home: &Path) -> Result<Wor
     }
     has(args, "-format=lcov")?;
     let profile = need(args, "-instr-profile")?;
-    let binary = args.last().filter(|a| !a.starts_with('-')).ok_or("no binary")?;
-    for p in [&profile, binary] {
+    let binaries: Vec<&String> = args[2..].iter().filter(|a| !a.starts_with('-')).collect();
+    if binaries.is_empty() {
+        return Err("no binary".into());
+    }
+    for p in [&profile].into_iter().chain(binaries) {
         if !dir.join(p).is_file() {
             return Err(format!("{p}: no such file"));
         }

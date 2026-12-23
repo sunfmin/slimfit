@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<testsuites>
+<testsuite name="TestResults" errors="0" tests="2" failures="0" time="0.181108292">
+<testcase classname="BTests.ThirdTests" name="testThird" time="0.09566875">
+</testcase>
+<testcase classname="ATests.HalfTests" name="testHalf" time="0.085439542">
+</testcase>
+</testsuite>
+</testsuites>
