@@ -1,0 +1,86 @@
+{
+  "after": ".slimfit/rethink/113605551c6a177e.json",
+  "reviewer": "claude-code:a6deff9a-428a-4f52-ac89-aec31115e93e:opus",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "Call path: src/cli.rs Cmd::Next -> slimfit_core::Command::Next -> run in crates/slimfit-service/src/lib.rs:206 -> tasks::next -> TaskList::answer. The list is sorted by TaskKind at tasks.rs:162. next computes counts and candidates on the full list, and cap(list) follows at line 132.",
+      "cost": "A reader must learn that the TaskKind declaration order is also the priority order, and that the listing is capped separately from the counts. tasks::next takes six arguments, but it has one production caller.",
+      "value": "FailingTest is the first variant, so failures lead across suites. Counts are taken before the cap, so shortening the list hides no work within the kinds asked for. Tasks are derived on each call from the measurement, git and the committed records. A crash therefore leaves no backlog to repair, and finished work disappears when it is measured again. Kept verdicts stop a settled proposal from returning until its facts change. Deleting the module would lose the shared order, the evidence, the steps and the kept-verdict filtering, and each agent would have to rebuild them from raw reports.",
+      "alternative": "The blind design arrived at the same core: a derived list, failures first, a fixed order of kinds, totals before truncation and no stored queue. The existing code is better informed than the design, because kept verdicts stop repeated proposals, which the design did not provide for.",
+      "impact": "No change for users, JSON consumers or stored records.",
+      "verify": "Read tasks.rs:92-132 and 152-164 and the TaskKind order in request.rs:137-168. The test cap_keeps_the_first_few_of_each_kind_in_each_suite covers the cap. A useful addition would be a test through tasks::next that has more than five tasks of one kind plus a failing test, checking both the order and the counts.",
+      "counterexample": "I looked for a way the cap could hide work or an improvement could precede a failure. The cap filters after the counts are made, and the sort is on the enum with FailingTest first, so neither happens in an unfiltered list. A --kind filter does hide other kinds; that is a separate finding."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Scenario: slimfit next --kind uncovered when no uncovered task exists but a test fails. tasks.rs:97 applies list.retain for the kind before the counts at line 98 and before list.is_empty() at line 122.",
+      "cost": "The answer has a null task, empty counts and a next that says 'nothing left to do'. If mutants were measured, it says 'the codebase is at its fittest by these measures', even with a failing test. An agent working through one kind can stop on a false statement, and nothing in the answer reveals the other kinds.",
+      "value": "Keep the --kind filter: help text and fixes across the tool direct agents to it. Keep the distinction between an empty list with mutants measured and one without.",
+      "alternative": "The blind design computes totals before any narrowing of the view. The smallest change here is wording: when a kind was given and its list is empty, say that no task of that kind is left and to run slimfit next for the rest. Counting every kind before the filter would say more, but it changes what counts means.",
+      "impact": "User-visible change, for the user to decide. The wording-only fix changes the next string for filtered empty lists and leaves the JSON keys alone. Changing counts to cover all kinds would be a compatibility break for consumers that read it as filtered.",
+      "verify": "Call tasks::next with a measurement holding one failing test, with_mutants true and kind Some(TaskKind::Uncovered), then inspect answer(false)[\"next\"]. The existing test an_empty_list_is_the_fittest_only_with_mutants_measured passes None for the kind, so it does not cover this case.",
+      "counterexample": "The filter was requested, so counts limited to that kind can be defended as the answer to the question asked. That defence does not cover the sentence about the whole codebase. Unfiltered calls are unaffected."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Call path: tasks::next -> all (tasks.rs:152) -> landing::hold and pick_mutants -> measure::candidates (tasks.rs:198). all runs before the --kind filter at line 97. The help at src/cli.rs:159 says that when a change removes tests, the first listing also measures the tree it starts from.",
+      "cost": "Whenever a change owes a mutants record, next builds the candidate listing even if a failing test will be the task shown, or if --kind asks for something else. That can mean the mutation tool's listing and, after a test removal, one more instrumented test run with a cold build. This conflicts with the brief's rule against extra tests to rank work. Because the call uses ?, a broken listing tool also makes next refuse entirely, which hides a failing test that was already measured.",
+      "value": "A pick-mutants task that arrives with its candidates and removed tests can be handed straight to a second agent. The base measurement is cached in .slimfit/out/before.json, so repeated calls for the same start and suites reuse it.",
+      "alternative": "The blind design reads only existing measurements, and turns an unavailable source into an 'unknown' entry beside the other tasks. The existing code could move partway: skip pick_mutants when --kind excludes it, and turn a listing error into a note plus a task without candidates. held.unrecorded already determines that the task exists and how many there are, so the listing is needed only for its evidence.",
+      "impact": "Skipping the listing for an unrelated --kind keeps the same tasks and only removes cost and unrelated refusals. Reporting a listing error as a note is a user-visible change from exit 2 to an answer, so the user should decide it. No stored data needs migration.",
+      "verify": "On a branch that adds a source line and has no record, make the mutation tool unavailable, keep a cached measurement with a failing test, and run slimfit next and slimfit next --kind failing-test. By the code, both reach measure::candidates and refuse. The stand-in harness in tests/standins.rs can record which tools ran.",
+      "counterexample": "For an unfiltered call whose first task is pick-mutants, the listing is needed work and deferring it saves nothing. A refusal also makes a broken mutation tool hard to ignore, while a note can be overlooked. Skipping by kind has neither drawback."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "TaskKind::accept in crates/slimfit-core/src/request.rs:172 returns 'slimfit check' for every kind, and accepts() at line 179 removes duplicates from that constant. Each Task carries it as accept.",
+      "cost": "The field is described as the command that must pass after the task is done, but for several kinds it can pass with nothing done. src/cli.rs:208 says check fails only on failures, survived_mutants, unrecorded_mutants and unrecorded_growth. An untouched uncovered, slow-test, redundant-test, rising-trend, deepen or rethink task can therefore be 'accepted'. An idle worker that trusts the field can report false completion. The per-kind method and the deduplication also suggest a variation that does not exist.",
+      "value": "One acceptance command is easy to learn, and it does protect against regressions. For failing-test, pick-mutants and justify-growth it checks the condition that created the task. The accept key is part of the task format.",
+      "alternative": "The blind design gives each action a verification that shows its own finding is resolved. The existing tool already has that evidence: after the change, the task should be absent from slimfit next --all --kind <kind>. The cheapest repair is to describe accept as the regression check and state in the help or the steps that the task leaving the list shows completion. Separately, accept and accepts could become one constant.",
+      "impact": "User-visible help or steps text would change, for the user to decide. Keeping the accept key and its value preserves compatibility. Changing the command itself could break automation that runs it, so I do not recommend that. Replacing the methods with a constant is internal to the workspace but touches the public slimfit-core API.",
+      "verify": "Take a tree whose only task is uncovered and whose check passes. Run slimfit check without editing, then slimfit next --all --kind uncovered: the check should exit 0 and the task should still be listed. Compare the bounds in the Bound documentation in request.rs:195-217.",
+      "counterexample": "Absence from the list is not a perfect test either. A redundant test may be merged into a new candidate, a deepen task can take several commits, and --all caps the list, so a task can be missing because it was not shown. This argues for clearer wording over a new automatic verdict."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Scenario: slimfit next --all while a suite has a failing test. The failing-test steps at tasks.rs:184 say 'Nothing else is measured honestly until every test passes', but all() still adds uncovered, redundant, slow and other tasks from the same measurement, and the notes do not mention it.",
+      "cost": "A coordinator handing the --all batch to idle workers gives out tasks that the first task says are unreliable. A test that fails early may leave lines uncovered or look like a subset of another test, so a worker could add a needless test or remove a useful one. The warning sits inside one task's steps, where workers given the other tasks will not see it.",
+      "value": "Failures are correctly first, so plain next is safe for a single agent. Listing the rest keeps the full amount of outstanding work visible.",
+      "alternative": "The blind design also put failures first and listed the rest, so it has the same weakness. A list-level note naming each suite with failing tests, and saying that its coverage and timing tasks are provisional, would fix both with little new to learn.",
+      "impact": "User-visible but additive: one more entry in the existing notes array while a suite is failing. No keys, ordering or records change. Automation that treats any note as an error would notice it, so the user should decide.",
+      "verify": "Build a SuiteMeasurement with a failing test and an untested span of two or more lines, call tasks::next, and inspect answer(true). By the code, both tasks appear and no note connects them.",
+      "counterexample": "Withholding all other tasks would be worse: one flaky or long-lived failure would stop unrelated work, including tasks in other suites and deepen tasks, which come from git history. That is why I suggest a note and not suppression."
+    },
+    {
+      "verdict": "keep",
+      "reference": "The batch interface: TaskList::answer(true) with cap, LISTED_PER_KIND = 5 and LISTED_DEEPEN = 3 (tasks.rs:50-72). Its in-repo automation caller is the [idle] tasks line in factorium.toml, which runs slimfit next --all.",
+      "cost": "A caller cannot ask for exactly N tasks, and the batch grows with the number of suites and kinds. Tasks carry no explicit id, and an uncovered summary contains line numbers that move, so a consumer must do its own matching between runs.",
+      "value": "The cap per kind and suite gives a varied batch, so many failures or uncovered spans cannot crowd out every other kind. One boolean is simpler than a set of paging options, and slimfit stays free of worker assignment state.",
+      "alternative": "The blind design proposed --limit, --exclude and stable ids. Of the callers in this repository, none passes a worker count or a list of assigned tasks, so adding them now would add concepts without a demonstrated user. A global limit would also lose the variety that the current cap provides.",
+      "impact": "No change now. If duplicates are shown to occur, an additive id field would be the smallest compatible step, and the user should decide on it then.",
+      "verify": "Search the repository for callers of next --all, then compare the tasks filed by several consecutive idle runs for duplicates. Repeated filings of one finding would overturn this verdict.",
+      "counterexample": "This would be the wrong choice if two coordinators often take the same task, or if repeated idle runs file duplicates after line numbers move. The code that consumes the idle output is outside this repository, so I could not check either case."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The retired flag: Command::Next.sample in request.rs:30, --sample in src/cli.rs:176-178, the sample.is_some() branch at lib.rs:213, TaskList::sample_moved and SAMPLE_MOVED in tasks.rs:136-139 and 877-880.",
+      "cost": "An option that does nothing takes up a request field, a CLI flag, a method that mutates the finished list, a constant, a test and several help passages. Every reader of next must learn about it only to find that it is ignored.",
+      "value": "It keeps older idle lines such as slimfit next --all --sample 5 working and tells their owners where sampling moved. src/help/factorium.md point 5 explicitly promises that such a line runs unchanged, and failing an unattended job would be a poor way to announce the move.",
+      "alternative": "The blind design had no such option, because it knew nothing of earlier callers. Without the flag, TaskList would be built once and only answered. A middle course is to remove it at a chosen release and refuse it with a fix, as the CLI already does for next --all-mutants.",
+      "impact": "Removal is a compatibility break in the CLI and withdraws a documented promise, so it needs the user's decision. Affected callers would delete --sample from their idle line. Keeping the flag costs little at run time.",
+      "verify": "Search the factorium.toml files of the repositories that use slimfit for 'next' with '--sample'. If none has it, removal is low risk. The assertion on SAMPLE_MOVED at lib.rs:1693 covers today's behaviour.",
+      "counterexample": "This repository's own factorium.toml no longer passes --sample, which suggests the flag may be unused, but other repositories cannot be seen from here. A single unattended caller elsewhere would make immediate removal harmful."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Module depth of tasks.rs beyond the declared interface. keep.rs calls tasks::level, tasks::churn, tasks::source_suite and TREND_METRICS, and the report command calls tasks::trends (lib.rs:381). The trend code, Landed through rising, spans about tasks.rs:574-799.",
+      "cost": "The stated interface is next and answer, but the file also owns how landing history is read, how medians and noise are computed, and what level a keep accepts. Someone changing the task list must read past a separate subject, and report and keep depend on a module named for tasks to get trend facts.",
+      "value": "The trend rule lives once: rising, trends and level all use landed and Read, so the task, the report and the kept level agree. That single source must survive any move. Keeping each kind's evidence and steps beside its detection also makes a task easy to check.",
+      "alternative": "The blind design separates reading and deriving facts from ordering and presenting actions. Applied narrowly, a trend module would own Landed, Landings, Read, level and trends, and tasks.rs would keep only the wording of the rising-trend task. I would not split every kind into its own file, since that would spread one concept over many shallow modules.",
+      "impact": "No user-visible change, JSON change or migration if done as a pure move. It would still need the repository's usual mutant record and gate, so the user should decide whether the clearer boundary is worth that effort.",
+      "verify": "Search for 'tasks::' in crates/slimfit-service/src to confirm the outside callers. Then check in git history how often the trend section changes separately from the rest of tasks.rs. Frequent separate changes support the move; rare ones support leaving it.",
+      "counterexample": "Moving code does not remove a concept, and it costs import and test changes. If trend rules rarely change apart from task wording, the single file is cheaper. The redundant-test analysis is larger still, but its functions are private and have no outside caller, so size alone does not justify moving it."
+    }
+  ]
+}

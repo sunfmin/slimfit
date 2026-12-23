@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10431,
-      "test_lines": 9805,
-      "tests": 220,
+      "prod_lines": 10432,
+      "test_lines": 9798,
+      "tests": 219,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6964,
+      "covered_lines": 6968,
       "uncovered_lines": 39
     }
   },
@@ -629,6 +629,60 @@
       "seconds": 3.112,
       "suite_seconds": 65.269,
       "reason": "Its time is ~35 real slimfit commands over a real git repo, ~90ms each in the git reads that open a session (check --growth, which measures nothing, costs what check does): each asserts a distinct state of the growth rule (under, past, paid by a deletion, invalid record, as-is, cut, committed) or a refusal of record-growth, so fewer commands would test less."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::rethink_follows_the_problem_across_landings",
+      "hash": "6aae1043501f1491",
+      "reason": "No assertion maps: it checks rethink scopes, their facts, the blind design, comparison, retries and refusals, over three declared scopes and commits that change their files. nothing_to_do_is_an_answer checks what an idle ratchet, next and check answer, in a repo that must have no such task."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::growth_is_taken_against_the_proving_tip",
+      "hash": "7dd498705636ec95",
+      "reason": "It checks which ref a change is taken against (proving ahead of the default branch, merged, promoted, stale or gone) by the lines charged, 9, 0 or 54, under the default allowance and no mutants_target. a_landing_owes_its_growth_while_proving_is_main sets both, with proving at main, so the setups conflict: its allowance of 4 would make this one's 9 lines due."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_landing_owes_its_growth_while_proving_is_main",
+      "hash": "50c8e6fe18fd0b2d",
+      "reason": "It checks a merged landing owes a growth record while proving is main, to plain check and to --target proving, and not to --target origin/main. code_from_before_the_rule_is_not_charged checks where mutants_from moves a landing's start, on a branch with a target of its own and no remote refs: no assertion maps and the setups conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_sample_draws_the_twin_of_a_pick",
+      "hash": "6e872839021e909e",
+      "reason": "It checks which of two mutants alike in one function a sample leaves out, as the picked line moves and is rewritten, over an edited listing. a_sample_runs_only_at_a_promotion_and_skips_suites_that_cannot_pick checks refusals and a second suite that cannot pick, whose note would break this one's assertions that there is none."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::t::mutants_alike_but_for_their_column_get_their_own_outcomes",
+      "hash": "4b2502177d5c9b3d",
+      "reason": "It checks two mutants alike but for their column each get their own outcome, as picks and in a sample, whichever is reported first, over a fake tool's outcomes. a_suites_setup_puts_its_own_tools_first checks which PATH each command sees, and asserts no outcome; both replace the setup line and the mutants command, each its own way, so the setups conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::formats::tests::t::junit_says_a_failures_message_and_the_output_captured",
+      "hash": "9221291155174e43",
+      "reason": "It pins, on inline XML, a failure with a message and no text (Swift's), an error with its stderr, and a passing test that says nothing. a_nextest_failure_is_said_once reads nextest's real report, which holds none of the three, and a real report is not edited to hold them."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::formats::tests::t::moon_test_reads_each_line_and_skips_messages",
+      "hash": "6186754a417387e9",
+      "reason": "It pins the ids, verdicts and words read from moon's lines, a name holding quotes and \") ok\" among them. The stand-ins walk runs these lines on the way to a whole preset's answers and asserts none of that, and at 0.01 of its time a merge would save nothing and hide which reader broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::tests::plans_each_listed_functions_tests",
+      "hash": "3debdd4ff6545262",
+      "reason": "It asserts the plan itself: each function's tests, an unknown and a const fn's as none, and each timeout, in 8 ms. The stand-ins walk only passes through plan() on its way to a preset's answers and asserts none of these."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::fixtures::a_nextest_failure_is_said_once",
+      "hash": "633e70e7b3f81c38",
+      "reason": "It reads nextest's real report, which says a panic three times, and asserts it is kept once with the test's stdout after it. junit_reads_outcomes_and_skips reads inline XML with no repeated words or captured output, so neither assertion maps."
     }
   ],
   "kept_files": [
@@ -823,6 +877,30 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Deep enough for what it is: each command as data, the Request/Answer every command is parsed into and answered as (handle(Request) -> Answer). A new command or flag lands here by design, so its churn is the CLI's growth; its types hold no logic to deepen, and the help is generated from them, one home."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/select.rs",
+      "prod_lines": 437,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Already deep: measure/mutants.rs asks for a plan, drawn mutants, a real tool and what failed or was barred unmutated, and lib.rs for the shim; finding the applied mutant, choosing its tests, the filtersets, timeouts and nextest's report stay behind those. Judging unmutated runs, memory, and Go's and MoonBit's shims are submodules already. Moving the sample's Budget out would move lines and leave the interface as it is."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/formats/tests.rs",
+      "prod_lines": 208,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Already deep: read(format, texts) answers every format's tests in one shape, with failing tests' words clipped in one place; junit and moon_tests are public only for the callers that need the binary's name or the line. Each reader is private and one per format, and its churn was new formats and one feature, what a failing test said."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/rethink/discover.rs",
+      "prod_lines": 143,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep: rethink.rs asks tasks() for the discovered scopes and MoonBit's sampling asks has_scenario(); reading the prose contract, matching the called function to covered lines, dropping duplicates and declared scopes, and the notes on what was skipped are private. What differs by language is asked of the language readers, and its churn built the feature."
     }
   ],
   "kept_spans": [
@@ -852,6 +930,24 @@
       "function": "scenarios",
       "hash": "2fe854ef81bb19be",
       "reason": "The skip of a MoonBit scenario whose isolated rerun did not pass with coverage runs only after a real moon test process exits: isolated() spawns the suite's test command, so no fast in-process test reaches it, and only the real-moon fixture (tests/moonbit_rethink.py under e2e.sh) can assert the reason it records"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/doctor.rs",
+      "start": 193,
+      "end": 195,
+      "function": "tool",
+      "hash": "ce948dca22fb34a4",
+      "reason": "tool() is a const fn called only to build the static TOOLS table, so it is evaluated by the compiler and no run of the program can execute it. A test calling it at run time would only run it: what it decides, the table's rows, is asserted by the doctor tests that read TOOLS."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/select.rs",
+      "start": 560,
+      "end": 562,
+      "function": "stand_in (closure)",
+      "hash": "fd688799d5e08501",
+      "reason": "The shim's last word when the real go or moon cannot be started at all: it prints why and ends the process with 101, inside a function that never returns. It runs only in the shim's own process, so an in-process test cannot assert it, and a test that spawns the shim is no fast one."
     }
   ],
   "kept_levels": [
@@ -877,8 +973,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 71,
-      "test_seconds": 67.178
+      "uncovered_lines": 69,
+      "test_seconds": 82.555
     }
   }
 }

@@ -268,11 +268,15 @@ mod t {
         assert_eq!(said, ["1 is not 2", "left: 2\nprinted", "no way on\nits own", ""]);
     }
 
-    /// A failing test's words and its failing subtests', not a passing
-    /// one's, another test's or the runner's.
+    /// Top-level tests only, each with its own time. A failing one says its
+    /// words and its failing subtests', not a passing one's, another test's
+    /// or the runner's.
     #[test]
-    fn go_json_says_what_a_failing_test_and_its_subtests_said() {
-        let j = r#"{"Action":"output","Package":"p","Test":"TestF","Output":"=== RUN   TestF\n"}
+    fn go_json_keeps_top_level_tests_and_what_a_failing_one_said() {
+        let j = r#"{"Action":"run","Package":"p","Test":"TestA"}
+{"Action":"pass","Package":"p","Test":"TestA/sub","Elapsed":0.1}
+{"Action":"pass","Package":"p","Test":"TestA","Elapsed":0.2}
+{"Action":"output","Package":"p","Test":"TestF","Output":"=== RUN   TestF\n"}
 {"Action":"output","Package":"p","Test":"TestF","Output":"    a_test.go:3: logged\n"}
 {"Action":"output","Package":"p","Test":"TestF/bad","Output":"    a_test.go:4: got 2, want 3\n"}
 {"Action":"fail","Package":"p","Test":"TestF/bad","Elapsed":0}
@@ -280,23 +284,12 @@ mod t {
 {"Action":"pass","Package":"p","Test":"TestF/good","Elapsed":0}
 {"Action":"output","Package":"p","Test":"TestF2","Output":"    a_test.go:9: another\n"}
 {"Action":"output","Package":"q","Test":"TestF","Output":"    b_test.go:9: elsewhere\n"}
-{"Action":"fail","Package":"p","Test":"TestF","Elapsed":0}"#;
+{"Action":"fail","Package":"p","Test":"TestF","Elapsed":0}
+{"Action":"pass","Package":"p","Elapsed":0.3}"#;
         let t = read(TestsFormat::GoTestJson, &[j.into()]).unwrap();
-        assert_eq!(t.len(), 1);
-        assert_eq!(t[0].said, "    a_test.go:3: logged\n    a_test.go:4: got 2, want 3");
-    }
-
-    #[test]
-    fn go_json_keeps_top_level_tests() {
-        let j = r#"{"Action":"run","Package":"m/p","Test":"TestA"}
-{"Action":"pass","Package":"m/p","Test":"TestA/sub","Elapsed":0.1}
-{"Action":"pass","Package":"m/p","Test":"TestA","Elapsed":0.2}
-{"Action":"fail","Package":"m/p","Test":"TestB","Elapsed":0}
-{"Action":"pass","Package":"m/p","Elapsed":0.3}"#;
-        let t = read(TestsFormat::GoTestJson, &[j.into()]).unwrap();
-        assert_eq!(t.len(), 2);
-        assert!(t[0].passed && t[0].id == "m/p::TestA" && t[0].seconds == 0.2);
-        assert!(!t[1].passed);
+        let ran: Vec<_> = t.iter().map(|t| (t.id.as_str(), t.seconds, t.passed)).collect();
+        assert_eq!(ran, [("p::TestA", 0.2, true), ("p::TestF", 0.0, false)]);
+        assert_eq!(t[1].said, "    a_test.go:3: logged\n    a_test.go:4: got 2, want 3");
     }
 
     #[test]
