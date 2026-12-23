@@ -53,8 +53,9 @@ pub type Lines = BTreeMap<String, BTreeMap<u32, String>>;
 /// caller names them: the gate holds only that they differ.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Record {
-    /// The working tree the record was made of: two branches' records
-    /// differ, and so do their names.
+    /// The working tree the record was made of (`git::Worktree::key`: its
+    /// commit, `+` and a hash): two branches' records differ, and so do
+    /// their names.
     #[serde(default)]
     pub tree: String,
     /// The agent that picked: an opaque id its caller gives (a session id,
@@ -92,6 +93,15 @@ impl Record {
     /// read is not refused, it just does not count.
     pub fn counts(text: &str) -> bool {
         serde_json::from_str::<Record>(text).is_ok_and(|r| r.picked_by_another())
+    }
+
+    /// Whether a record file's `text` may be of the range whose oldest
+    /// landing is `first`: the commit of its tree holds that landing. One
+    /// that names no commit `repo` has is taken for the range's.
+    fn of_range(repo: &Path, text: &str, first: &str) -> bool {
+        let tree = serde_json::from_str::<Record>(text).unwrap_or_default().tree;
+        let commit = tree.split('+').next().unwrap_or_default();
+        git::is_ancestor(repo, first, commit) || !git::has_commit(repo, commit)
     }
 
     /// The picks `m` ran, in a record to complete with [`Record::signed`].
@@ -657,7 +667,8 @@ pub struct Held {
     pub from: String,
     /// The source lines it adds in suites whose mutants can be picked.
     pub lines: usize,
-    /// The records of picked mutants it adds.
+    /// The records of picked mutants it adds; of a range `mutants_target`
+    /// holds, only those made of it (`Record::of_range`).
     pub records: Vec<String>,
     /// Per suite whose mutants can be picked, the tests it removes
     /// (`file:line: name`, where it starts).
@@ -720,7 +731,8 @@ impl Held {
 /// What a [`Held`] prints, as the command pages name it.
 pub const HELD_HELP: &str = "`target` (the branch it lands on), `from` (HEAD's merge base with it, or the baseline's cut \
      point, mutants_from, when that is later), `lines` (the source lines the change adds whose mutants can be \
-     picked), `records` (the records of picked mutants it adds, in .slimfit/mutants/), `removed_tests` (per suite \
+     picked), `records` (the records of picked mutants it adds, in .slimfit/mutants/; of a range taken against [check] mutants_target, only \
+     those made of a tree that holds a landing of it), `removed_tests` (per suite \
      whose mutants can be picked, the tests it removes, each as file:line: name where the change starts; absent when \
      none), `growth` (the source lines it \
      adds net, in all suites: in the files it touches, their lines now less their lines where the change starts), `growth_records` (the \
@@ -744,14 +756,21 @@ pub fn hold(repo: &Path, cfg: &Config, tree: &Tree, picked: bool) -> Result<Opti
     let added_in = |dir: &str| -> Vec<String> {
         l.added.keys().filter(|f| f.starts_with(&format!("{dir}/")) && f.ends_with(".json")).cloned().collect()
     };
-    let (records, growth_records) = (added_in(DIR), added_in(crate::growth::DIR));
+    let (mut records, growth_records) = (added_in(DIR), added_in(crate::growth::DIR));
     // A record that does not read names no picker (nor reviewer): the gate does not refuse it, it just does not count.
     let text = |f: &String| crate::records::read(repo, f).unwrap_or_default();
     let named = |f: &String| Record::counts(&text(f));
     let reviewed = |f: &String| crate::growth::Record::read(&text(f)).is_some();
+    // A range taken against `mutants_target` spans landings: each held its own growth, and the record of the
+    // range before may be among what they add.
+    let range = cfg.check.mutants_target.as_ref() == Some(&l.target);
+    if range
+        && !records.is_empty()
+        && let Some(first) = git::first_landing(repo, &l.from)?
+    {
+        records.retain(|f| Record::of_range(repo, &text(f), &first));
+    }
     let held = picked || records.iter().any(named) || !cfg.check.holds_mutants(&l.target);
-    // A range taken against `mutants_target` spans landings, each of which held its own growth.
-    let growth_held = cfg.check.mutants_target.as_ref().is_none_or(|t| *t != l.target);
     let grown = crate::growth::grown(repo, cfg, tree, l)?;
     let removed_tests: BTreeMap<String, Vec<String>> = removed::of(repo, cfg, tree, l)?
         .into_iter()
@@ -779,7 +798,7 @@ pub fn hold(repo: &Path, cfg: &Config, tree: &Tree, picked: bool) -> Result<Opti
         growth_reviewed: growth_records.iter().any(reviewed),
         growth_records,
         mutants_held_at: cfg.check.mutants_target.clone().filter(|t| *t != l.target),
-        growth_held,
+        growth_held: !range,
         grown,
         added: l.added.clone(),
         unrecorded,
