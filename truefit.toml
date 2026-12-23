@@ -85,9 +85,15 @@ source = "docs/adr/0010-test-seconds-is-cpu-time.md:27"
 check = ["test a_test_run_inside_mutants_neither_checks_nor_moves_test_seconds"]
 
 [[promise]]
+name = "a-sample-leaves-out-the-mutant-picked"
+says = "The one picked, not its look-alikes"
+source = "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md:11"
+check = ["test a_sample_draws_the_twin_of_a_pick"]
+
+[[promise]]
 name = "a-sample-is-never-a-bound"
 says = "Never a bound."
-source = "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md:14"
+source = "docs/adr/0011-an-unbiased-sample-out-of-the-loop.md:15"
 check = ["test a_promotion_samples_its_range_and_records_it_with_its_picks"]
 
 [[promise]]
