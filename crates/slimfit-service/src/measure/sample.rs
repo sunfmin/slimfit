@@ -6,6 +6,7 @@
 //! holds it: `check --sample` runs it, `ratchet` records it.
 
 use super::mutants::{Listed, Stop, list_suite, mutate_picks, stops};
+use super::removed::Moves;
 use super::{OUT, Run, Scratch};
 use crate::config::Config;
 use crate::git;
@@ -32,8 +33,8 @@ pub const DRAWN: usize = 2;
 pub const COST: &str = "a sample of 5, drawn from 574 mutants of 7 days of changes, took 38.5s wall and 115s CPU (user + sys), its test run included, on a host at load 6-11: one cargo-mutants run of the 10 drawn built 8 (one did not build, 2 more than the sample kept) and skipped 2";
 
 /// A sample: the tip it was drawn at (its seed), the changes it was drawn
-/// from, how many mutants they held that no record picked, and each drawn
-/// mutant's outcome, per suite.
+/// from, how many mutants of them it was drawn from, and each drawn mutant's
+/// outcome, per suite.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Sample {
     pub tip: String,
@@ -48,7 +49,7 @@ pub struct Sample {
 
 /// What a [`Sample`] prints, as the command pages name it.
 pub const SAMPLE_HELP: &str = "`tip` (the commit it was drawn at, which seeds the draw), `from` (the commit the \
-     changes it was drawn from start at), `pool` (the mutants of those changes no record picked) and `drawn` (per \
+     changes it was drawn from start at), `pool` (how many mutants of those changes it was drawn from: none picked, nor in doubt) and `drawn` (per \
      suite, each drawn mutant's `name`, `outcome` and `at`, its `<line>:<column>` counted from its function's first line), and, when there are any, `failing_unmutated` (per suite, as in `mutated`)";
 
 /// A drawn mutant and its outcome (`None`: the run reported none).
@@ -85,11 +86,13 @@ impl Sample {
 }
 
 /// A sample, the candidates of the mutants drawn, and those of them the
-/// baseline keeps as equivalent (suite, name): what the tasks need.
+/// baseline keeps as equivalent (suite, name): what the tasks need; and a
+/// note of the mutants it left out in doubt.
 pub struct Sampled {
     pub sample: Sample,
     pub candidates: Vec<(String, Candidate)>,
     pub equivalent: BTreeSet<(String, String)>,
+    pub in_doubt: Option<String>,
 }
 
 impl Sampled {
@@ -132,13 +135,12 @@ impl SplitMix {
 }
 
 /// The order mutants are drawn in from `pool` (suite, candidate) at `tip`:
-/// those `picked` names (wherever an edit since moved them) left out, the
-/// rest shuffled by a generator seeded by the tip alone. The same tip
-/// always draws the same; nobody can draw again for a better result.
-pub fn draw(pool: &[(String, Candidate)], picked: &BTreeSet<String>, tip: &str) -> Vec<(String, Candidate)> {
-    let picked: BTreeSet<String> = picked.iter().map(|n| unplaced(n)).collect();
+/// those `out` holds left out, the rest shuffled by a generator seeded by
+/// the tip alone. The same tip always draws the same; nobody can draw again
+/// for a better result.
+fn draw(pool: &[(String, Candidate)], out: &Excluded, tip: &str) -> Vec<(String, Candidate)> {
     let mut order: Vec<(String, Candidate)> =
-        pool.iter().filter(|(_, c)| !picked.contains(&unplaced(&c.name))).cloned().collect();
+        pool.iter().filter(|(s, c)| !out.0.contains_key(&(s.clone(), c.name.clone()))).cloned().collect();
     order.sort_by(|a, b| (&a.0, &a.1.name).cmp(&(&b.0, &b.1.name)));
     order.dedup_by(|a, b| a.0 == b.0 && a.1.name == b.1.name);
     let mut rng = SplitMix(u64::from_str_radix(&crate::test_shape::fnv(tip), 16).expect("a hash is hex"));
@@ -174,17 +176,71 @@ pub fn refuse_outside_promotion(repo: &Path, check: &crate::config::CheckConfig,
     }
 }
 
-/// The names the records added in `from` → `head` picked, and those `m`
-/// ran as picks: none of them is drawn.
-fn picked(repo: &Path, from: &str, head: &str, m: &Measurement) -> Result<BTreeSet<String>> {
-    let added =
-        git::run(repo, &["diff", "--name-only", "--diff-filter=A", "--no-renames", from, head, "--", landing::DIR])?;
-    let read = |path: &str| git::run(repo, &["show", &format!("{head}:{path}")]).ok();
-    let records = added.lines().filter(|p| p.ends_with(".json")).filter_map(read);
-    let records = records.filter_map(|t| serde_json::from_str::<Record>(&t).ok());
-    let recorded = records.flat_map(|r| r.picks.into_values().flatten().map(|p| p.name));
-    let running = super::mutants::picked(m).into_iter().map(String::from);
-    Ok(recorded.chain(running).collect())
+/// The mutants a draw leaves out, by suite and name: false for one picked,
+/// true for one in doubt, which may be a pick or its look-alike.
+#[derive(Default)]
+struct Excluded(BTreeMap<(String, String), bool>);
+
+impl Excluded {
+    /// What of `pool` the draw at `head` of landing `l` leaves out: the
+    /// picks `m` ran, by name, as `m` is of this tree; and the picks of the
+    /// records added in the range, each where its line is since the commit
+    /// that added its record. Where that line was rewritten, or holds no
+    /// such mutant now, any mutant of its file and change may be it: all
+    /// are in doubt. A pick whose code was `gone` by its record is none.
+    fn of(
+        repo: &Path,
+        l: &landing::Landing,
+        head: &str,
+        m: &Measurement,
+        pool: &[(String, Candidate)],
+    ) -> Result<Self> {
+        let named = |(suite, picks): (String, Vec<Pick>)| {
+            picks.into_iter().filter(|p| !p.gone).map(move |p| (suite.clone(), p.name))
+        };
+        let ran = m.suites.iter().filter_map(|s| Some((s.suite.clone(), s.mutated.as_ref()?.picks.clone())));
+        let mut out: BTreeMap<_, _> = ran.flat_map(named).map(|pick| (pick, false)).collect();
+        let files: BTreeSet<&String> = pool.iter().map(|(_, c)| &c.file).collect();
+        let files: Vec<String> = files.into_iter().cloned().collect();
+        let range = format!("{}..{head}", l.from);
+        let added =
+            ["log", "--format=%x00%H", "--name-only", "--diff-filter=A", "--no-renames", &range, "--", landing::DIR];
+        for entry in git::run(repo, &added)?.split('\0').skip(1) {
+            let (commit, paths) = entry.split_once('\n').unwrap_or((entry, ""));
+            let paths: Vec<String> = paths.lines().filter(|p| p.ends_with(".json")).map(String::from).collect();
+            let records = git::files_at(repo, commit, &paths)?.into_iter().flatten();
+            let records = records.filter_map(|t| serde_json::from_str::<Record>(&t).ok());
+            let picks: Vec<(String, String)> = records.flat_map(|r| r.picks).flat_map(named).collect();
+            if picks.is_empty() || files.is_empty() {
+                continue;
+            }
+            let moves = Moves::of(&git::diff(repo, commit, &l.to, ".", &files)?);
+            for (suite, pick) in picks {
+                let alike = pool.iter().filter(|(s, c)| *s == suite && unplaced(&c.name) == unplaced(&pick));
+                let is = |c: &Candidate| {
+                    (placed(&pick).zip(placed(&c.name)))
+                        .is_some_and(|(was, now)| was.2 == now.2 && moves.to(&c.file, was.1) == Some(now.1))
+                };
+                match alike.clone().find(|(_, c)| is(c)) {
+                    Some((_, c)) => _ = out.insert((suite, c.name.clone()), false),
+                    None => alike.for_each(|(s, c)| _ = out.entry((s.clone(), c.name.clone())).or_insert(true)),
+                }
+            }
+        }
+        Ok(Self(out))
+    }
+
+    /// The note that names the mutants left out in doubt, when there are any.
+    fn note(&self) -> Option<String> {
+        let doubted = self.0.iter().filter(|(_, in_doubt)| **in_doubt);
+        let names: Vec<String> = doubted.map(|((suite, name), _)| format!("{name} (suite {suite})")).collect();
+        (!names.is_empty()).then(|| {
+            format!(
+                "mutants left out of the draw, as each may be a recorded pick whose line was edited since: {}",
+                names.join("; ")
+            )
+        })
+    }
 }
 
 /// The cache of the last sample run, in `.slimfit/out/`: its `n` and the sample.
@@ -204,9 +260,9 @@ pub fn cached(repo: &Path, tree: &landing::Tree, cfg: &Config) -> Result<Option<
 }
 
 /// Draws `n` viable mutants of the change `tree` is taken against (a
-/// promotion's range, `--target`), none a record in it picked nor one `m`
-/// ran as a pick, and runs them as picks run, each with its function's
-/// tests, on `m`, this tree's test run. A drawn mutant that does not build
+/// promotion's range, `--target`), none that [`Excluded`] holds, and runs
+/// them as picks run, each with its function's tests, on `m`, this tree's
+/// test run. A drawn mutant that does not build
 /// is replaced by the next in the draw, among `n` × [`DRAWN`] run at once.
 /// Cached in `.slimfit/out/` per tip, range and `n`. The drawn mutants
 /// `kept` keeps as equivalent are marked so.
@@ -235,7 +291,8 @@ pub fn sample(
     // A mutant that cannot run without a field deletion beside it is not drawn.
     let pool: Vec<(String, Candidate)> =
         listed.iter().flat_map(|(s, l)| l.alone().into_iter().map(move |c| (s.clone(), c))).collect();
-    let order = draw(&pool, &picked(repo, &from, &head, m)?, &head);
+    let out = Excluded::of(repo, l, &head, m, &pool)?;
+    let order = draw(&pool, &out, &head);
     let cached: Option<(usize, Sample)> =
         std::fs::read_to_string(&cache).ok().and_then(|t| serde_json::from_str(&t).ok());
     let sample = match cached.filter(|(k, s)| *k == n && s.tip == head && s.from == from) {
@@ -259,7 +316,7 @@ pub fn sample(
     let candidates: Vec<(String, Candidate)> =
         order.iter().filter(|(s, c)| drawn.contains(&(s.as_str(), c.name.as_str()))).cloned().collect();
     let equivalent = equivalent(&candidates, kept, |s, c| within(tree, cfg, s, c));
-    Ok(Sampled { sample, candidates, equivalent })
+    Ok(Sampled { sample, candidates, equivalent, in_doubt: out.note() })
 }
 
 /// Where candidate `c` of `suite` is in its function, in `tree`.
@@ -358,25 +415,24 @@ mod t {
     }
 
     /// The draw is the tip's: the same tip draws the same mutants, whatever
-    /// order they were listed in; another tip draws another set. A name a
-    /// record picked is never drawn, though an edit above it has since moved it.
+    /// order they were listed in; another tip draws another set. A mutant
+    /// left out is never drawn.
     #[test]
     fn the_tip_seeds_the_draw_and_picked_names_are_never_drawn() {
         let p = pool(40);
-        let none = BTreeSet::new();
+        let none = Excluded::default();
         let a = names(&draw(&p, &none, "aaaa"), 5);
         let mut reversed = p.clone();
         reversed.reverse();
         assert_eq!(names(&draw(&reversed, &none, "aaaa"), 5), a);
         let b = names(&draw(&p, &none, "bbbb"), 5);
         assert_ne!(a.iter().collect::<BTreeSet<_>>(), b.iter().collect::<BTreeSet<_>>(), "{a:?} {b:?}");
-        // Every name drawn at "aaaa", picked: none of them is drawn, moved or not.
-        let picked: BTreeSet<String> = a
-            .iter()
-            .enumerate()
-            .map(|(i, n)| if i % 2 == 0 { n.clone() } else { n.replacen(":5:", ":9:", 1) })
-            .collect();
-        let order = draw(&p, &picked, "aaaa");
+        // Every name drawn at "aaaa", picked or in doubt: none of them is drawn.
+        let mut out = Excluded::default();
+        for (i, n) in a.iter().enumerate() {
+            out.0.insert(("rust".to_string(), n.clone()), i % 2 == 0);
+        }
+        let order = draw(&p, &out, "aaaa");
         assert_eq!(order.len(), 35);
         assert!(order.iter().all(|(_, c)| !a.contains(&c.name)), "{order:?}");
         // Listed twice in a suite, a mutant is drawn once; of the same name in another suite, it is that suite's own.
