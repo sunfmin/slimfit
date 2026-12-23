@@ -22,6 +22,9 @@ Diff 做一次可以让 worker 多挑一些」.
   their merge base, every landing in it at once, held to one record. A
   landing's plain `check` holds none, and `slimfit next` asks it for no
   `pick-mutants`; its answer's `landing.mutants_held_at` names the branch.
+- **Only a record made of the range counts**: the commit its `tree` names
+  holds a landing of the range. A promotion goes on without waiting for its
+  record, which then lands in the next range and says nothing of it.
 - **Growth stays per landing** (ADR 0012): a range's growth is not held
   again, as each landing in it held its own.
 - **The cap is a setting**, `picks_max` under `[check]`, five by default,

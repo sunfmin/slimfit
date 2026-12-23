@@ -1677,6 +1677,54 @@ preserve = "Signed amounts"
         dir
     }
 
+    /// Of a range, a record counts only when the commit of its tree holds a
+    /// landing of it: not one made where the range starts, or before, nor on
+    /// a branch's own commit, merged into it since (the record of the range
+    /// before, landing late). One whose commit the repo lacks counts.
+    #[test]
+    fn a_range_is_not_held_by_the_record_of_the_range_before() {
+        let dir = promotion_repo(|_| ());
+        let repo = dir.path();
+        // The change is a branch's own commit, and its merge the range's one landing.
+        git(repo, &["branch", "own"]);
+        git(repo, &["checkout", "-qB", "proving", "base"]);
+        git(repo, &["commit", "-q", "--allow-empty", "-m", "the last landing of the range before"]);
+        git(repo, &["branch", "-f", "base", "proving"]);
+        git(repo, &["checkout", "-qb", "late"]);
+        git(repo, &["merge", "-q", "--no-ff", "--no-edit", "own"]);
+        git(repo, &["checkout", "-q", "proving"]);
+        git(repo, &["merge", "-q", "--no-ff", "--no-edit", "late"]);
+        let record = |rev: &str| {
+            let commit = crate::git::run(repo, &["rev-parse", rev]).map_or(rev.to_string(), |c| c.trim().to_string());
+            let record = crate::landing::Record {
+                tree: format!("{commit}+0"),
+                picker: "p".into(),
+                author: "a".into(),
+                none: Some("w".into()),
+                ..Default::default()
+            };
+            let (path, text) = crate::landing::file_in(crate::landing::DIR, &record).unwrap();
+            std::fs::create_dir_all(repo.join(crate::landing::DIR)).unwrap();
+            std::fs::write(repo.join(&path), text).unwrap();
+            git(repo, &["add", &path]);
+            path
+        };
+        let check = || {
+            let (out, code) = slimfit(repo, "check --target base").unwrap();
+            let failed = out["verdict"]["violations"].as_array().unwrap().iter().map(|v| v["metric"].clone()).collect();
+            (code, Value::Array(failed), out["landing"]["records"].clone())
+        };
+        for before in ["base", "base~1", "late"] {
+            record(before);
+            assert_eq!(check(), (slimfit_core::EXIT_VIOLATION, json!(["unrecorded_mutants"]), json!([])), "{before}");
+        }
+        for of_the_range in ["proving", &"0".repeat(40)] {
+            let path = record(of_the_range);
+            assert_eq!(check(), (slimfit_core::EXIT_OK, json!([]), json!([path])), "{of_the_range}");
+            git(repo, &["rm", "-qf", &path]);
+        }
+    }
+
     /// The sample runs at a promotion, over its range, beside its picks:
     /// no name picked is drawn, a sampled survivor answers as
     /// a `sampled` surviving-mutant task and never a bound, the same tip

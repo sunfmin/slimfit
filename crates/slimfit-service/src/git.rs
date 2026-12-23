@@ -169,6 +169,18 @@ pub fn is_ancestor(repo: &Path, a: &str, b: &str) -> bool {
     run(repo, &["merge-base", "--is-ancestor", a, b]).is_ok()
 }
 
+/// The oldest commit of HEAD's first-parent line since `from`: the first
+/// that landed. `None` when HEAD adds no commit to `from`.
+pub fn first_landing(repo: &Path, from: &str) -> Result<Option<String>> {
+    let line = run(repo, &["rev-list", "--first-parent", &format!("{from}..HEAD")])?;
+    Ok(line.lines().last().map(String::from))
+}
+
+/// Whether `rev` names a commit this repository has.
+pub fn has_commit(repo: &Path, rev: &str) -> bool {
+    run(repo, &["cat-file", "-e", &format!("{rev}^{{commit}}")]).is_ok()
+}
+
 /// The unified diff from `from` to `to` of `files` (repository relative),
 /// its paths relative to `root` (a directory of the repository, or ".").
 pub fn diff(repo: &Path, from: &str, to: &str, root: &str, files: &[String]) -> Result<String> {

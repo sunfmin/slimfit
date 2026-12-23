@@ -137,6 +137,12 @@ why = "`check` reads one commit range from git, alone in its process: 'at once' 
 why_forever = true
 
 [[promise]]
+name = "a-range-counts-only-its-own-records"
+says = "Only a record made of the range counts"
+source = "docs/adr/0015-a-repo-may-hold-the-record-of-mutants-at-its-base-branch.md:25"
+check = ["test a_range_is_not_held_by_the_record_of_the_range_before"]
+
+[[promise]]
 name = "every-name-given-runs"
 says = "`check --mutants` runs every name given."
 source = "docs/adr/0016-the-picker-sizes-its-picks-to-the-diff.md:15"
