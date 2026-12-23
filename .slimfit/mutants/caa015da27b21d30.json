@@ -1,0 +1,7 @@
+{
+  "tree": "df17a9e678d104339cef2ecf5a88dcec376a8ca9+d1fba762150c532c",
+  "picker": "grok:01a2a2f4-3916-7db0-8fc9-8eef91eb5ad3:grok-4.7-build",
+  "author": "claude-code:4c388803-da2d-5848-afcc-d7d97fbcf26b:opus",
+  "none": "The only mutant empties scenarios to Ok(()), and moonbit_test_args already requires that path to run moon test once and return the same tasks.",
+  "added_lines": 1
+}
