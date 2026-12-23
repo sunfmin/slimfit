@@ -861,6 +861,15 @@
       "function": "tool",
       "hash": "ce948dca22fb34a4",
       "reason": "tool() is a const fn called only to build the static TOOLS table, so it is evaluated by the compiler and no run of the program can execute it. A test calling it at run time would only run it: what it decides, the table's rows, is asserted by the doctor tests that read TOOLS."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/select.rs",
+      "start": 560,
+      "end": 562,
+      "function": "stand_in (closure)",
+      "hash": "fd688799d5e08501",
+      "reason": "The shim's last word when the real go or moon cannot be started at all: it prints why and ends the process with 101, inside a function that never returns. It runs only in the shim's own process, so an in-process test cannot assert it, and a test that spawns the shim is no fast one."
     }
   ],
   "kept_levels": [
