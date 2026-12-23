@@ -29,7 +29,6 @@ Neither file names the directory it was measured in. So a gate's measurement sta
 - Copy `.slimfit/out/timed.json` alone. It is reused wherever every file git does not ignore, `.slimfit/` left out, has the same path, contents and mode, and `slimfit.toml` (one of them) so names the same suites; the commit may differ. `next`, `check`, `ratchet` and `report` then run no test. It brings no mutants: those are in `measurement.json`, which needs the same HEAD too.
 - Copy it out after the gate is green, and in before the command that would measure. A `timed.json` of other files is passed over and the tests run, so a copy of another tree costs time, not a wrong answer.
 - Keep it under a name that holds what slimfit does not see: the versions of slimfit and of the toolchain.
-- With [automatic rethink](help:rethink) on, make each MoonBit suite's directory, `.slimfit/out/<suite>/`, beside it: the scenarios' own runs write there, and without it each is skipped as `missing isolated pass or coverage`.
 
 On a repo with a MoonBit and a Swift suite, `slimfit next --all` in a fresh worktree took 1953s, and 2s with its gate's `timed.json` copied in, for the same tasks.
 
