@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "**Only a record made of the range counts**: the commit its `tree` names holds a landing of the range.",
+  "source": "docs/adr/0015-a-repo-may-hold-the-record-of-mutants-at-its-base-branch.md:25"
+}
