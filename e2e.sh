@@ -577,4 +577,23 @@ case " $langs " in *" swift "*)
     ) || { echo "e2e swift-waits: FAILED"; failed=1; }
   fi ;;
 esac
+# testdata/swift-modules: libraries A and B, each with a test target of its own,
+# of which SwiftPM may build a bundle each:
+#   init → the lines of both libraries are in the measurement
+case " $langs " in *" swift "*)
+  if [ -z "$(missing swift)" ]; then
+    dir="$work/swift-modules" out="$work/swift-modules.out"
+    mkdir "$out" && cp -R testdata/swift-modules "$dir" && rm -rf "$dir/reports"
+    (
+      cd "$dir"
+      start=$(date +%s)
+      git init -q && git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm sample
+      "$bin" init >/dev/null 2>"$out/init.log" || { tail -20 "$out/init.log"; exit 1; }
+      measured=$(json "sorted(d['suites'][0]['lines'])" <.slimfit/out/measurement.json)
+      [ "$measured" = "['Sources/A/A.swift', 'Sources/B/B.swift']" ] \
+        || { echo "e2e swift-modules: the sources measured are $measured" >&2; exit 1; }
+      echo "e2e swift-modules: ok ($(( $(date +%s) - start ))s)"
+    ) || { echo "e2e swift-modules: FAILED"; failed=1; }
+  fi ;;
+esac
 exit $failed
