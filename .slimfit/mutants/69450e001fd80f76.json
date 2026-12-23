@@ -1,0 +1,7 @@
+{
+  "tree": "1c4aa713c37d10f63ebe8c9621b02c50b1a30fe6+d1fba762150c532c",
+  "picker": "grok:01a2a414-8c4d-7203-8980-995a55aaa916:grok-4.7-build",
+  "author": "claude-code:5f5c88f8-c0d8-513f-b5df-677ddb087b90:opus",
+  "none": "The new test covers of_range's ancestor check, its negation, and the missing-commit arm, the range guard in hold, and stand-in returns from first_landing and has_commit; the other hold edits are comparisons the existing gate already runs.",
+  "added_lines": 23
+}
