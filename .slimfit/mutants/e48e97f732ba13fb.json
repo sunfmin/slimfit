@@ -1,0 +1,29 @@
+{
+  "tree": "34cc1b1b341119320177d317efd67085496f998c+d1fba762150c532c",
+  "picker": "codex:01a2a21d-78a7-7d80-a686-a1c3435e301a:default",
+  "author": "claude-code:b6f88d04-80d6-53b9-af7d-d402d0faa20a:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/measure/sample.rs:216:69: replace && with || in Excluded::of",
+        "why": "A matching mutant in another suite could be excluded incorrectly, and the new integration test uses only one suite.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/sample.rs:219:66: replace && with || in Excluded::of",
+        "why": "The twins differ in both line and column, leaving cases where only one coordinate matches worth probing.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/sample.rs:214:33: replace || with && in Excluded::of",
+        "why": "The twin test always has a nonempty pool and recorded picks, leaving the guard for either input being empty untested.",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 65
+}

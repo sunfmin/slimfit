@@ -393,15 +393,18 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
 
 /// The sample of `n` drawn and run over the session's range (`check
 /// --sample`): its record, where `ratchet` writes it, and its survivors as
-/// tasks; with the suites whose tool cannot run a mutant by name named.
+/// tasks; with the suites whose tool cannot run a mutant by name, and the
+/// mutants left out in doubt, named.
 fn sampled_of(s: &Session, m: &model::Measurement, n: usize) -> Result<serde_json::Value> {
     let sampled = measure::sample::sample(&s.repo, &s.tree, &s.cfg, m, n, &s.base.kept_mutants)?;
+    let mut notes = measure::left_out(&s.cfg, "sampled");
+    notes.extend(sampled.in_doubt.clone());
     Ok(json!({
         "record": sampled.sample,
         "path": sampled.sample.file()?.0,
         "counts": sampled.counts(),
         "tasks": tasks::sampled(&sampled),
-        "notes": measure::left_out(&s.cfg, "sampled"),
+        "notes": notes,
     }))
 }
 
@@ -1754,6 +1757,63 @@ preserve = "Signed amounts"
         let survival = &report["history"][0]["mutants_survival"];
         assert_eq!((survival["picker"]["ran"].as_u64(), survival["picker"]["survived"].as_u64()), (Some(1), Some(0)));
         assert_eq!(survival["sampled"]["ran"].as_u64(), Some(25), "{survival:#}");
+    }
+
+    /// A sample leaves out the mutant picked, not its twin, the same change
+    /// elsewhere in its function: a pick of this run by its name, and a
+    /// record's wherever its line has moved since. Once that line is
+    /// rewritten either twin may be the pick: both are left out, and named.
+    #[test]
+    fn a_sample_draws_the_twin_of_a_pick() {
+        let list = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust/reports/mutants.list.json"),
+        )
+        .unwrap();
+        let list = list.replace("16:5: delete - in negate", "16:5: replace >= with < in is_adult");
+        let dir = promotion_repo(|cfg| {
+            let command = cfg.suites[0].overrides.mutants_command.as_mut().unwrap();
+            let real = command.split_whitespace().find(|w| w.contains("mutants.list.json")).unwrap();
+            *command = command.replace(real.trim_end_matches(";;"), ".git/list.json");
+        });
+        let repo = dir.path();
+        std::fs::write(repo.join(".git/list.json"), &list).unwrap();
+        let (pick, twin) = ("12:9: replace >= with < in is_adult", "16:5: replace >= with < in is_adult");
+        // Every mutant drawn (their names without the file), and what the answer notes.
+        let sampled = |picks: &[&str]| {
+            let args = [&["check", "--sample", "30", "--target", "base"], picks].concat();
+            let sampled = slimfit_args(repo, &args).unwrap().0["sampled"].clone();
+            let drawn = sampled["record"]["drawn"]["rust"].as_array().unwrap().iter();
+            let drawn: Vec<String> =
+                drawn.map(|d| d["name"].as_str().unwrap().replacen("src/lib.rs:", "", 1)).collect();
+            assert_eq!(sampled["record"]["pool"].as_u64(), Some(drawn.len() as u64), "{sampled:#}");
+            (drawn, sampled["notes"].clone())
+        };
+        let has = |drawn: &[String], name: &str| drawn.iter().any(|d| d == name);
+
+        let (drawn, notes) = sampled(&["--mutants", &format!("src/lib.rs:{pick}"), "--why", "the age bound"]);
+        assert_eq!((drawn.len(), has(&drawn, pick), has(&drawn, twin)), (25, false, true), "{drawn:?}");
+        assert_eq!(notes, json!([]));
+
+        slimfit(repo, "record-mutants --target base --picker p --author a").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "the record"]);
+        let lib = repo.join("src/lib.rs");
+        let text = std::fs::read_to_string(&lib).unwrap();
+        std::fs::write(&lib, format!("// moved\n{text}")).unwrap();
+        git(repo, &["commit", "-qam", "an edit above"]);
+        let moved = list.replace("rs:16:5: ", "rs:17:5: ").replace("rs:12:9: ", "rs:13:9: ");
+        std::fs::write(repo.join(".git/list.json"), moved).unwrap();
+        let (pick, twin) = (pick.replace("12:9", "13:9"), twin.replace("16:5", "17:5"));
+        let (drawn, notes) = sampled(&[]);
+        assert_eq!((drawn.len(), has(&drawn, &pick), has(&drawn, &twin)), (25, false, true), "{drawn:?}");
+        assert_eq!(notes, json!([]));
+
+        std::fs::write(&lib, format!("// moved\n{}", text.replace("age >= 18", "age >= 18 // of age"))).unwrap();
+        git(repo, &["commit", "-qam", "its line rewritten"]);
+        let (drawn, notes) = sampled(&[]);
+        assert_eq!((drawn.len(), has(&drawn, &pick), has(&drawn, &twin)), (24, false, false), "{drawn:?}");
+        let note = notes[0].as_str().unwrap();
+        assert!(note.contains(&pick) && note.contains(&twin) && notes.as_array().unwrap().len() == 1, "{notes:#}");
     }
 
     /// Two promotions whose ranges end at one tip each record their sample

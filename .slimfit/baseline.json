@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10384,
-      "test_lines": 9750,
-      "tests": 219,
+      "prod_lines": 10430,
+      "test_lines": 9797,
+      "tests": 220,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6927,
+      "covered_lines": 6963,
       "uncovered_lines": 39
     }
   },
@@ -449,12 +449,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::tasks::t::a_mutant_kept_as_equivalent_returns_once_its_function_changes",
-      "hash": "5cf8597fe4c182fa",
-      "reason": "It asserts the counts and the survivors as the function moves and then changes, and that a twin of the kept mutant stays a survivor; the stand-ins keep a mutant and never change its function."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::measure::sample::t::a_name_unplaced_keeps_its_file_and_change",
       "hash": "b5b7f4dd3ad8e76a",
       "reason": "Pins unplaced and placed on a path holding a colon and on names with no place; the standins assert none of these"
@@ -524,12 +518,6 @@
       "test": "slimfit-service::fixtures::a_mutant_in_one_package_is_caught_by_another_packages_test",
       "hash": "43f30b5c1330833b",
       "reason": "asserts --test-workspace=true in the Rust preset and that cargo-mutants' real report of a workspace has each of core's mutants killed by app's test; the stand-ins walk has no workspace and asserts neither. 5 ms"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::sample::t::the_tip_seeds_the_draw_and_picked_names_are_never_drawn",
-      "hash": "284f85ee5d53251a",
-      "reason": "Asserts the draw is the same whatever the listed order, differs by tip, drops picked names moved by an edit, and takes a mutant listed twice once and one of each suite; the promotion test only counts what a sample ran and drew"
     },
     {
       "suite": "rust",
@@ -889,8 +877,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 72,
-      "test_seconds": 83.293
+      "uncovered_lines": 71,
+      "test_seconds": 65.485
     }
   }
 }

@@ -180,7 +180,7 @@ fn in_tree<T>(
 /// Where a unified diff moves each line of the files it touches: per file
 /// (its old path), each hunk's old start and length, and the new line of
 /// each of its old lines that it keeps (context), with the shift after it.
-struct Moves(BTreeMap<String, Vec<Hunk>>);
+pub(super) struct Moves(BTreeMap<String, Vec<Hunk>>);
 
 struct Hunk {
     start: u32,
@@ -191,7 +191,7 @@ struct Hunk {
 }
 
 impl Moves {
-    fn of(patch: &str) -> Moves {
+    pub(super) fn of(patch: &str) -> Moves {
         let mut out: BTreeMap<String, Vec<Hunk>> = BTreeMap::new();
         let mut file = String::new();
         let (mut old, mut new, mut left) = (0u32, 0u32, 0u32);
@@ -231,7 +231,7 @@ impl Moves {
 
     /// Where line `n` of `file` is after the diff; `None` when it deletes or
     /// rewrites it, or deletes the file.
-    fn to(&self, file: &str, n: u32) -> Option<u32> {
+    pub(super) fn to(&self, file: &str, n: u32) -> Option<u32> {
         let Some(hunks) = self.0.get(file) else { return Some(n) };
         let mut shift = 0;
         for h in hunks {

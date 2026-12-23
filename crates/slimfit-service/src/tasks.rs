@@ -1287,7 +1287,7 @@ mod t {
             let sample = Sample { tip: "t".into(), drawn: [("rust".to_string(), drawn)].into(), ..Default::default() };
             let candidates = [c(name(line), line), c(twin, line), c(other, 5)].map(|c| ("rust".into(), c)).to_vec();
             let equivalent = crate::measure::sample::equivalent(&candidates, kept, |_, c| within(text, &c.name));
-            let s = Sampled { sample, candidates, equivalent };
+            let s = Sampled { sample, candidates, equivalent, in_doubt: None };
             let tasks = sampled(&s);
             let survivors: Vec<Value> = tasks
                 .iter()
