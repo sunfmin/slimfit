@@ -659,6 +659,18 @@
       "test": "slimfit-service::measure::t::mutants_alike_but_for_their_column_get_their_own_outcomes",
       "hash": "4b2502177d5c9b3d",
       "reason": "It checks two mutants alike but for their column each get their own outcome, as picks and in a sample, whichever is reported first, over a fake tool's outcomes. a_suites_setup_puts_its_own_tools_first checks which PATH each command sees, and asserts no outcome; both replace the setup line and the mutants command, each its own way, so the setups conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::formats::tests::t::junit_says_a_failures_message_and_the_output_captured",
+      "hash": "9221291155174e43",
+      "reason": "It pins, on inline XML, a failure with a message and no text (Swift's), an error with its stderr, and a passing test that says nothing. a_nextest_failure_is_said_once reads nextest's real report, which holds none of the three, and a real report is not edited to hold them."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::formats::tests::t::moon_test_reads_each_line_and_skips_messages",
+      "hash": "6186754a417387e9",
+      "reason": "It pins the ids, verdicts and words read from moon's lines, a name holding quotes and \") ok\" among them. The stand-ins walk runs these lines on the way to a whole preset's answers and asserts none of that, and at 0.01 of its time a merge would save nothing and hide which reader broke."
     }
   ],
   "kept_files": [
