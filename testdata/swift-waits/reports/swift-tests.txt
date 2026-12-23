@@ -1,0 +1,5 @@
+WaitsTests.`a / free one`()
+WaitsTests.WaitsTests/burns()
+WaitsTests.WaitsTests/waits(_:)
+WaitsTests.WaitsTests/waitsLong()
+WaitsTests.WaitsTests/waitsShort()

@@ -161,14 +161,10 @@ impl Preset {
             },
             Preset::Swift => Suite {
                 build_command: "swift build --build-tests --enable-code-coverage".into(),
-                // XCTest writes xunit only with --parallel; one worker keeps per-test times.
-                // .build/debug is a symlink, so find needs the trailing slash.
-                test_command: format!(
-                    "swift test --parallel --num-workers 1 --enable-code-coverage --xunit-output \"$SLIMFIT_OUT/xunit.xml\"; rc=$?; \
-                     bin=$(find {SWIFT_DEBUG}/ -maxdepth 1 -name '*.xctest' | head -1); \
-                     xcrun llvm-cov export -format=lcov -instr-profile={SWIFT_PROFDATA} \
-                     \"$bin/Contents/MacOS/$(basename \"$bin\" .xctest)\" > \"$SLIMFIT_OUT/lcov.info\"; exit $rc"
-                ),
+                test_command: SWIFT_TEST
+                    .replace("{SWIFT_DEBUG}", SWIFT_DEBUG)
+                    .replace("{SWIFT_PROFDATA}", SWIFT_PROFDATA)
+                    .replace("{TEST_CPU}", TEST_CPU),
                 tests_report: report(TestsFormat::Junit, "$SLIMFIT_OUT/xunit*.xml"),
                 ..swift_mutants("", "", base(&["Sources/**/*.swift"], &["Tests/**"]))
             },
@@ -322,6 +318,7 @@ const RUST_TEST: &str = include_str!("presets/rust-test.sh");
 /// and the rest, which its test and mutants commands each begin with.
 const RUST_ARGS: &str = include_str!("presets/rust-args.sh");
 const GO_TEST: &str = include_str!("presets/go-test.sh");
+const SWIFT_TEST: &str = include_str!("presets/swift-test.sh");
 const PYTHON_TEST: &str = include_str!("presets/python-test.sh");
 const MOONBIT_TEST: &str = include_str!("presets/moonbit-test.sh");
 /// The Python preset's mutants command: slimfit's driver of mutmut, which

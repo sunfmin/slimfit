@@ -123,7 +123,8 @@ const SWIFT: Lang = Lang {
     name: "swift",
     test_tools: &["swift", "xcrun"],
     build_steps: &["swift build"],
-    test_steps: &["swift test", "xcrun llvm-cov"],
+    // `xcrun swift` finds the toolchain, here with nothing to run each test alone.
+    test_steps: &["swift test", "xcrun llvm-cov", "xcrun swift"],
     runs_tests: "swift test",
     reach_steps: &[],
     // `swiftc` compiles the preset's mutator, which runs it.
@@ -193,7 +194,7 @@ const STANDINS: &[&str] = &[
 ];
 const HOST: &[&str] = &[
     "sh", "git", "find", "head", "basename", "mv", "cat", "sed", "grep", "xargs", "getconf", "cut", "sort", "mkdir",
-    "nice",
+    "nice", "env", "awk", "perl",
 ];
 
 struct Sample {
@@ -421,6 +422,7 @@ fn every_preset_through_its_standins() {
 
     go();
     swift();
+    swift_testing();
     xcode();
     python();
     moonbit();
@@ -702,8 +704,9 @@ fn faults_reach_the_agent(s: &Sample, lang: &Lang) {
     // cargo's `nextest` writes nothing: `cargo-nextest` does. Nor does
     // `moon coverage clean`, which only deletes the last run's data, or
     // `moon test --dry-run`, which only prints its plan, or `xcodegen
-    // generate`, which writes the project.
-    let writes_none = ["cargo nextest", "moon coverage clean", "moon test --dry-run", "xcodegen generate"];
+    // generate`, which writes the project, or `xcrun -f swift`, which prints a path.
+    let writes_none =
+        ["cargo nextest", "moon coverage clean", "moon test --dry-run", "xcodegen generate", "xcrun swift"];
     for step in lang.test_steps.iter().filter(|s| !writes_none.contains(*s)) {
         s.fault(step, no_report);
         s.error(
@@ -1724,6 +1727,36 @@ fn swift() {
     let recorded = s.ok(&["record-mutants", "--picker", "p:1:m", "--author", "a:2:m"]);
     let records = std::fs::read_dir(s.repo.join(".slimfit/mutants")).unwrap().count();
     assert_eq!(records, 1, "{recorded:#}");
+}
+
+/// Swift Testing's tests run at once, so in the sample's real report
+/// `waitsLong()`, which only waits, takes near `burns()`'s time: each test's
+/// CPU seconds are of a run of its own, less a process's start-up. The one
+/// that works is the one slow-test task, and once kept stays away.
+fn swift_testing() {
+    let s = Sample::new(&Lang { name: "swift-waits", ..SWIFT });
+    s.ok(&["init"]);
+    let suite: Value = serde_json::from_str(&s.read(".slimfit/out/measurement.json")).unwrap();
+    let tests = suite["suites"][0]["tests"].as_array().unwrap();
+    let burns = "WaitsTests.WaitsTests::burns()";
+    let cpu = |t: &Value| t["cpu"].as_f64().unwrap();
+    assert_eq!(tests.len(), 6, "{tests:#?}");
+    for t in tests {
+        assert!(if t["id"] == burns { cpu(t) > 0.5 } else { cpu(t) < 0.1 }, "{tests:#?}");
+    }
+    let records = s.repo.join(".slimfit/out").join(suite["suites"][0]["suite"].as_str().unwrap()).join("test-cpu");
+    let recorded: std::collections::BTreeSet<String> = std::fs::read_dir(records)
+        .unwrap()
+        .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap().lines().next().unwrap().to_string())
+        .collect();
+    assert_eq!(recorded, tests.iter().map(|t| t["id"].as_str().unwrap().to_string()).collect(), "each by its id");
+    let slow = |next: Value| -> Vec<Value> {
+        let tasks = next["tasks"].as_array().unwrap().iter();
+        tasks.filter(|t| t["kind"] == "slow-test").map(|t| t["evidence"]["test"].clone()).collect()
+    };
+    assert_eq!(slow(s.ok(&["next", "--all"])), [burns]);
+    s.ok(&["keep", burns, "--kind", "slow-test", "--reason", "its time is what it checks"]);
+    assert_eq!(slow(s.ok(&["next", "--all", "--fresh"])), [Value::Null; 0]);
 }
 
 /// A change's mutants of the Xcode sample's real list (the Swift sample's
