@@ -18,6 +18,21 @@ No command mutates the whole codebase or every mutant of a change: what a mutant
 
 With [automatic rethink](help:rethink) enabled, the first listing that includes rethink and each explicit `next --more-scenarios` can also run up to {const:LISTED_PER_KIND} selected MoonBit tests per suite, each with its own coverage report. These runs are outside the suite timing. No eligible scenario costs an extra run until listed.
 
+A suite's test run is its `build_command`, then its `test_command`, once each ([config](help:config) says what a preset's run); the suites of a repo run one after another, never side by side, so their times add up.
+
+## One measurement, in another worktree too
+
+{const:CACHE_PITFALL}
+
+Neither file names the directory it was measured in. So a gate's measurement stands for idle work's, or any other run's, in another worktree or clone of the same files:
+
+- Copy `.slimfit/out/timed.json` alone. It is reused wherever every file git does not ignore, `.slimfit/` left out, has the same path, contents and mode, and `slimfit.toml` (one of them) so names the same suites; the commit may differ. `next`, `check`, `ratchet` and `report` then run no test. It brings no mutants: those are in `measurement.json`, which needs the same HEAD too.
+- Copy it out after the gate is green, and in before the command that would measure. A `timed.json` of other files is passed over and the tests run, so a copy of another tree costs time, not a wrong answer.
+- Keep it under a name that holds what slimfit does not see: the versions of slimfit and of the toolchain.
+- With [automatic rethink](help:rethink) on, make each MoonBit suite's directory, `.slimfit/out/<suite>/`, beside it: the scenarios' own runs write there, and without it each is skipped as `missing isolated pass or coverage`.
+
+On a repo with a MoonBit and a Swift suite, `slimfit next --all` in a fresh worktree took 1953s, and 2s with its gate's `timed.json` copied in, for the same tasks.
+
 ## Each test's own run
 
 Redundant-test tasks need the lines each test ran. Rust's test run records them as it runs (nextest runs each test in a process of its own). Go's runs every package once, as `go test` does, then each top-level test again on its own, from its package's test binary built with coverage, packages in parallel at background priority: its coverprofile is the test's lines, and its CPU time the test's own (so a package's setup, `TestMain` and `init`, counts in each of its tests). Measured at host load 20-25 on 18 cores, wall seconds of the plain run (`go test -count=1 -json -coverprofile ./...`, before the preset counted every package's lines with `-coverpkg=./...`) against the preset's whole test command:

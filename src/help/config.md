@@ -129,10 +129,20 @@ For an app or library an Xcode project builds, whose tests run only under `xcode
 
 Measured on a sample project (XcodeGen, one static library, one XCTest bundle, 4 tests; Xcode 27.2): `slimfit init` ran build and tests in 12s from a cold `.build` (the build alone took 82s under a load of 227); its `test_seconds` were 0.27, the CPU time of `xcodebuild`'s tree, while one test sleeps 0.6s. `slimfit check --mutants` with two picks took 34s: the copy's cold build and unmutated run, then 16s for both mutants, one killed and one surviving.
 
+## Swift
+
+For a package with a `Package.swift`. It reads no `test_args`.
+
+- The build command is `swift build --build-tests --enable-code-coverage`.
+- The test run is one `swift test --parallel --num-workers 1 --enable-code-coverage --xunit-output $SLIMFIT_OUT/xunit.xml`: one worker, so the tests run one at a time (XCTest writes that report only with `--parallel`). `xcrun llvm-cov export` then writes the coverage, `$SLIMFIT_OUT/lcov.info`.
+- What its mutants run, and in which copy, is in [costs](help:costs).
+
 ## MoonBit
 
+- The build command is `moon test --build-only --enable-coverage`. The test run is one `moon test --enable-coverage -v`, every test once; around it `moon coverage clean`, a `moon test --dry-run` that lists the packages compiled, and `moon coverage report` run no test.
+- slimfit sets nothing on how many tests run at once: moon runs the test executables in parallel, up to the host's CPU count, unless `test_args` say otherwise (`-j <N>`, `--no-parallelize`). Any `test_args` but a lone `--target <name>` leave the suite out of [rethink](help:rethink)'s discovery from tests.
 - Its commands look for `moon` and `turtles` {const:MOON_PLACES}, in that order: a daemon's PATH need not name where their installers put them.
-- It tests the target `moon` picks (the module's `preferred_target`, else wasm-gc) unless its `test_args` name one, e.g. `test_args = "--target native"`; they go to both `moon test` runs, the build's and the tests', and to each mutant's (its `--target` also to turtles and `moon check`).
+- It tests the target `moon` picks (the module's `preferred_target`, else wasm-gc) unless its `test_args` name one, e.g. `test_args = "--target native"`; they go to each `moon test` above and to each mutant's (its `--target` also to turtles and `moon check`).
 - Its coverage is of this run alone: the last run's data under `_build` is cleaned first (`moon coverage clean`), and only the packages this run compiles are reported, so a kept `_build` needs no cleaning by hand.
 - moon writes no JUnit, so its tests are read from `moon test -v`'s line per test (the `moon-test` format), which gives no test's time: each test's `seconds` is 0, and the run's CPU time is shared evenly among its tests, so a slow-test task there names no test slower than another.
 - Its mutants are turtles' (`turtles`, at the version the preset pins: `slimfit doctor` names the `moon install` for it), listed and run by slimfit's driver through `uv`: each named `<file>:<line>:<column>: replace <old> with <new> in <function> [<turtles' id>]`, run in a copy of the module kept under `$SLIMFIT_OUT` with every test (turtles lists and copies the module without `.slimfit` and what git ignores); one that fails `moon check` is unviable.

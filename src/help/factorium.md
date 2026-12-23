@@ -17,4 +17,4 @@ A gate that also runs off the host, in CI, needs more of its checkout: see "In C
 
 Time it first: [costs](help:costs) says how. Then `slimfit doctor` names whatever in this placement is off, each with its fix.
 
-The existing `[idle]` tasks line with `slimfit next --all` includes configured [rethink](help:rethink) tasks. Only the later worker asks for a review.
+The existing `[idle]` tasks line with `slimfit next --all` includes configured [rethink](help:rethink) tasks. Only the later worker asks for a review. Idle's throwaway clone holds no measurement, so that line runs the tests its tip's landing gate already ran: to spare them, the gate keeps its measurement and the line puts it back first (see "One measurement, in another worktree too" in [costs](help:costs)).

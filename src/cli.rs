@@ -127,7 +127,7 @@ enum Cmd {
     ///
     /// ## What it reads and writes
     ///
-    /// It reads `slimfit.toml`, `.slimfit/baseline.json` and the git history of the last {const:DEEPEN_DAYS} days (for `deepen` tasks), plus declared scopes, any enabled discovery from tests and `.slimfit/rethink/` for [rethink](help:rethink). It measures the working tree, or reuses the measurement in `.slimfit/out/` when the tree is unchanged since it was taken; it writes nothing else.
+    /// It reads `slimfit.toml`, `.slimfit/baseline.json` and the git history of the last {const:DEEPEN_DAYS} days (for `deepen` tasks), plus declared scopes, any enabled discovery from tests and `.slimfit/rethink/` for [rethink](help:rethink). It measures the working tree, or reuses the measurement in `.slimfit/out/` when the tree is unchanged since it was taken; it writes nothing else. A measurement a gate took of the same files in another worktree can be copied in: [costs](help:costs).
     ///
     /// ## What it answers
     ///
