@@ -1,0 +1,7 @@
+{
+  "tree": "e61eedba466c73ba255cd4a53093a37134b640ef+d1fba762150c532c",
+  "picker": "grok:01a2a3a5-e991-7381-9c0c-d1f535250e33:grok-4.7-build",
+  "author": "claude-code:e64fbc69-0843-58f7-9b07-8990b86158f6:opus",
+  "none": "The Default::default() body is the skip case for a type that may lack Default, and the two field deletions remove build_command and test_command, which the Swift stand-in tests already require as the build step and the test steps.",
+  "added_lines": 5
+}
