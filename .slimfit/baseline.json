@@ -677,6 +677,12 @@
       "test": "slimfit-service::select::tests::plans_each_listed_functions_tests",
       "hash": "3debdd4ff6545262",
       "reason": "It asserts the plan itself: each function's tests, an unknown and a const fn's as none, and each timeout, in 8 ms. The stand-ins walk only passes through plan() on its way to a preset's answers and asserts none of these."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::fixtures::a_nextest_failure_is_said_once",
+      "hash": "633e70e7b3f81c38",
+      "reason": "It reads nextest's real report, which says a panic three times, and asserts it is kept once with the test's stdout after it. junit_reads_outcomes_and_skips reads inline XML with no repeated words or captured output, so neither assertion maps."
     }
   ],
   "kept_files": [
