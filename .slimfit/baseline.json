@@ -653,6 +653,12 @@
       "test": "slimfit-service::answer_tests::a_sample_draws_the_twin_of_a_pick",
       "hash": "6e872839021e909e",
       "reason": "It checks which of two mutants alike in one function a sample leaves out, as the picked line moves and is rewritten, over an edited listing. a_sample_runs_only_at_a_promotion_and_skips_suites_that_cannot_pick checks refusals and a second suite that cannot pick, whose note would break this one's assertions that there is none."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::t::mutants_alike_but_for_their_column_get_their_own_outcomes",
+      "hash": "4b2502177d5c9b3d",
+      "reason": "It checks two mutants alike but for their column each get their own outcome, as picks and in a sample, whichever is reported first, over a fake tool's outcomes. a_suites_setup_puts_its_own_tools_first checks which PATH each command sees, and asserts no outcome; both replace the setup line and the mutants command, each its own way, so the setups conflict."
     }
   ],
   "kept_files": [
