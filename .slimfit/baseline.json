@@ -629,6 +629,30 @@
       "seconds": 3.112,
       "suite_seconds": 65.269,
       "reason": "Its time is ~35 real slimfit commands over a real git repo, ~90ms each in the git reads that open a session (check --growth, which measures nothing, costs what check does): each asserts a distinct state of the growth rule (under, past, paid by a deletion, invalid record, as-is, cut, committed) or a refusal of record-growth, so fewer commands would test less."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::rethink_follows_the_problem_across_landings",
+      "hash": "6aae1043501f1491",
+      "reason": "No assertion maps: it checks rethink scopes, their facts, the blind design, comparison, retries and refusals, over three declared scopes and commits that change their files. nothing_to_do_is_an_answer checks what an idle ratchet, next and check answer, in a repo that must have no such task."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::growth_is_taken_against_the_proving_tip",
+      "hash": "7dd498705636ec95",
+      "reason": "It checks which ref a change is taken against (proving ahead of the default branch, merged, promoted, stale or gone) by the lines charged, 9, 0 or 54, under the default allowance and no mutants_target. a_landing_owes_its_growth_while_proving_is_main sets both, with proving at main, so the setups conflict: its allowance of 4 would make this one's 9 lines due."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_landing_owes_its_growth_while_proving_is_main",
+      "hash": "50c8e6fe18fd0b2d",
+      "reason": "It checks a merged landing owes a growth record while proving is main, to plain check and to --target proving, and not to --target origin/main. code_from_before_the_rule_is_not_charged checks where mutants_from moves a landing's start, on a branch with a target of its own and no remote refs: no assertion maps and the setups conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_sample_draws_the_twin_of_a_pick",
+      "hash": "6e872839021e909e",
+      "reason": "It checks which of two mutants alike in one function a sample leaves out, as the picked line moves and is rewritten, over an edited listing. a_sample_runs_only_at_a_promotion_and_skips_suites_that_cannot_pick checks refusals and a second suite that cannot pick, whose note would break this one's assertions that there is none."
     }
   ],
   "kept_files": [
