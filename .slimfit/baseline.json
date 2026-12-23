@@ -885,6 +885,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Already deep: measure/mutants.rs asks for a plan, drawn mutants, a real tool and what failed or was barred unmutated, and lib.rs for the shim; finding the applied mutant, choosing its tests, the filtersets, timeouts and nextest's report stay behind those. Judging unmutated runs, memory, and Go's and MoonBit's shims are submodules already. Moving the sample's Budget out would move lines and leave the interface as it is."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/formats/tests.rs",
+      "prod_lines": 208,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Already deep: read(format, texts) answers every format's tests in one shape, with failing tests' words clipped in one place; junit and moon_tests are public only for the callers that need the binary's name or the line. Each reader is private and one per format, and its churn was new formats and one feature, what a failing test said."
     }
   ],
   "kept_spans": [
