@@ -1,0 +1,13 @@
+{
+  "tree": "547b06d1dabe5246885f808c44ad3c0900ae4faf+d1fba762150c532c",
+  "picker": "agy:71f35a22-9896-4347-b799-e90a094c098d:gemini-4-neon-high",
+  "author": "claude-code:9dd69e08-0b1e-5615-91b2-3976c566edb9:opus",
+  "none": "No production code changed; the diff only updates .slimfit metadata, tweaks a test polling loop in select/memory.rs, and merges two go_test_json unit tests into one that retains every input case and assertion from both.",
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/formats/tests.rs:274: go_json_says_what_a_failing_test_and_its_subtests_said",
+      "crates/slimfit-service/src/formats/tests.rs:290: go_json_keeps_top_level_tests"
+    ]
+  },
+  "added_lines": 4
+}
