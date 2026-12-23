@@ -201,10 +201,12 @@ mod tests {
         assert_eq!((exit, pids.lines().count()), (OVER, 23));
         assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
         let alive = |pid: &str| Command::new("kill").args(["-0", pid]).output().unwrap().status.success();
-        while pids.lines().any(alive) {
-            assert!(start.elapsed() < Duration::from_secs(20), "left: {pids}");
+        // Each look waits first, so what a run covers is not a matter of timing.
+        let left = || {
             std::thread::sleep(Duration::from_millis(5));
-        }
+            pids.lines().any(alive)
+        };
+        assert!((0..1000).any(|_| !left()), "left: {pids}");
     }
 
     /// A run under its memory keeps its exit, and what the tool builds with
