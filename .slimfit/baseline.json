@@ -671,6 +671,12 @@
       "test": "slimfit-service::formats::tests::t::moon_test_reads_each_line_and_skips_messages",
       "hash": "6186754a417387e9",
       "reason": "It pins the ids, verdicts and words read from moon's lines, a name holding quotes and \") ok\" among them. The stand-ins walk runs these lines on the way to a whole preset's answers and asserts none of that, and at 0.01 of its time a merge would save nothing and hide which reader broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::select::tests::plans_each_listed_functions_tests",
+      "hash": "3debdd4ff6545262",
+      "reason": "It asserts the plan itself: each function's tests, an unknown and a const fn's as none, and each timeout, in 8 ms. The stand-ins walk only passes through plan() on its way to a preset's answers and asserts none of these."
     }
   ],
   "kept_files": [
