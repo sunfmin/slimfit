@@ -590,7 +590,7 @@ pub(crate) struct Timing {
     /// The CPU time of the test command's whole process tree.
     pub tree_cpu: f64,
     /// Each test's own CPU time, by id, where the test command records it
-    /// (the Rust preset's runner); empty where it does not.
+    /// (see `tools::TEST_CPU`); empty where it does not.
     pub test_cpu: BTreeMap<String, f64>,
 }
 

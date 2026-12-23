@@ -551,4 +551,30 @@ case " $langs " in *" swift "*)
     ) || { echo "e2e swift-outside: FAILED"; failed=1; }
   fi ;;
 esac
+# testdata/swift-waits: Swift Testing's tests, run at once: one that works
+# (0.6s of CPU) and others that only wait, one of them for longer.
+#   five measurements → the one that works has the largest `seconds` in each
+#   keep it as slow   → the next measurement proposes no slow-test
+case " $langs " in *" swift "*)
+  if [ -z "$(missing swift)" ]; then
+    dir="$work/swift-waits" out="$work/swift-waits.out"
+    mkdir "$out" && cp -R testdata/swift-waits "$dir" && rm -rf "$dir/reports"
+    (
+      cd "$dir"
+      start=$(date +%s) burns='WaitsTests.WaitsTests::burns()'
+      git init -q && git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm sample
+      "$bin" init >/dev/null 2>"$out/init.log" || { tail -20 "$out/init.log"; exit 1; }
+      slowest() { json "max(d['suites'][0]['tests'], key=lambda t: t['cpu'])['id']" <.slimfit/out/measurement.json; }
+      slow() { "$bin" next --all "$@" 2>>"$out/next.log" | json "[t['evidence']['test'] for t in d['tasks'] if t['kind'] == 'slow-test']"; }
+      for run in 1 2 3 4 5; do
+        [ "$run" = 1 ] || "$bin" check --fresh >"$out/check.json" 2>"$out/check.log" || { tail -20 "$out/check.log"; exit 1; }
+        [ "$(slowest)" = "$burns" ] || { echo "e2e swift-waits: run $run: the slowest is $(slowest)" >&2; exit 1; }
+      done
+      [ "$(slow)" = "['$burns']" ] || { echo "e2e swift-waits: slow-test tasks: $(slow)" >&2; exit 1; }
+      "$bin" keep "$burns" --kind slow-test --reason "its time is what it checks" >/dev/null 2>"$out/keep.log" || { tail -20 "$out/keep.log"; exit 1; }
+      [ "$(slow --fresh)" = "[]" ] || { echo "e2e swift-waits: a kept test is proposed again" >&2; exit 1; }
+      echo "e2e swift-waits: ok ($(( $(date +%s) - start ))s)"
+    ) || { echo "e2e swift-waits: FAILED"; failed=1; }
+  fi ;;
+esac
 exit $failed

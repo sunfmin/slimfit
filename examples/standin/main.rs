@@ -3,7 +3,8 @@
 //! `llvm-profdata`, `llvm-cov`, `go`, `swift`, `swiftc`, `xcrun`,
 //! `xcodebuild`, `xcodegen`, `npx`, `gradlew`, `uv`, `moon`) into a directory placed
 //! first on PATH, under a Go test binary's (`<package>.test`) where `go
-//! test -c` builds one, and under the Go and Swift presets' mutators
+//! test -c` builds one, under `swiftpm-testing-helper` in the toolchain
+//! `xcrun -f swift` names, and under the Go and Swift presets' mutators
 //! (`go-mutants`, `swift-mutants`) where `go build` and `swiftc` build them. It reads the arguments as the real tool does, refuses
 //! (exit 64, no report) what the real tool would not take, and writes the
 //! real reports of `testdata/<language>/reports` where the real tool
@@ -119,6 +120,7 @@ fn main() {
         "go" if args.iter().any(|a| a == "-c") => "go test -c".to_string(),
         // The Go and Swift presets' mutators, run from where their build put them.
         "go-mutants" | "swift-mutants" => tool.clone(),
+        SWIFT_HELPER => format!("{tool} {}", if args.iter().any(|a| a == "--list-tests") { "list" } else { "run" }),
         // A Go test binary: its step is the flag it was run with.
         t if t.ends_with(".test") => format!("{t} {}", args.first().map_or("", |a| a.split('=').next().unwrap_or(""))),
         "uv" => format!("uv {}", uv_program(args).map(|(p, _)| p).unwrap_or_default()),
@@ -143,8 +145,9 @@ fn main() {
         "go-mutants" => go_mutants(args, &dir, &state.reports, !state.copy_fails.is_empty()),
         "swift" => swift(&sub, args, &dir),
         "swiftc" => swiftc(args),
+        SWIFT_HELPER => swift_helper(args, &dir),
         "swift-mutants" => mutator(args, &dir, &state.reports, SWIFT_MUTANTS_OUTCOMES),
-        "xcrun" => xcrun(args, &dir),
+        "xcrun" => xcrun(args, &dir, &state.reports, path.parent().unwrap()),
         "xcodebuild" => xcodebuild(args, &dir),
         "xcodegen" => xcodegen(&sub, args, &dir),
         "gradlew" => gradlew(args),
@@ -1055,11 +1058,72 @@ fn swift(sub: &str, args: &[String], dir: &Path) -> Result<Work, Refusal> {
     })
 }
 
+/// What SwiftPM runs Swift Testing's tests with, in its toolchain's `libexec`,
+/// and the real list of a sample's tests, under its `reports`.
+const SWIFT_HELPER: &str = "swiftpm-testing-helper";
+const SWIFT_TESTS: &str = "swift-tests.txt";
+
+/// `swiftpm-testing-helper --test-bundle-path <binary> <--list-tests | --filter
+/// <regex>> --testing-library swift-testing <binary>`: the tests' list, or the
+/// one test whose id the regex names, anchored: the sample's `burns()` spends
+/// 0.6 s of CPU, every other only waits. No test named, exit 69, as the real one.
+fn swift_helper(args: &[String], dir: &Path) -> Result<Work, Refusal> {
+    let binary = need(args, "--test-bundle-path")?;
+    if !dir.join(&binary).is_file() || args.last() != Some(&binary) {
+        return Err(format!("Failed to open test bundle at path {binary}"));
+    }
+    if need(args, "--testing-library")? != "swift-testing" {
+        return Err("only swift-testing stands in".into());
+    }
+    if args.iter().any(|a| a == "--list-tests") {
+        return Ok(Work { stdout: Some(SWIFT_TESTS.into()), ..Work::default() });
+    }
+    match need(args, "--filter")?.as_str() {
+        "^$" => return Ok(Work { exit: 69, ..Work::default() }),
+        "^WaitsTests\\.WaitsTests/burns\\(\\)/" => {
+            let spent = || {
+                // SAFETY: an all-zero rusage is valid, and getrusage only writes it.
+                let mut u: libc::rusage = unsafe { std::mem::zeroed() };
+                // SAFETY: `u` is a valid rusage for the call to write.
+                unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
+                let secs = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
+                secs(u.ru_utime) + secs(u.ru_stime)
+            };
+            while spent() < 0.6 {}
+        }
+        _ => std::thread::sleep(std::time::Duration::from_millis(20)),
+    }
+    Ok(Work::default())
+}
+
 /// `xcrun llvm-cov export -format=lcov -instr-profile=<p> <binary>`: the
 /// LCOV on stdout, when the profile and the binary exist.
 /// `xcrun xcresulttool get test-results tests --compact --path <bundle>`:
 /// the tests' JSON on stdout, when the result bundle exists.
-fn xcrun(args: &[String], dir: &Path) -> Result<Work, Refusal> {
+/// `xcrun -f swift`: the path of a toolchain's `swift` beside the state, with
+/// the helper that runs Swift Testing's tests where `reports` holds their
+/// list. `xcrun --show-sdk-platform-path`: a path.
+/// `xcrun xctest -XCTest <test> <bundle>`: nothing, when the bundle exists.
+fn xcrun(args: &[String], dir: &Path, reports: &Path, home: &Path) -> Result<Work, Refusal> {
+    let given: Vec<&str> = args.iter().map(String::as_str).collect();
+    match given[..] {
+        ["-f", "swift"] => {
+            let usr = home.join("toolchain/usr");
+            let helper = usr.join("libexec/swift/pm").join(SWIFT_HELPER);
+            if reports.join(SWIFT_TESTS).is_file() && !helper.exists() {
+                std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
+                std::os::unix::fs::symlink(std::env::current_exe().unwrap(), helper).unwrap();
+            }
+            println!("{}", usr.join("bin/swift").display());
+            return Ok(Work::default());
+        }
+        ["--show-sdk-platform-path"] => {
+            println!("{}", home.join("platform").display());
+            return Ok(Work::default());
+        }
+        ["xctest", "-XCTest", _, bundle] if Path::new(bundle).is_dir() => return Ok(Work::default()),
+        _ => {}
+    }
     if args.starts_with(&["xcresulttool", "get", "test-results", "tests"].map(String::from)) {
         has(args, "--compact")?;
         let bundle = need(args, "--path")?;

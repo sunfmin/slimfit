@@ -81,7 +81,7 @@ check = ["test an_empty_listing_says_whether_a_record_is_due"]
 [[promise]]
 name = "untimed-is-never-recorded"
 says = "a test run inside `--mutants` is `untimed`: its time is never recorded"
-source = "docs/adr/0010-test-seconds-is-cpu-time.md:27"
+source = "docs/adr/0010-test-seconds-is-cpu-time.md:29"
 check = ["test a_test_run_inside_mutants_neither_checks_nor_moves_test_seconds"]
 
 [[promise]]

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="TestResults" errors="0" tests="5" failures="0" skipped="0" time="1.943120792">
+    <testcase classname="WaitsTests.WaitsTests" name="burns()" time="1.934110083" />
+    <testcase classname="WaitsTests.WaitsTests" name="waits(_:)" time="0.102405292" />
+    <testcase classname="WaitsTests.WaitsTests" name="waitsShort()" time="0.318235458" />
+    <testcase classname="WaitsTests.WaitsTests" name="waitsLong()" time="1.537177583" />
+    <testcase classname="WaitsTests" name="`a / free one`()" time="0.318273417" />
+  </testsuite>
+</testsuites>
