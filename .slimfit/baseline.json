@@ -893,6 +893,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Already deep: read(format, texts) answers every format's tests in one shape, with failing tests' words clipped in one place; junit and moon_tests are public only for the callers that need the binary's name or the line. Each reader is private and one per format, and its churn was new formats and one feature, what a failing test said."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/rethink/discover.rs",
+      "prod_lines": 143,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "Already deep: rethink.rs asks tasks() for the discovered scopes and MoonBit's sampling asks has_scenario(); reading the prose contract, matching the called function to covered lines, dropping duplicates and declared scopes, and the notes on what was skipped are private. What differs by language is asked of the language readers, and its churn built the feature."
     }
   ],
   "kept_spans": [
