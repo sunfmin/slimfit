@@ -211,9 +211,6 @@ impl Excluded {
             let records = git::files_at(repo, commit, &paths)?.into_iter().flatten();
             let records = records.filter_map(|t| serde_json::from_str::<Record>(&t).ok());
             let picks: Vec<(String, String)> = records.flat_map(|r| r.picks).flat_map(named).collect();
-            if picks.is_empty() || files.is_empty() {
-                continue;
-            }
             let moves = Moves::of(&git::diff(repo, commit, &l.to, ".", &files)?);
             for (suite, pick) in picks {
                 let alike = pool.iter().filter(|(s, c)| *s == suite && unplaced(&c.name) == unplaced(&pick));
