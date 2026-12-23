@@ -79,6 +79,8 @@ pub fn scenarios(session: &Session, m: &mut Measurement, more: bool) -> anyhow::
         }
         let st = session.tree.suite(&session.cfg, &suite.suite)?;
         let run = Run::new(&session.repo, &st.suite, out.join(&suite.suite));
+        // A test run read from the cache made no directory.
+        std::fs::create_dir_all(&run.out)?;
         sample.started = true;
         changed = true;
         for test in sample.pending.drain(..LISTED_PER_KIND.min(sample.pending.len())) {

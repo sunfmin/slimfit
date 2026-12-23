@@ -1254,9 +1254,11 @@ fn moonbit_test_args() {
     std::fs::write(s.repo.join("slimfit.toml"), cfg).unwrap();
     s.ok(&["next", "--kind", "uncovered"]);
     assert_eq!(s.steps().iter().filter(|c| *c == "moon test").count(), 1);
+    let out = s.repo.join(".slimfit/out");
+    let timed = std::fs::read(out.join("timed.json")).unwrap();
 
     // Start at the boundary between batches with the real pending test.
-    let cache = s.repo.join(".slimfit/out/measurement.json");
+    let cache = out.join("measurement.json");
     let mut m: Value = serde_json::from_slice(&std::fs::read(&cache).unwrap()).unwrap();
     m["suites"][0]["scenarios"]["started"] = Value::Bool(true);
     std::fs::write(cache, m.to_string()).unwrap();
@@ -1274,6 +1276,14 @@ fn moonbit_test_args() {
     assert!(runs[0].args.windows(2).any(|w| w == ["--target", "native"]));
     assert_eq!(s.ok(&list), tasks);
     assert!(s.take().is_empty());
+
+    // A fresh clone given `timed.json` alone: only the scenario runs, and the tasks are the same.
+    std::fs::remove_dir_all(&out).unwrap();
+    std::fs::create_dir(&out).unwrap();
+    std::fs::write(out.join("timed.json"), timed).unwrap();
+    let copied = s.ok(&list);
+    assert_eq!(copied["tasks"], tasks["tasks"], "{copied:#}");
+    assert_eq!(s.steps().iter().filter(|c| *c == "moon test").count(), 1);
 }
 
 /// moon and turtles are found as PATH has them, else in `$MOON_HOME/bin`,
