@@ -707,6 +707,12 @@
       "test": "slimfit-service::landing::t::a_moonbit_pick_is_followed_past_the_tag_that_moves_with_its_line",
       "hash": "2aed2a754d341c8e",
       "reason": "Its names end in moon's [m-<hex>] tag, which moves with the line, and it asserts a pick is matched past it, and that a twin differing only in line and tag leaves neither known as the moved one. The other test's names have no tag, and it asserts what is left out while still listed or run on a commit gone: folded together, a failure would not say whether the tag or the gone rule broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::t::a_suites_start_up_is_its_own_not_its_tests",
+      "hash": "0390832bcfcbe9f2",
+      "reason": "Asserts the split of a suite's CPU between start-up and tests to the millisecond, that the start-up makes no slow-test task, and that none is told apart where the durations cover the command or it was not timed. The stand-ins test runs every preset end to end and asserts no startup_seconds; real processes' times cannot fix those numbers."
     }
   ],
   "kept_files": [
