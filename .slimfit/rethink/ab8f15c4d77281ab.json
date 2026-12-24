@@ -1,0 +1,86 @@
+{
+  "after": ".slimfit/rethink/a295f7daf9cba10c.json",
+  "reviewer": "431c3b70-b949-42d3-882b-257c8714428c",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "Whole feature: landing::hold (landing.rs:767) -> Held::growth_due -> slimfit_core::growth_due, reached from ratchet::growth_violation (check, check --growth) and tasks::justify_growth (next); 27 files in .slimfit/growth",
+      "cost": "One extra agent call and one committed file per landing above 50 net source lines (29% of the first 73 landings, per ADR 0012), plus one violation, one task kind, one command and one help topic.",
+      "value": "21 of the 27 committed records are `cut`, and most answers name changes actually made. One says growth fell from 137 to 113 lines, another from 85 to 70. Deleting the gate would lose that pressure and the written reasons.",
+      "alternative": "My blind design said to try showing the size or adding a review question first, and to delete the gate if reviews were empty approvals. The records contradict the empty-approval case. The existing core matches my design: an objective trigger, a different named judge, a reason, no forbidden size and derived readiness. It also reuses the landing, record writer and check command, so it is simpler than a separate growth tool.",
+      "impact": "No user-visible change, migration or compatibility break. Agents keep the current loop.",
+      "verify": "Run `grep -l '\"as_is\"' .slimfit/growth/*.json | wc -l` and the same for '\"cut\"', then read the answers. Compare a few claimed cuts with the commits listed by `git log -- .slimfit/growth`.",
+      "counterexample": "I looked for ceremony and found 6 as_is records against 21 cuts, with specific answers, including refusals that give reasons. This does not prove the gate caused the savings: authors might have cut the code anyway, changes cut below the allowance leave no record, and the answers are the authors' own claims."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Scenario: a change adds 60 net lines, is reviewed and recorded, then grows to 2,000 lines on the same branch. growth_reviewed (landing.rs:817) is true if any added record parses, so check and next stay quiet. Record.tree and Record.lines (growth.rs:26-28) are stored, but no production code compares them with the current change.",
+      "cost": "Today's burden is a silent gap: the extra 1,940 lines get no challenge, and the output does not say that the review covered 60.",
+      "value": "The looseness has real value: making the reviewer's cuts, fixing a test or merging does not force another agent call. ADR 0012 chooses it explicitly.",
+      "alternative": "My design made every edit invalidate the review. That is too strict here, because making the requested cuts would itself invalidate the verdict. A smaller proposal is to keep the gate rule and have check, check --growth and next show the reviewed line count beside the current growth. A stricter option asks for a new review only when current growth exceeds the recorded lines by more than growth_allowance, using the two numbers already available.",
+      "impact": "User decision needed. Showing the number adds a user-visible JSON field and is otherwise compatible. The stricter option changes gate behaviour, can turn currently passing branches red and reverses a sentence in ADR 0012. Existing records already contain `lines`, so neither option needs a file migration.",
+      "verify": "Confirm the unused fields by searching for reads of Record.lines and Record.tree in growth.rs, report.rs, tasks.rs and ratchet.rs. In a disposable repo, record a review just above the allowance, add many functions and run `slimfit check --growth`: `owed` should remain false. For frequency, compare each record's `lines` with the net growth of its landing.",
+      "counterexample": "Line count is a weak proxy: replacing 60 reviewed lines with 60 different ones would still pass either proposal. A merge or a moved fork point can also change the net count without new work by the author. I found no committed record proving that large growth after review has happened, so the stricter rule may solve a rare case."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "src/help/reviewer.md, 'The goal, as the reviewer reads it' and author step 2: the reviewer gets the goal and the diff, not the issue or the author's reasoning, and is asked whether the change could use fewer lines. The declared problem is an independent challenge to costly additions while allowing worthwhile growth.",
+      "cost": "A compact implementation of an unnecessary feature can receive as-is, because the reviewer is not asked whether the capability is worth having. `serves` is supplied by the author, and the documented handoff does not give it to the reviewer.",
+      "value": "Withholding the author's argument limits anchoring, and the narrow question produces concrete cuts that name files.",
+      "alternative": "My design had the reviewer state the strongest objection to a reason they could see, so it challenged worth as well as size. The existing question is easier to answer consistently. A possible middle course is to give the reviewer the issue's one-line user need, still without the author's defence, and ask for one extra observation when the need does not justify the added capability.",
+      "impact": "User decision needed because this changes what the review means. The user-visible help text and the `factorium worker review-growth` handoff would both need to agree. The record format and old records could stay unchanged if the observation goes in the existing verdict text.",
+      "verify": "Read src/help/reviewer.md beside the `growth review` problem in slimfit.toml. Then give reviewers several landed as-is diffs with and without the one-line need, and see whether the added context reveals unnecessary capabilities or only produces arguments about scope.",
+      "counterexample": "Worth may already have been decided when the issue was accepted. An agent reviewer lacks product authority, and asking it to reopen that decision could block justified growth or invite scope arguments. If issue triage makes that decision reliably, the current narrower question is better and the declared problem should say 'avoidable size' instead."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Record::checked (growth.rs:43-62) accepts `cut` plus the author's `answer` as complete. The manual's rule 4 heading (src/cli.rs:16) says 'CODE GROWS ONLY FOR A REASON A SECOND AGENT ACCEPTED'.",
+      "cost": "The heading promises acceptance, but in the cut path the second agent has objected and nobody except the author needs to accept the answer. A reader can overestimate the guarantee.",
+      "value": "One review round is cheap, and an author can refuse a cut that would break behaviour without entering an approval loop. That lets justified growth land.",
+      "alternative": "My design required a current acceptance from another person, even after an objection. The existing rule costs less and follows ADR 0009: check that judgment was sought, not that it was right. I would keep the behaviour and propose only a truthful heading, such as 'CODE GROWS PAST THE ALLOWANCE ONLY AFTER A SECOND AGENT CHALLENGED IT'.",
+      "impact": "User decision needed for the user-visible manual wording. The proposed wording changes no command, record or gate result and needs no migration. Requiring acceptance instead would be a workflow and compatibility change, which I do not recommend.",
+      "verify": "Compare the heading at src/cli.rs:16 with the `(None, Some(_), Some(_)) => Ok(self)` case in Record::checked. The test growth_past_the_allowance_passes_only_with_a_reviewed_record also passes with `--cut two() --answer 'needed for parity'`.",
+      "counterexample": "An author can answer every valid cut with 'not needed' and pass. Requiring reviewer acceptance would stop that honest-workflow failure, but not a caller who invents a reviewer id. Several committed answers refuse cuts for concrete reasons, including repository rules and test seams, which supports allowing an answer without a second round."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Stale instructions for the same workflow: TaskKind::JustifyGrowth help (request.rs:144) ends 'ratchet with its verdict', although the verdict is written by record-growth. GLOSSARY.md:17 names `GrowthArgs::record`, although the builder is growth::Record::of (growth.rs:68).",
+      "cost": "An agent following the task-kind help is sent to a command that refuses growth-record flags, and a maintainer following the glossary searches for a method that does not exist.",
+      "value": "The task steps and the check violation share JUSTIFY_GROWTH, so the main failure path gives the right command.",
+      "alternative": "My design computed next steps from one readiness result. The code mostly does this through Held::growth_due and JUSTIFY_GROWTH, but descriptive prose repeats the procedure and has drifted. Correct the task-kind text to say 'record its verdict with `slimfit record-growth`', and point the glossary to growth::Record::of. No new abstraction is needed.",
+      "impact": "User decision needed because the first correction changes user-visible help. It alters no behaviour, JSON shape or stored record. The glossary correction affects maintainers only.",
+      "verify": "Read request.rs:144 and the Ratchet and RecordGrowth variants in the same file. Search the repository for `GrowthArgs::record`: only the glossary names it. Compare with growth.rs:68 and the RecordGrowth handler in lib.rs:338.",
+      "counterexample": "I checked whether ratchet still accepts the verdict. Its command has no growth fields, the CLI help says those flags belong to record-growth, and commit b9236e5 is titled 'Move the change's records out of ratchet into record-mutants and record-growth'. An agent reading the task's `steps` still succeeds, so this is misleading documentation rather than a broken gate."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Author path in src/help/reviewer.md steps 1-2: it tells the author to obtain landing.growth and landing.from from plain `slimfit check`. `slimfit check --growth` returns the same `landing` from git without running tests (lib.rs:218-232).",
+      "cost": "Followed literally, the guide can require a full test measurement just to find the diff base, although a cached measurement may avoid it.",
+      "value": "check --growth answers `growth`, `owed`, `fix` and `landing` early, and plain check still enforces the rule. Removing --growth would lose the cheap preflight.",
+      "alternative": "My design had one read-only check for everything. In this repository check also runs the tests, so a separate growth-only query is justified. Use it in steps 1-2 of the guide, and in the `git diff <landing.from>` part of JUSTIFY_GROWTH if that needs a source. Keep plain check as the final gate.",
+      "impact": "User decision needed for a small user-visible help change. No command, output or record changes, and existing automation remains compatible.",
+      "verify": "Read the Check handler for `growth: true`: it calls landing::hold and never s.measure. The growth test also asserts that measurement.json does not exist after `check --growth`. Then compare reviewer.md steps 1-2 with its later description of --growth.",
+      "counterexample": "An author who has just run plain check already has landing.from, and a second command would be redundant. The wording should therefore offer check --growth as the direct way to get the value, not require it. Its exit code is successful even when a record is owed, so it must not replace the gate."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Policy source: Session::open calls config::load(&head.top), and both growth_violation and justify_growth use that working-tree growth_allowance. A change that adds 500 lines can also set growth_allowance = 1000 in slimfit.toml and owe no record.",
+      "cost": "The proposed change can relax the rule applied to itself, and the growth answer does not point out that the allowance changed.",
+      "value": "One current config is easy to understand, works during adoption and lets maintainers test a policy edit immediately.",
+      "alternative": "My design read policy from the change's base. That closes the self-relaxation path, but introduces two active versions of the configuration. A narrower option is to use the lower of the base and current growth_allowance when the base has a valid config, and otherwise use the current one. A cheaper option is only to report an allowance increase in the landing.",
+      "impact": "User decision needed. Using the lower allowance changes gate behaviour and could make a legitimate policy-raising change owe a record under the old limit. Reporting the increase adds user-visible output but does not block. Neither option changes existing growth records.",
+      "verify": "Trace Session::open in session.rs to the uses of cfg.check.growth_allowance in lib.rs:220, tasks.rs:155 and ratchet.rs:472. In a disposable repo, exceed the allowance, confirm `owed: true`, raise growth_allowance in the same uncommitted change and confirm that `owed` becomes false.",
+      "counterexample": "ADR 0009 accepts caller-attested judgment, so this gate is not a security boundary: an author can also invent a reviewer id. A visible slimfit.toml edit may be enough for ordinary review. Reading the base also needs rules for renamed files, invalid old config and first adoption. I found no evidence that anyone has used this route to avoid review."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Module boundaries and durability: growth::Record::checked validates both CLI input and disk reads; Held::growth_due serves next and check; records::save publishes by temporary file, sync and no-replace rename; landing::file_in names records by content.",
+      "cost": "Understanding the full path crosses core, growth, landing, ratchet, tasks and lib, and Held also carries mutant data.",
+      "value": "Validation and the due decision each have one implementation, retries are idempotent, partial records are not published, and independent branches do not contend for one growth file.",
+      "alternative": "My design proposed evaluate(policy, change, request, reviews) and one record per reviewer. The existing pure growth_due predicate and shared landing already provide the useful part. One combined record is simpler than separate request and review files. Moving all growth code into one module would either duplicate landing work or make growth depend on more of ratchet and tasks, so I would not reorganise it.",
+      "impact": "No user-visible change or migration. Keeping the format preserves all 27 existing records and the branch-merge behaviour.",
+      "verify": "Trace Held::growth_due to ratchet.rs:480 and tasks.rs:245, and Record::checked to Record::of and Record::read. Read the records.rs tests for partial writes, racing writers and links, and the growth test for exact retries and invalid files.",
+      "counterexample": "I looked for next and check disagreeing. Both use Held::growth_due and the same allowance, and the unrecorded_growth test helper compares check --growth with plain check. A corrupt record cannot clear the gate by itself, while a valid record beside a corrupt one still can. The record has no format version, so an incompatible future schema would need a compatibility reader, but optional additions do not need one today."
+    }
+  ]
+}
