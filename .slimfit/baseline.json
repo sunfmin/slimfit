@@ -937,6 +937,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Already deep: rethink.rs asks tasks() for the discovered scopes and MoonBit's sampling asks has_scenario(); reading the prose contract, matching the called function to covered lines, dropping duplicates and declared scopes, and the notes on what was skipped are private. What differs by language is asked of the language readers, and its churn built the feature."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/keep.rs",
+      "prod_lines": 345,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: one entry, record, hides telling a test, a file, a span, a mutant and a trend apart, measuring once for all named, and replacing the earlier verdict. Each verdict's type holds its fields, when it holds (holds, keeps) and what the manual prints of it, so a rule about one kind changes here only, and next, ratchet, the sample and report only ask it. Splitting by kind would spread one concept over five shallow modules; its tests go through record's own steps and holds."
     }
   ],
   "kept_spans": [
