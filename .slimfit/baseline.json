@@ -677,6 +677,48 @@
       "test": "slimfit-service::answer_tests::a_sample_draws_the_twin_of_a_pick",
       "hash": "8cbabe49ab932094",
       "reason": "It checks which of two mutants alike in one function a sample leaves out, as the picked line moves and is rewritten, over an edited listing. a_sample_runs_only_at_a_promotion_and_skips_suites_that_cannot_pick checks refusals and a second suite that cannot pick, whose note would break this one's assertions that there is none."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_range_is_not_held_by_the_record_of_the_range_before",
+      "hash": "31342468952cd9ac",
+      "reason": "Checks which mutants record holds a promotion's range, by where the record's commit is among real merges: refused at the range's start, before it and on a branch's own commit merged late; counted at the landing or when the repo lacks the commit. The other test checks the baseline's mutants_from cut, on a linear history with no record, so no assertion maps and the histories conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_kept_span_in_a_private_function_holds_across_worktree_paths",
+      "hash": "9a792580429ece27",
+      "reason": "Runs with coverage that names the function <path>:<symbol>, under two paths: the baseline holds no path, the verdict holds across paths, and one recorded with a path still holds until rewritten. The other test's coverage names a plain function, which it asserts as unused, and edits the span to bring it back: one coverage cannot serve both, and a merge would hide which of the two broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::sample::t::a_name_unplaced_keeps_its_file_and_change",
+      "hash": "7d7c74402c4a8c64",
+      "reason": "Asserts how a name is read at its edges: a path holding a colon, a name with no place, a line that is no number, code that ends like turtles' id and is none. The keep test only passes well-formed MoonBit names through, and asserts verdicts."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::sample::t::the_tip_seeds_the_draw_and_picked_names_are_never_drawn",
+      "hash": "95156c4909118575",
+      "reason": "Asserts the draw itself on 40 candidates: the same for a tip whatever the listing order, another for another tip, none excluded, each once per suite. The other test samples 1 of 2 twins and asserts their outcomes, so none of these maps."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::landing::t::a_moonbit_pick_is_followed_past_the_tag_that_moves_with_its_line",
+      "hash": "2aed2a754d341c8e",
+      "reason": "Its names end in moon's [m-<hex>] tag, which moves with the line, and it asserts a pick is matched past it, and that a twin differing only in line and tag leaves neither known as the moved one. The other test's names have no tag, and it asserts what is left out while still listed or run on a commit gone: folded together, a failure would not say whether the tag or the gone rule broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::t::a_suites_start_up_is_its_own_not_its_tests",
+      "hash": "0390832bcfcbe9f2",
+      "reason": "Asserts the split of a suite's CPU between start-up and tests to the millisecond, that the start-up makes no slow-test task, and that none is told apart where the durations cover the command or it was not timed. The stand-ins test runs every preset end to end and asserts no startup_seconds; real processes' times cannot fix those numbers."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::formats::coverage::t::lcov_strips_path_prefix_from_private_functions",
+      "hash": "7c0bf9ccf4524747",
+      "reason": "Asserts the reader's whole answer: a path holding a colon, a Rust symbol demangled past its path, a name with :: or an edge colon left whole, and the raw symbol kept beside the name. The other test passes one Swift symbol end to end and asserts only the name a verdict holds."
     }
   ],
   "kept_files": [
@@ -895,6 +937,22 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "Already deep: rethink.rs asks tasks() for the discovered scopes and MoonBit's sampling asks has_scenario(); reading the prose contract, matching the called function to covered lines, dropping duplicates and declared scopes, and the notes on what was skipped are private. What differs by language is asked of the language readers, and its churn built the feature."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/keep.rs",
+      "prod_lines": 345,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: one entry, record, hides telling a test, a file, a span, a mutant and a trend apart, measuring once for all named, and replacing the earlier verdict. Each verdict's type holds its fields, when it holds (holds, keeps) and what the manual prints of it, so a rule about one kind changes here only, and next, ratchet, the sample and report only ask it. Splitting by kind would spread one concept over five shallow modules; its tests go through record's own steps and holds."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/git.rs",
+      "prod_lines": 196,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: each function answers one question and hides git's flags, NUL-separated output, unborn HEAD, the private index and the single cat-file process that saves a spawn per file (ADR 0010). Deleting it would repeat those in landing, growth, sample, tasks and removed. run stays public for one-off logs whose format only their one caller reads; a function each would be pass-through."
     }
   ],
   "kept_spans": [

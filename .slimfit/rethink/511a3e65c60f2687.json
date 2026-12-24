@@ -1,0 +1,106 @@
+{
+  "after": ".slimfit/rethink/6d1d7f511af22ac4.json",
+  "reviewer": "5143f40e-572b-48a4-8dbe-e3be95e4567e",
+  "findings": [
+    {
+      "verdict": "ask-user",
+      "reference": "The `next` field after a passing picks run: `Command::Check` in crates/slimfit-service/src/lib.rs:285-291 answers \"slimfit ratchet, then commit\" when `with_mutants` is true. `Command::Ratchet` (lib.rs:312-316) then answers \"commit .slimfit/ with the change...\" or \"nothing to ratchet...; `slimfit next`\". Neither names `record-mutants`. `landing::hold(..., picked)` treats a cached picks run as holding the record, so `slimfit next` on the same uncommitted tree also omits the pick-mutants task.",
+      "cost": "An unattended agent that follows only the `next` fields commits without the mutants record, and the gate's plain `check` then fails with `unrecorded_mutants`. The commit also changes HEAD, which is part of the measurement key (git.rs:110). The cached picks no longer match, so they must run again before they can be recorded.",
+      "value": "Keep the split between `ratchet` (baseline) and `record-mutants` (change record). Also keep a picks run passing `check` before its record exists, because the record is made from that run.",
+      "alternative": "My design derives one next action from the evidence still missing. The existing code has that evidence: the landing knows whether a record is owed and the measurement knows whether picks ran. The smallest repair is for `check`, `ratchet` and `next` to name `record-mutants` while picks have run and the landing still lacks a qualifying record. No new command is needed.",
+      "impact": "USER-VISIBLE: the text of `next` would change for `check` and `ratchet`, and `slimfit next` might return a record task where it now returns another. The JSON shape, exit codes and stored files can stay the same. Automation that matches the exact `next` text would need checking.",
+      "verify": "In a disposable repo with a target branch, add source lines, run a killed pick with `check --mutants <name> --why <why>`, then follow only the `next` fields through ratchet and commit. Run plain `slimfit check` and look for `unrecorded_mutants`. I traced this in the source and did not run it. A search for \"slimfit ratchet, then commit\" found only lib.rs:288 and no test asserting it.",
+      "counterexample": "I looked for places that already prevent this. The pick-mutants task steps, the candidate listing's `next`, loop step 4 in src/cli.rs:23 and factorium's worker instructions all name `record-mutants`, so an agent that remembers them succeeds. The gate also catches the omission, so nothing lands unrecorded. The defect is a misleading step and repeated work, not a hole in the gate."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The help for `TaskKind::PickMutants` and `TaskKind::JustifyGrowth` in crates/slimfit-core/src/request.rs:141-146, shown by `slimfit next --help`. It says to \"ratchet with who picked\" and \"ratchet with its verdict\". `ratchet` has no picker or reviewer flags, and the test at lib.rs:900 asserts that `ratchet --picker p` is refused. GLOSSARY.md's \"Mutants record\" entry also says `slimfit ratchet` writes it and cites `landing::Record::of`, which does not exist.",
+      "cost": "The only copy of the manual tells agents to use an interface that was split into other commands. An agent gets a refused command, and a maintainer is sent to a missing function. The comments at tasks.rs:191 and on `landing::hold` repeat the old ownership.",
+      "value": "Keep help attached to the enum values, which gives each task kind one natural place for its explanation. Keep the glossary as the shared vocabulary.",
+      "alternative": "My design gives each fact one home. The code now does that for records, but the prose does not. Correct the two help strings, the glossary entries and the stale comments to name `record-mutants` and `record-growth`.",
+      "impact": "USER-VISIBLE documentation correction. It needs no change to behaviour, JSON, stored records or migration.",
+      "verify": "Read request.rs:141-146 beside `Command::Ratchet` in the same file and the refusal test at lib.rs:900. Search landing.rs and growth.rs for the builders the glossary names: the mutants record is built by `record_mutants`, `Record::ran` and `Record::signed`, and the growth record by `growth::Record::of`.",
+      "counterexample": "The error recovery is good: clap refuses the wrong flag, and other pages give the correct command. The glossary's separate \"Change records\" entry is also right about which commands write the records. That limits the harm but leaves the documents contradicting each other."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Supported platforms. docs/adr/0022 and agent-cli.toml (`release = \"macos\"`) say macOS alone. README.md documents Homebrew on Linux and Scoop on Windows. packaging/release.sh:189-195 writes Linux formula entries, .github/workflows/platforms.yml has Ubuntu and Windows jobs, and the service crate has windows.rs and records_windows.rs. Commit f2926a5 is titled \"Build and test Slimfit on Linux ARM64, x64 and Windows x64\".",
+      "cost": "A maintainer or agent cannot tell from the decision record whether a Unix-only change is acceptable. ADR 0022 says \"Unix-only code is no finding\", while the README tells Windows users to install the tool. README also cites ADR 0022 beside its description of the Linux and Windows jobs.",
+      "value": "Keep the portable implementation if those users are intended. Also keep the ADR's reasoning about CPU time and symlinks, which explains why each port needed work.",
+      "alternative": "My design hides platform details from callers and keeps each decision in one place. Here the implementation has moved past the decision. Ask the user which platforms are supported, then supersede ADR 0022 or withdraw the other install claims.",
+      "impact": "Recording the wider support changes documentation only. USER-VISIBLE COMPATIBILITY BREAK if the user instead chooses macOS alone, because Linux and Windows installs would lose support.",
+      "verify": "Compare ADR 0022's Decision and Consequences with README.md's Install section, packaging/release.sh:189-195, platforms.yml and commit f2926a5. I did not check what the external tap currently publishes.",
+      "counterexample": "\"Released for macOS alone\" might mean only that this repository's release script builds macOS while the tap builds the others. That reading fails against the ADR's own text: it says the formula `depends_on :macos` and that a Linux or Windows release would first need a port."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The second-agent picking protocol is written out separately in src/cli.rs:14, `ratchet::PICK_THE_MUTANTS`, the `pick_mutants` steps in tasks.rs:221-235, `Listing::next` in listing.rs, the refusals in `landing::Record::signed`, and the picker, mutants-scope and factorium help topics.",
+      "cost": "Changing one step means finding and updating many long passages. The stale \"ratchet with who picked\" text and the missing `record-mutants` step show that copies have already drifted. src/cli.rs is about 76 KB, most of it manual text, so the omission is hard to spot in review.",
+      "value": "Each JSON answer should still carry enough instruction to act on without opening another page. That matters for unattended agents and is worth some repeated output.",
+      "alternative": "My design returns one `next` action built from one decision. Slimfit could keep its answers self-contained while composing them from one shared description of list, pick, run and record. The manual already substitutes shared constants through `manual()`, and growth already reuses `JUSTIFY_GROWTH` in its violation, task and refusal.",
+      "impact": "The refactor can be internal and leave commands and JSON fields unchanged. USER-VISIBLE wording in help, `fix`, `steps` and `next` may change, so the user should approve it.",
+      "verify": "Search src and crates for `record-mutants --picker` and compare the surrounding instructions. After a change, test that every route from a listed candidate to a clean gate includes the record step.",
+      "counterexample": "The passages are not all interchangeable. A removed-test survivor, an empty listing and a promotion need different advice, and one universal paragraph would be longer and less useful. Only the common commands and their order should be shared."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "`tasks::next` calls `all()` before applying `--kind` (tasks.rs:92-97). `all()` calls `pick_mutants`, which calls `measure::candidates`. When the change removes tests, `measure/removed.rs::before` measures the starting tree.",
+      "cost": "`slimfit next --kind failing-test` or `--kind rethink` can wait for a mutation-tool listing it will discard. The first listing after a test is removed can add an instrumented test run with a cold build. A fault in that listing also stops the requested, unrelated task from being returned. The same work happens when a failing test will be the first task anyway.",
+      "value": "Keep the complete `remaining` counts in an unfiltered answer, and keep candidates inside the pick-mutants task so a picker needs no second lookup.",
+      "alternative": "My design ranks missing evidence before gathering more. Here, the requested kind can be passed into collection so candidates are listed only when pick-mutants is included. The count of pick-mutants tasks already comes from `held.unrecorded` and does not need the candidates.",
+      "impact": "Answers for the requested kind should stay the same and arrive sooner. USER-VISIBLE edge case: a filtered command that now fails because an unrelated mutation tool is broken would succeed. No migration is needed.",
+      "verify": "In a disposable repo, remove a test and run `slimfit next --kind rethink` with an empty .slimfit/out. Check stderr for the message about measuring the starting tree, then repeat with a deliberately failing mutants command. I established the call order by reading and did not run it.",
+      "counterexample": "For the unfiltered `--all` answer the listing is needed because it is part of the output. The starting-tree measurement is cached in before.json, so repeat calls are cheaper. The gain is mainly for filtered calls and for the first call after a test is removed."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "A nondeterministic test failure: `measure::current` caches the measurement by tree, `slimfit check` reports `failures`, and `slimfit next` returns `failing-test`. `CACHE_HELP` in measure.rs:42 lists a flaky test among the changes the cache does not see.",
+      "cost": "A one-off failure looks the same as a reproducible one and is returned until the tree changes or `--fresh` is used. An agent may edit correct code to satisfy it. On a shared host with timing-sensitive tests, that is wasted and possibly harmful work.",
+      "value": "Failing closed is right, and running the suite at most once per gate keeps feedback fast. Caching also lets other commands reuse the same evidence instead of repeating the suite.",
+      "alternative": "My design has a separate `unknown` verdict for flaky or incomplete evidence. Slimfit need not add that state. It could keep exit 1 and have the failing-test steps first rerun only the named test, then use `--fresh` if it passes.",
+      "impact": "USER-VISIBLE text change in the failing-test task and `failures` fix. Verdicts, exit codes and stored formats stay compatible. A new `unknown` verdict would be a larger compatibility decision, and I do not recommend it here.",
+      "verify": "Use a test that fails only on its first run in a disposable repo. Run `check`, then `next`, then `check --fresh`. The source implies the cached failure remains until the fresh run. I did not run this scenario.",
+      "counterexample": "Automatic retries could hide a real race and would break the rule that a gate runs the tests at most once. A flaky test is also a defect worth fixing. So the proposal covers diagnosis advice only, not a retry that turns the gate green."
+    },
+    {
+      "verdict": "keep",
+      "reference": "`slimfit check` as the gate's single instrumented test run: gate.sh calls `slimfit check --fresh`, `measure::current` runs each suite's configured commands, and `ratchet::check` fails only on failures, surviving picks and missing records. CPU time and coverage are answered as trends (ADR 0009, 0010).",
+      "cost": "Instrumentation costs about 1.5 times a plain run according to the manual, and more for some presets such as Go. Each language needs a preset that reads its tools' reports.",
+      "value": "One run supplies pass or fail, coverage, per-test cost and evidence of redundancy. Load-sensitive or gameable numbers do not block a landing. This fits both shared hosts and fast feedback.",
+      "alternative": "My design runs a project-supplied command and needs no language presets. That is simpler, but it could not locate uncovered code or propose redundant tests. The existing design takes on more internal work to give agents better actions.",
+      "impact": "Keep the command, exit codes and trend semantics. Existing gates and JSON consumers need no migration.",
+      "verify": "Trace gate.sh to `Command::Check`, `measure::current` and `Bound::limit`. Confirm that `TestSeconds` and `UncoveredLines` return no limit. The 1.5 times figure comes from the manual and was not measured here.",
+      "counterexample": "I tried to argue that my separate `--quick` mode makes this unnecessary. A project can still use its own fast test command while editing, and the redundant-test steps tell agents to do so. Adding a second official verdict would create another state to interpret without replacing the full gate."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Second-agent mutant picks run by name, with the gate checking only the record: `check --mutants` lists candidates, `measure::mutants` runs the picks, and `Record::picked_by_another` compares the two ids (ADR 0006, 0008, 0016).",
+      "cost": "A source change needs another agent call, a listing, a background run and a committed record. Ids are taken on trust. Supporting this requires adapters or mutators for several languages.",
+      "value": "It gives concrete evidence that tests notice faults without mutating the whole codebase or putting mutation runs in the gate. In this repo's committed mutant records I counted 34 first outcomes of `survived` against 231 `killed`, so picks have exposed gaps that needed an answer.",
+      "alternative": "My design has a reviewer write fault patches, which would avoid mutation-tool adapters and allow more realistic faults. Named candidates are easier to rerun, record and compare, and they avoid executing arbitrary reviewer-written patches. The existing choice is safer for unattended use.",
+      "impact": "Keep the workflow and record format. Existing histories and promotion workflows remain valid.",
+      "verify": "Trace `Command::Check` through `Mutants::of`, `Change::pick` and `landing::hold`. Tally `first_outcome` values under .slimfit/mutants. The tally mixes older and newer records, so it does not by itself show that second agents outperform authors.",
+      "counterexample": "Small token changes can miss a missing feature or a wrong requirement, where a reviewer-written fault may be better. An author can also supply two false ids. ADR 0008 states that trust limit openly, and proving identity would add cost without proving a good judgment."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Durable state: .slimfit/baseline.json holds ratcheted bounds and kept verdicts. Content-named files under mutants, growth, samples and rethink hold evidence. .slimfit/out holds the disposable cache. `Baseline::next` builds each new baseline from a measurement, and `records::save` publishes a record without replacing a different one.",
+      "cost": "There are several record types to learn, and the baseline is a shared file that branches can conflict on. It is about 66 KB, much of it reasons for kept items. The factorium setup needs a special rule for baseline conflicts.",
+      "value": "Reasons survive across agents, so rejected proposals do not keep returning. Kept verdicts expire when the facts they were judged against change. Separate evidence files merge cleanly, and the cache can be deleted without losing decisions.",
+      "alternative": "My design used the base commit as the baseline and kept only receipts. That has less state, but it would forget why a similar test, slow test or large file was deliberately kept. It would also need old commits remeasured to show trends. The current separation is better for a long-lived project.",
+      "impact": "Keep the stored formats. Deleting the baseline or records would lose decisions and history, while deleting .slimfit/out costs recomputation and any first outcomes not yet recorded.",
+      "verify": "Read `Baseline::next` in ratchet.rs, the verdict types in keep.rs and the publish tests in records.rs. The records tests cover partial writes, racing writers and unsafe links.",
+      "counterexample": "I tested the case for one file per kept verdict to avoid conflicts. It would reduce conflicts, but it would turn replacing or expiring a verdict into a multi-file operation. The documented factorium merge rule already preserves a branch's keeps, so a migration is not justified by the evidence here."
+    },
+    {
+      "verdict": "keep",
+      "reference": "The whole-project loop: `slimfit next` turns one measurement into ordered tasks, while `check` judges a change. `rising-trend`, `redundant-test`, `deepen` and `rethink` look beyond the current diff. src/lib.rs reaches all commands through one `Request -> handle -> Answer` boundary.",
+      "cost": "The interface has eleven working commands and many task kinds, against one command in my design. Users must learn the difference between checking, ratcheting, recording and keeping. The implementation also carries history, coverage and language analysis.",
+      "value": "It can find old problems and slow drift that a clean series of small changes would miss. The one-task default limits what an agent must consider at once, and `--all` supports idle workers. The typed boundary keeps command parsing separate from the work.",
+      "alternative": "My narrower definition judges only a proposed change. It removes the backlog and much of the interface, but it assumes that good changes add up to a good project. I named that as my riskiest assumption, and the existing whole-project tasks address it directly.",
+      "impact": "Keep the task loop and JSON interface. Collapsing the commands into my single `keep` command would be a compatibility break and would remove useful maintenance work, so I do not propose it.",
+      "verify": "Trace src/lib.rs to `slimfit_service::handle`, then `tasks::next` and `tasks::all`. To test the value itself, replay the same series of changes with and without the whole-project tasks and compare later task success, escaped defects and suite time. I found no such controlled comparison in the files I read.",
+      "counterexample": "A small project whose tests and design are already easy to review may gain little beyond its normal test command and a review instruction. For that project Slimfit may be unnecessary. That does not justify removing these tasks for the growing, unattended projects in this brief."
+    }
+  ]
+}

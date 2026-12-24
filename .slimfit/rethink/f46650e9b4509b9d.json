@@ -1,0 +1,66 @@
+{
+  "after": ".slimfit/rethink/26bb813db6da815f.json",
+  "reviewer": "b802d77a-3d63-4f8e-b17c-762d07ec86b2",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "Core contract: `Kept::keeps` (crates/slimfit-service/src/keep.rs:295). Callers are `tasks::redundant` and `tasks::slow` (tasks.rs), both reached from `of_measurement`. `Baseline::next` (ratchet.rs) calls the narrower `Kept::holds`. `Command::Keep` (lib.rs) writes verdicts through `keep::record`.",
+      "cost": "A maintainer learns two kinds, one reason and one renewal command. The code holds one record type and two short predicates.",
+      "value": "The repository's own baseline has 110 kept test verdicts, 4 of them slow-test. Deleting the feature would propose those candidates again whenever they still qualify, and lose the reasons. A source comment could hold a reason but not suppress a task or notice stale evidence.",
+      "alternative": "My blind design reached the same model: a reason plus accepted evidence, validity computed rather than stored, separate kinds, and explicit renewal. The existing code already filters findings through a predicate that does no I/O. Its evidence is better than I assumed: per ADR 0010, time is CPU time rather than wall time, so waiting for a core is excluded before shares are compared. Verdict, in full: keep: the feature is used, matches the stated problem, and is smaller than a design with expiries, owners or per-test thresholds.",
+      "impact": "No change for users, stored baselines or commands.",
+      "verify": "Read `keeps`, its two call sites in tasks.rs, and the tests `a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text` and `a_test_kept_as_slow_returns_once_its_share_grows`. Run `jq '.kept|length' .slimfit/baseline.json`.",
+      "counterexample": "I looked for evidence that keeps are rare enough to delete, and 110 recorded verdicts contradict that. I also tried uneven load: ADR 0010 records an unchanged tree at 12.005 s against 8.816 s because work moved to slow cores. A share cancels that only if tests slow down together. One test moved alone could still cross 1.5x, but that costs a review task, not a failed gate."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Large-share scenario: `within(cpu / total, kept / of)` with `KEPT_SLOWDOWN = 0.5` (keep.rs:278-298). A test kept at 70% of its suite is reconsidered only above 105%, which is impossible.",
+      "cost": "Any slow-test verdict accepted at two thirds of suite time or more can never return because of time growth, so the manual's promise of reconsideration fails there without notice.",
+      "value": "1.5x the share is easy to explain and works for ordinary shares.",
+      "alternative": "My design compares the test's time with the rest of the suite, `share / (1 - share)`, which has no ceiling. With a factor of 2, a 70% verdict returns at about 82%. The existing rule is simpler to state. The options are to change the ratio, or to keep the rule and document the limit. Verdict, in full: ask-user: should verdicts at two thirds of suite time or more be able to return? If such suites are not expected, keep the simpler rule and state the limit in `slimfit keep --help`.",
+      "impact": "USER-VISIBLE if changed: some slow-test tasks would return earlier or later, and the `KEPT_SLOWDOWN_TIMES` text in the manual would change. Stored `seconds` and `suite_seconds` are enough, so the baseline needs no migration.",
+      "verify": "Evaluate `keeps` for a verdict of 7 s of 10 s against 99 s of 100 s: 0.99 <= 1.05, so it still holds. Before deciding, check users' baselines for slow-test verdicts with `seconds / suite_seconds >= 2/3`.",
+      "counterexample": "The largest slow keep here was accepted at 36.5% (10.726 of 29.409 s) and returns above 54.7%, so this repository does not hit the limit. The ratio also has costs. With today's factor of 1.5, that same verdict would return at about 46.3%, inside the 44-47% variation its own reason reports. With a factor of 2, small shares could nearly double before returning. A suite with one dominant test may not justify the harder explanation."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Reconsideration path: edit a test kept as redundant, then run `slimfit next` or `slimfit ratchet`. `tasks::redundant` builds a candidate with `test`, `other_test`, `kind`, `share`, `seconds` and `lines`, but no earlier reason. `Baseline::next` then drops the verdict when a run with per-test coverage no longer matches it.",
+      "cost": "The maintainer is asked the same question without being shown the previous answer. After a ratchet, the reason is only in git history. A returned slow-test task also omits its old reason and share, though that record stays in the baseline while the test exists.",
+      "value": "Pruning stops dead verdicts from accumulating, and ADR 0026 deliberately relies on git for replaced content.",
+      "alternative": "My design shows the old reason and evidence when a verdict reopens, and shows unmatched keeps for the maintainer to move or delete. The smaller improvement is to add the earlier reason to a returning task's evidence while the record still exists. Retaining every orphan would add state and clean-up work. Verdict, in full: ask-user: should a returning task show the previous reason when it is still recorded? I would leave pruning and rename behaviour unchanged.",
+      "impact": "USER-VISIBLE if adopted: a new optional evidence field in `slimfit next` JSON, plus manual text. It is additive, though strict JSON consumers could notice. No baseline migration if pruning stays as it is.",
+      "verify": "Read the `candidate` JSON in `tasks::redundant`, the `evidence` in `tasks::slow`, and the filter in `Baseline::next`. The ratchet test expects the `edited` and `deleted` verdicts to be absent afterwards.",
+      "counterexample": "The old reason may anchor the reviewer to a judgement the edit made false. If `ratchet` runs before `next`, the reason is already gone unless pruning also changes. Renames would remain unsolved, because the id no longer matches."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "`Kept.hash` on slow-test verdicts: `keep` writes it when the run records the test's text (keep.rs:189-213), but `Kept::holds` accepts a `SlowTest` whatever its text (keep.rs:286-289).",
+      "cost": "The record suggests text matters to a slow verdict when it does not, and readers must learn why the field is sometimes absent. The doc comment on `tasks::slow` still says kept tests must be `unchanged`, which contradicts the code.",
+      "value": "The hash shows whether the text changed since acceptance, but the validity rule does not use it.",
+      "alternative": "My design gives each kind only the evidence that can invalidate it: time for slow, text for redundant. The smallest step is to stop writing `hash` on new slow-test verdicts and correct the comment. A tagged evidence type would also rule out invalid combinations, but needs compatibility code for verdicts without `kind` or `suite_seconds`, so I would not start there. Verdict, in full: ask-user: may new slow-test verdicts omit the unused `hash` from the output and baseline? The stale `tasks::slow` comment can be corrected either way.",
+      "impact": "USER-VISIBLE if adopted: `hash` disappears from new slow-test entries in `slimfit keep` output and `.slimfit/baseline.json`, and `KEPT_HELP` changes. Old entries still load because the field is optional. Correcting the comment alone has no user impact.",
+      "verify": "Trace uses of `Kept.hash` from keep.rs, tasks.rs, ratchet.rs and lib.rs. The contract test already shows that edited, untexted and unhashed slow verdicts all hold.",
+      "counterexample": "I looked for a reader that needs the hash. The task and ratchet paths pass through `holds`, which ignores it for slow tests, and `Command::Keep` only prints it. An external consumer of the baseline or JSON could still use it, and it could help a person audit an old reason."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Admission scenario: `slimfit keep <test> --kind slow-test` on a test that is not currently a slow-test task. `keep` checks that the test was recorded, not that `tasks::slow` proposes it (at least 0.5 s and at least 5% of suite CPU).",
+      "cost": "Unnecessary verdicts can enter the baseline. Three of its four slow-test verdicts record shares of about 3.5%, 3.2% and 4.8%, all below the 5% task threshold.",
+      "value": "A maintainer can still record a decision when a task seen in one measurement falls just below the threshold in the next.",
+      "alternative": "My blind design refused a keep with no matching current finding. That gives a cleaner invariant but makes acceptance depend on measurement noise. The existing check still catches misspelled, renamed and deleted tests, which is the more useful protection. Verdict, in full: keep: tolerating a borderline measurement is worth more than the stricter invariant from my design, and the growth rule limits the harm.",
+      "impact": "No change. Adding my refusal would be a USER-VISIBLE compatibility break for scripts and agents that keep a test after a fresh measurement, so I do not propose it.",
+      "verify": "Compare the lookup in `keep` (keep.rs:174-187) with the filter in `tasks::slow`, then compute `seconds / suite_seconds` for the slow-test entries in `.slimfit/baseline.json`.",
+      "counterexample": "The low-share entries are evidence for both sides: they may be needless, or they may have been tasks in an earlier run. The baseline does not say which. An early keep does little harm: one accepted at 3.5% stops holding above about 5.3%, just past the point where the test first becomes a task."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Two-predicate interface: `Kept::holds` (identity, plus text for redundant verdicts) is used by `Baseline::next`; `Kept::keeps` (kind, `holds` and time) is used by the task builders.",
+      "cost": "The names are close, and `keeps` takes six arguments, including CPU figures that a redundant verdict normally ignores because its `seconds` is absent.",
+      "value": "The split carries a real difference. A slow test above its accepted share becomes a task again, but ratcheting does not erase its verdict.",
+      "alternative": "My design had one validity function. Using `keeps` for ratcheting as well would look simpler but would delete a slow verdict after one noisy measurement. The present split is the better model: time growth suspends a verdict, while a removed test or an edited redundant test ends it. Verdict, in full: keep: the two predicates preserve a useful difference in durability, and the longer argument list is cheaper than losing verdicts to one noisy run.",
+      "impact": "No user or stored-data change. The legacy path for verdicts without `suite_seconds` also stays, so old baselines keep working.",
+      "verify": "Trace `holds` in `Baseline::next` and `keeps` in `tasks::redundant` and `tasks::slow`. In `a_test_kept_as_slow_returns_once_its_share_grows`, the same verdict stops suppressing its task at 3.01 of 4 s.",
+      "counterexample": "I tried to justify merging them. A run at 1.6x the accepted share followed by one at 1.0x defeats the merge: today the verdict suppresses the task again in the second run, whereas a merged predicate would have discarded it if a ratchet ran in between. Splitting `keeps` by kind would shorten the calls but spread the validity rule over more methods for only two callers."
+    }
+  ]
+}

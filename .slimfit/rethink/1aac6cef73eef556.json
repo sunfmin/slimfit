@@ -1,0 +1,76 @@
+{
+  "after": ".slimfit/rethink/e5298569b696d195.json",
+  "reviewer": "61c876fc-f5fe-44d4-afb6-8ccecfe540dc",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "crates/slimfit-service/src/ratchet.rs:70 `Baseline::next(old, suites, m)`. Production callers: `Command::Init` (crates/slimfit-service/src/lib.rs:197), which passes raw metrics, and `ratchet::ratchet` (end of the function), which passes the better of old and current. `landing::record_mutants` also calls `ratchet`, but only to see whether it refuses.",
+      "cost": "A reader must learn that `next` does not decide bounds; its caller does.",
+      "value": "One pure function of about 30 lines holds every carry-over rule. Because the struct literal names every field, a new Baseline field fails to compile until someone decides whether it carries over. Deleting `next` would copy the rules into init and ratchet, where they could drift.",
+      "alternative": "My blind design used one `adopt(decisions, observed, selection)` that also chose the tighter bound. The existing split is better: init deliberately starts bounds over, worse ones included, yet must keep verdicts, so the two bound policies need one shared carry-over. My selector would add an interface with no caller asking for it. Verdict, in full: keep: it is a small, deep function with two real callers and one home for the carry-over rules.",
+      "impact": "No change for users, the file format or migration.",
+      "verify": "Search the crates for `Baseline::next` and `Baseline {`: outside tests, only `next` constructs a full successor. Compare the init help in src/cli.rs ('worse bounds included', 'keeping the verdicts already recorded') with lib.rs:196-198.",
+      "counterexample": "I looked for a caller that builds a successor baseline another way. `keep::record` edits the loaded baseline in place, but it adds or replaces one verdict and does not adopt a measurement, so the invariant holds for its purpose. If init stopped preserving verdicts, `next` would have one caller and could be inlined."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Scenario: keep an uncovered span at a.rs:51-56, insert one unrelated line above it, then run `slimfit ratchet`. Path: `Baseline::next` -> `KeptSpan::holds` (crates/slimfit-service/src/keep.rs), which requires equal file, start, end, function and text hash.",
+      "cost": "The span's text and function are unchanged, but the decision and its reason leave the baseline and the `uncovered` task returns, so someone must judge it again.",
+      "value": "Keep the text hash, the function check and the reappearance of spans that grow, shrink or are edited. Position also has value: it tells identical spans in one function apart.",
+      "alternative": "My design retains decisions on unchanged spans and treats line numbers as location, not identity. The code already does this for mutants: `KeptMutant` survives lines added above its function. Proposal: match a span by suite, file, function and text hash, use the recorded lines only to separate duplicates, and refresh the stored lines in `next` when it moves. Verdict, in full: ask-user: should an unchanged span that only moved keep its verdict, with ambiguous duplicates proposed again? This changes documented behaviour.",
+      "impact": "USER-VISIBLE: some `uncovered` tasks would stop returning after unrelated edits, and the keep help must change. Existing entries already hold the needed fields, so no file migration is required. Verdicts already dropped are not restored.",
+      "verify": "In a covered sample repo, keep src/lib.rs:5-9, shift that function down one line together with its coverage report, then ratchet: `kept_spans` loses the entry today. Add cases for an edited span, a grown span and two identical spans in one function.",
+      "counterexample": "Two identical uncovered blocks in one function share all of those fields, and pieces split by `measure::cut` may have no function name. Matching without a tie-break could hide an unjudged twin, so ambiguous cases should be proposed again. The present behaviour is also deliberate: `slimfit keep --help` says a span returns when 'it moves'. I did not measure how often this happens; the history queries needed approval."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Answer of `slimfit ratchet` (crates/slimfit-service/src/lib.rs, `Command::Ratchet`): `changed`, `baseline`, `loosened`, `sample`, `next`. `Baseline::next` filters `kept` and `kept_spans` without reporting what it removed.",
+      "cost": "A written judgment can disappear while the answer says only `changed: true`; the user finds out from the git diff or when the task returns.",
+      "value": "Automatic removal needs no extra command, git holds committed text (ADR 0026), and `--dry-run` already shows the whole new file.",
+      "alternative": "My design printed what adoption tightened, added and dropped. A smaller fit is one additive `dropped` list in the ratchet answer, computed by comparing the old and new baselines at the command. `next` keeps its signature and nothing new is stored. Verdict, in full: ask-user: add `dropped` to the ratchet answer, or accept the git diff as the only notice?",
+      "impact": "USER-VISIBLE but additive JSON: existing consumers can ignore it. The ratchet help must describe it. No baseline migration.",
+      "verify": "Keep a redundant test, edit its body, run `slimfit ratchet`, and confirm that the answer names no lost verdict while `git diff .slimfit/baseline.json` does.",
+      "counterexample": "Agents commit the baseline and can read its diff, so the list may repeat what git shows. A drop is usually correct because the test or span changed. If nobody acts on drops, the field is only noise. It matters less if moved spans stop being dropped."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Slow-test verdicts in `Baseline::next`: the filter returns early when `s.reach` is None and otherwise searches only `reach.tests`. `keep::keep` accepts a slow test found in either `s.tests` or `reach.tests`, and `tasks::slow` proposes from `s.tests`.",
+      "cost": "In a suite without per-test coverage, a slow verdict on a deleted test is never dropped, although `s.tests` shows it is gone. In the other direction, a slow verdict on a test present only in `s.tests` is accepted by keep and dropped by the next ratchet.",
+      "value": "Without reach there is no text hash, so redundant-test verdicts must be retained as unknown.",
+      "alternative": "My rule is to judge staleness from the evidence each decision depends on. For slow tests that is the test list; for redundant tests it is reach and text. Proposal: in `next`, a slow verdict survives if its id is in `s.tests` or `reach.tests`; redundant verdicts keep today's rule. Verdict, in full: ask-user: approve pruning slow verdicts by the test list, given that it removes entries existing baselines now retain?",
+      "impact": "USER-VISIBLE: stale slow verdicts in suites without reach would disappear at the next ratchet. This matches the keep help, which already says ratchet drops a verdict whose test is gone. No schema change.",
+      "verify": "Unit-test `next` with `reach: None`, `tests` lacking the kept id and a SlowTest verdict: it is retained today. Repeat with `reach: Some` lacking the id and `tests` containing it: it is dropped today.",
+      "counterexample": "The orphan is mostly harmless: it suppresses nothing unless a test with the same id returns within the kept time share. I found no built-in preset shown to produce a test in the report but absent from reach, so the second direction is a code-path possibility, not an observed failure. A test command that silently omits tests would make the new pruning lose a valid verdict in a suite without reach."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Suites absent from a measurement: `next` retains their `kept` and `kept_spans`, while `ratchet` builds `suites` only from `m.suites` and `Measured::of(m)` replaces `measured`. The named test asserts both, using suites `unseen` and `gone`.",
+      "cost": "The asymmetry surprises, and verdicts for a permanently removed or renamed suite stay until edited by hand.",
+      "value": "Verdicts contain human or agent reasoning that cannot be measured again, while metrics can. `measured` must describe only the measurement that wrote it, or trends would treat an old value as new.",
+      "alternative": "My design kept an absent suite's bounds too, by never opening its file, and required completeness flags for partial runs. The real pipeline makes most of that unnecessary: `measure::current` measures every configured suite or fails, cached measurements must list the same suites, and `formats::reach::read` refuses reports that name tests not run. Verdict, in full: keep: judgments persist, measurements are replaced, and complete runs make extra completeness state unnecessary.",
+      "impact": "No change proposed. Users who rename a suite must still rename its verdict entries by hand.",
+      "verify": "Read `measure::current` (loop over `cfg.suites`, then `fault::all`), `same_suites` in `measure::cached`, and the assertions on `next.suites`, `next.measured` and the `unseen` entries in the named test.",
+      "counterexample": "Remove a suite from slimfit.toml, ratchet, then restore it: its verdicts return but its best `test_seconds` and `uncovered_lines` are lost, and the next ratchet records current values. That loses a trend reference, not a gate, because neither metric fails `check` (ADR 0009). It would become serious if a command could measure selected suites or if those metrics became hard bounds."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The committed .slimfit/baseline.json holds two `kept_levels` entries for suite rust, metric test_seconds: 67.745 and 34.23. `KeptLevel::of` uses the first match; `next` clones both.",
+      "cost": "Two accepted levels claim to be the same fact, and array order silently decides which one counts. Reversing them would lower the accepted level and could bring back a `rising-trend` task.",
+      "value": "Readable entries with their reasons, and replacement by `slimfit keep`.",
+      "alternative": "My design gives each fact one home, but it did not address duplicate keys. Least change: `ratchet::load` reports two levels with the same suite and metric as a fault, with a fix telling the user to keep one. A map keyed by suite and metric would make duplicates impossible but needs a format migration. Verdict, in full: ask-user: which test_seconds level is intended here, and should duplicates be refused on load or only reported by doctor?",
+      "impact": "USER-VISIBLE and potentially breaking: repositories with duplicates, including this one, would have commands refuse until one entry is removed. A warning from `doctor` would avoid that interruption but could be missed.",
+      "verify": "Inspect the end of .slimfit/baseline.json, `KeptLevel::of` and `keep_level` in keep.rs. Swap the two entries in a disposable copy and compare the `accepted` value under `trends` in `slimfit report`.",
+      "counterexample": "`keep_level` removes every earlier entry for the key before adding one, so ordinary use cannot create this pair. A merge or hand edit is a plausible origin, but I did not establish it. Today the first and higher level wins, so there may be no current symptom. Automatically choosing the newest is unsafe because entries carry no date."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Storage: one committed .slimfit/baseline.json, read by `ratchet::load`, by `tasks::landed` through git history, and by `report`.",
+      "cost": "The file is 71 KB here, mixes measurements with reasoned verdicts, and can conflict when branches both edit it.",
+      "value": "One path gives atomic review in a commit, one restore command, and a simple landing history from `git log` on that file.",
+      "alternative": "My blind design used one file per suite so an absent suite was untouched by construction. Here that would replace two small `find` checks with several files, while `measured`, `mutants_from` and trend history would still need a shared home. Storing decisions beside tests does not fit either: uncovered spans, files and trends have no test to hold them. Verdict, in full: keep: a single file serves the trend history and recovery path better than my per-suite layout, and no measured conflict cost justifies migration.",
+      "impact": "Keeping it avoids a file migration and preserves history readers and existing automation.",
+      "verify": "Trace `ratchet::FILE` through lib.rs, tasks.rs `landed`, report.rs and landing.rs `start_baseline`. Before reconsidering, count baseline merge conflicts over recent landings.",
+      "counterexample": "Frequent merge conflicts or lost entries would favour splitting verdicts from measurements. The duplicate level above hints at this but does not prove it. Writes use plain `std::fs::write`, so an interrupted write can damage uncommitted verdicts; `load` detects invalid JSON and points to git, and ADR 0026 accepts losing uncommitted work on restore."
+    }
+  ]
+}
