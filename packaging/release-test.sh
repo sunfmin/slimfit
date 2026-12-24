@@ -67,7 +67,7 @@ formula() {
 formula 1.2.3 "$sum"
 # gh: `workflow run` makes run <n+1>, which `run view` reports as $RUN_ENDS,
 # its jobs $JOBS, else one that ran a step and failed. Runs up to number $LOST
-# failed, their jobs $JOBS, else one GitHub gave no runner. The first `run list` after a dispatch does
+# failed, their jobs $LOST_JOBS, else one GitHub gave no runner. The first `run list` after a dispatch does
 # not have its run yet. `api` applies --jq with jq.
 # `run view` fails with HTTP 500 as many times as $s.fail-view says, and
 # `run list` after a dispatch as many as $s.fail-list says, and the read of a
@@ -103,7 +103,7 @@ case "$1 $2" in
 "api repos/sunfmin/homebrew-tap/actions/runs/"*/jobs)
     flaky jobs
     n=${2%/jobs}
-    if lost "${n##*/}"; then jobs=${JOBS:-$no_runner}; else jobs=${JOBS:-$started}; fi
+    if lost "${n##*/}"; then jobs=${LOST_JOBS:-$no_runner}; else jobs=${JOBS:-$started}; fi
     echo "$jobs" | jq -r "$4" ;;
 "api repos/sunfmin/homebrew-tap/check-runs/90/annotations")
     echo '[{"annotation_level": "failure", "message": "The job was not acquired by Runner"}]' | jq -r "$4" ;;
@@ -134,12 +134,12 @@ git remote add origin "$t/origin.git"
 head=$(git rev-parse HEAD)
 
 # run_mode <mode> <version> <RUN_ENDS>: `release.sh <mode> <version>`, with
-# LIMIT, LOST, JOBS, TERM_IN and UNANSWERED as set. A case sets them in a subshell: sh keeps
+# LIMIT, LOST, LOST_JOBS, JOBS, TERM_IN and UNANSWERED as set. A case sets them in a subshell: sh keeps
 # what is assigned before a function's call.
 run_mode() {
     PATH="$t/bin:$PATH" FAKE_GH="$t/gh" ORIGIN="$t/origin.git" \
         CARGO_CALLS="$t/cargo.calls" RELEASE_WAIT_LIMIT="${LIMIT:-}" RUN_ENDS="$3" \
-        LOST="${LOST:-0}" JOBS="${JOBS:-}" TERM_IN="${TERM_IN:-}" UNANSWERED="${UNANSWERED:-}" \
+        LOST="${LOST:-0}" LOST_JOBS="${LOST_JOBS:-}" JOBS="${JOBS:-}" TERM_IN="${TERM_IN:-}" UNANSWERED="${UNANSWERED:-}" \
         packaging/release.sh "$1" "$2" >"$t/out" 2>&1
 }
 run_cut() { run_mode cut v1.2.3 "$1"; }
@@ -251,7 +251,7 @@ skipped='{"id": 93, "conclusion": "skipped", "runner_id": null, "steps": []}'
 cancelled='{"id": 94, "conclusion": "cancelled", "runner_id": 8, "steps": [{"name": "Test"}]}'
 unstarted='{"id": 90, "conclusion": "cancelled", "runner_id": 0, "steps": []}'
 fresh
-(LOST=1 JOBS="{\"jobs\": [$green, $skipped, $cancelled, $unstarted]}"; run_cut "completed success") ||
+(LOST=1 LOST_JOBS="{\"jobs\": [$green, $skipped, $cancelled, $unstarted]}"; run_cut "completed success") ||
     fail "a run whose macOS job alone had no runner fails the cut"
 again 2 "a run whose macOS job alone had no runner, then a green one"
 [ "$(grep -c "failure: The job was not acquired by Runner" "$t/out")" = 1 ] || fail "the cut does not say why it runs the run again"
@@ -297,20 +297,36 @@ not_again "a run that ran a step" "completed failure" \
 again 2 "a lost run, then one whose step failed"
 
 # The limit up on a run still going: exit 75 only when a job of it waits for a
-# runner and none has had one, the run cancelled before the tag goes.
+# runner and each that had one is green, or when a run before it lacked one,
+# which took the time it needed, and no job of it failed or was cancelled. The
+# run is cancelled before the tag goes.
 awaiting='{"id": 90, "conclusion": null, "runner_id": 0, "steps": []}'
 running='{"id": 95, "conclusion": null, "runner_id": 7, "steps": [{"name": "Test"}]}'
-# at_limit <code> <what> <status> <jobs>
-at_limit() {
-    (LIMIT=1 JOBS="{\"jobs\": [$4]}"; exits "$1" "$2" cut "$3 ")
-    again 1 "$2"
-    [ "$(grep '^cancel' "$t/gh.calls")" = "cancel 1 tag:1" ] || fail "$2: cancelled '$(grep '^cancel' "$t/gh.calls")', not run 1 before the tag went"
+failed='{"id": 91, "conclusion": "failure", "runner_id": 7, "steps": [{"name": "Test"}]}'
+# at_limit <code> <what> <status> <jobs>: run 1 is the one going at the limit;
+# after_lost: run 2 is, after one GitHub gave no runner.
+at_limit() { going 0 1 "$@"; }
+after_lost() { going 1 40 "$1" "after a lost run, $2" "$3" "$4"; }
+# going <lost runs> <limit> <code> <what> <status> <jobs>
+going() {
+    last=$(($1 + 1))
+    (LOST=$1 LIMIT=$2 JOBS="{\"jobs\": [$6]}"; exits "$3" "$4" cut "$5 ")
+    again "$last" "$4"
+    [ "$(grep '^cancel' "$t/gh.calls")" = "cancel $last tag:1" ] || fail "$4: cancelled '$(grep '^cancel' "$t/gh.calls")', not run $last before the tag went"
 }
 at_limit 75 "a queued run with no runner" queued "$awaiting"
 at_limit 75 "a run in progress with no runner" in_progress "$skipped, $awaiting"
 at_limit 1 "a run with its runner" in_progress "$running"
 at_limit 1 "a run with a job that has its runner" in_progress "$running, $awaiting"
-at_limit 1 "a run with a job that had its runner" in_progress "$green, $awaiting"
+at_limit 75 "a run whose macOS job alone waits, beside a green one" in_progress "$green, $skipped, $awaiting"
+at_limit 1 "a run with a job that failed beside one that waits" in_progress "$failed, $awaiting"
+at_limit 1 "a run with a job cancelled beside one that waits" in_progress "$cancelled, $awaiting"
+after_lost 75 "a run with its runner" in_progress "$running"
+after_lost 75 "a run with a green job, one that goes on and one that waits" in_progress "$green, $running, $awaiting"
+after_lost 1 "a run with a job that failed" in_progress "$failed, $running"
+after_lost 1 "a run with a job cancelled" in_progress "$cancelled, $running"
+after_lost 1 "a run that waits for an approval" waiting "$awaiting"
+after_lost 1 "a run with no job yet" queued ""
 at_limit 1 "a run that waits for an approval" waiting "$awaiting"
 at_limit 1 "a run that waits for another" pending "$awaiting"
 at_limit 1 "a run with no job yet" queued ""
