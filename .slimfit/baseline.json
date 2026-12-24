@@ -713,6 +713,12 @@
       "test": "slimfit-service::measure::t::a_suites_start_up_is_its_own_not_its_tests",
       "hash": "0390832bcfcbe9f2",
       "reason": "Asserts the split of a suite's CPU between start-up and tests to the millisecond, that the start-up makes no slow-test task, and that none is told apart where the durations cover the command or it was not timed. The stand-ins test runs every preset end to end and asserts no startup_seconds; real processes' times cannot fix those numbers."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::formats::coverage::t::lcov_strips_path_prefix_from_private_functions",
+      "hash": "7c0bf9ccf4524747",
+      "reason": "Asserts the reader's whole answer: a path holding a colon, a Rust symbol demangled past its path, a name with :: or an edge colon left whole, and the raw symbol kept beside the name. The other test passes one Swift symbol end to end and asserts only the name a verdict holds."
     }
   ],
   "kept_files": [
