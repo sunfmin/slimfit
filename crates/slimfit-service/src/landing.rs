@@ -297,10 +297,11 @@ impl From<FirstKept> for First {
 }
 
 /// A mutant's file and description, its name (`file:line:column:
-/// description`) without the line and column an edit above it moves.
+/// description`) without what an edit above it changes: the line and
+/// column, and the id turtles ends a MoonBit one in.
 fn place(name: &str) -> Option<(&str, &str)> {
     let p: Vec<&str> = name.splitn(4, ':').collect();
-    Some((p.first().copied()?, p.get(3).copied()?))
+    Some((p.first().copied()?, crate::model::untagged(p.get(3)?)))
 }
 
 /// Whether `a` and `b` name the same mutant: by name, or by its place.
@@ -958,6 +959,38 @@ mod t {
         assert_eq!(record.clone().with_gone(unrun, &listed).0.picks, record.picks);
         let kept: Firsts = serde_json::from_str(r#"{"s":{"n":"survived"}}"#).unwrap();
         assert_eq!(kept.0["s"]["n"], First { outcome: Survived, why: String::new(), head: String::new() });
+    }
+
+    /// moon's mutants end their names in a tag that changes with their line:
+    /// one that survives, moves and is run again and killed is recorded once,
+    /// as a survivor first; one whose code is deleted is `gone`; and of two
+    /// that differ only in line and tag, neither is known to be the moved one.
+    #[test]
+    fn a_moonbit_pick_is_followed_past_the_tag_that_moves_with_its_line() {
+        use MutantStatus::*;
+        let first = || First { outcome: Survived, why: "w".into(), head: "c".into() };
+        let deleted = "a.mbt:1039:35: replace - with + in g [m-71d96d8784fd2ea8]";
+        let moved = "a.mbt:1006:13: replace false with true in f [m-a7eeaec64248a414]";
+        let mut firsts = Firsts(BTreeMap::from([(
+            "s".to_string(),
+            BTreeMap::from([
+                ("a.mbt:1008:13: replace false with true in f [m-c4d4e11ce757984e]".to_string(), first()),
+                (deleted.to_string(), first()),
+            ]),
+        )]));
+        let rerun = Pick { outcome: Some(Killed), ..Pick::new(moved, "w") };
+        let record = Record { picks: BTreeMap::from([("s".into(), vec![rerun])]), ..Default::default() };
+        let listed = BTreeMap::from([("s".to_string(), vec![moved.to_string()])]);
+        let unrun = record.unrun(&firsts, |_| true);
+        let (r, left_out) = record.clone().with_firsts(&firsts).with_gone(unrun, &listed);
+        let picks: Vec<_> =
+            r.picks["s"].iter().map(|p| (p.name.as_str(), p.outcome, p.first_outcome, p.gone)).collect();
+        assert_eq!(picks, [(moved, Some(Killed), Some(Survived), false), (deleted, None, Some(Survived), true)]);
+        assert_eq!(left_out, []);
+
+        let twin = "a.mbt:1020:13: replace false with true in f [m-770b0f7e22793d0a]";
+        firsts.0.get_mut("s").unwrap().insert(twin.into(), first());
+        assert_eq!(firsts.of("s", moved), None);
     }
 
     /// Two mutants of one file and description, the survivor's code deleted
