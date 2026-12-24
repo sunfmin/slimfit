@@ -701,6 +701,12 @@
       "test": "slimfit-service::measure::sample::t::the_tip_seeds_the_draw_and_picked_names_are_never_drawn",
       "hash": "95156c4909118575",
       "reason": "Asserts the draw itself on 40 candidates: the same for a tip whatever the listing order, another for another tip, none excluded, each once per suite. The other test samples 1 of 2 twins and asserts their outcomes, so none of these maps."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::landing::t::a_moonbit_pick_is_followed_past_the_tag_that_moves_with_its_line",
+      "hash": "2aed2a754d341c8e",
+      "reason": "Its names end in moon's [m-<hex>] tag, which moves with the line, and it asserts a pick is matched past it, and that a twin differing only in line and tag leaves neither known as the moved one. The other test's names have no tag, and it asserts what is left out while still listed or run on a commit gone: folded together, a failure would not say whether the tag or the gone rule broke."
     }
   ],
   "kept_files": [
