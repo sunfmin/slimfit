@@ -9,6 +9,7 @@ mod tests;
 mod xml;
 
 pub use coverage::read as read_coverage;
+pub(crate) use coverage::strip_path;
 pub use mutants::{Unloaded, list as read_mutants_list, read as read_mutants};
 pub use reach::{TestReach, read as read_reach};
 pub use tests::{JunitCase, junit as read_junit, moon_tests, read as read_tests};

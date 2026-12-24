@@ -70,10 +70,22 @@ fn lcov(text: &str, c: &mut Coverage) -> Result<()> {
     Ok(())
 }
 
-/// `file:startLine.startCol,endLine.endCol statements count`; a line's hits
-/// are the most any block over it got.
-/// Rust symbols come mangled in llvm-cov output; anything else passes through.
+/// LLVM prefixes a file-private function's coverage name with its source
+/// path (`<path>:<symbol>`): leave out the path before the last `:`, while
+/// keeping `::` paths (such as demangled Rust `Type::method`) and names
+/// without a symbol after `:` as they are.
+pub(crate) fn strip_path(name: &str) -> &str {
+    match name.rsplit_once(':') {
+        Some((path, symbol)) if !path.is_empty() && !symbol.is_empty() && !path.ends_with(':') => symbol,
+        _ => name,
+    }
+}
+
+/// Rust symbols come mangled in llvm-cov output, and LLVM prefixes a
+/// file-private function's name with its source path (`<path>:<symbol>`);
+/// anything else passes through.
 fn demangle(name: &str) -> String {
+    let name = strip_path(name);
     match rustc_demangle::try_demangle(name) {
         Ok(d) => rust_name(&format!("{d:#}")),
         Err(_) => name.to_string(),
@@ -262,6 +274,54 @@ mod t {
                     symbol: String::new()
                 },
                 Function { file: "/r/src/a.rs".into(), name: "g".into(), line: 9, hits: 0, symbol: String::new() },
+            ]
+        );
+    }
+
+    #[test]
+    fn lcov_strips_path_prefix_from_private_functions() {
+        let swift = "$s17BoltDisplaySenderC20prepare33_ABCDEFySb_tF";
+        let raw_swift = format!("/wt/a:b/Conn.swift:{swift}");
+        let raw_rust = "/wt/src/lib.rs:_RNvCsdQ98wxMlzei_4calc6unused";
+        let l = format!(
+            "SF:/r/Conn.swift\nFN:10,{raw_swift}\nFNDA:3,{raw_swift}\n\
+             FN:20,{raw_rust}\nFNDA:1,{raw_rust}\n\
+             FN:30,Grok::call\nFNDA:2,Grok::call\n\
+             FN:40,:leading\nFN:50,trailing:\nend_of_record\n"
+        );
+        let c = read(CoverageFormat::Lcov, &[l]).unwrap();
+        assert_eq!(
+            c.functions,
+            vec![
+                Function { file: "/r/Conn.swift".into(), name: swift.into(), line: 10, hits: 3, symbol: raw_swift },
+                Function {
+                    file: "/r/Conn.swift".into(),
+                    name: "unused".into(),
+                    line: 20,
+                    hits: 1,
+                    symbol: raw_rust.into()
+                },
+                Function {
+                    file: "/r/Conn.swift".into(),
+                    name: "Grok::call".into(),
+                    line: 30,
+                    hits: 2,
+                    symbol: String::new()
+                },
+                Function {
+                    file: "/r/Conn.swift".into(),
+                    name: ":leading".into(),
+                    line: 40,
+                    hits: 0,
+                    symbol: String::new()
+                },
+                Function {
+                    file: "/r/Conn.swift".into(),
+                    name: "trailing:".into(),
+                    line: 50,
+                    hits: 0,
+                    symbol: String::new()
+                },
             ]
         );
     }

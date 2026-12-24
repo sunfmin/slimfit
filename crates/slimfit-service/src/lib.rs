@@ -1613,6 +1613,70 @@ preserve = "Signed amounts"
         assert_eq!(left.iter().map(|k| k.suite.as_str()).collect::<Vec<_>>(), ["go"]);
     }
 
+    /// Given LLVM prefixes a file-private function's coverage name with its
+    /// source path (`<path>:<symbol>`)
+    /// When a span in such a function is kept and the same tree is later
+    /// measured under another path
+    /// Then the baseline holds no path, the span stays kept across paths, and
+    /// a verdict already recorded with a path still matches until rewritten.
+    #[test]
+    fn a_kept_span_in_a_private_function_holds_across_worktree_paths() {
+        let name_dir = tempfile::tempdir().unwrap();
+        let name_file = name_dir.path().join("name");
+        let symbol = "$s17BoltDisplaySenderC20prepare33_ABCDEFySb_tF";
+        let path_a = "/Users/a/wt-1/.slimfit/out/sender/stage/Conn.swift";
+        let path_b = "/Users/b/wt-2/.slimfit/out/sender/stage/Conn.swift";
+        std::fs::write(&name_file, format!("{path_a}:{symbol}")).unwrap();
+        let dir = covered_sample(|cfg| {
+            let tests = cfg.suites[0].overrides.test_command.as_mut().unwrap();
+            tests.push_str(&format!(
+                " && n=$(cat '{}') && sed \"s#_RNvCsdQ98wxMlzei_4calc6unused#$n#g\" \"$SLIMFIT_OUT/lcov.info\" > \"$SLIMFIT_OUT/l\" && mv \"$SLIMFIT_OUT/l\" \"$SLIMFIT_OUT/lcov.info\"",
+                name_file.display()
+            ));
+        });
+        let repo = dir.path();
+        slimfit(repo, "init").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "init"]);
+        let proposed = || {
+            let (out, _) = slimfit(repo, "next --all --kind uncovered").unwrap();
+            out["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["summary"].as_str().unwrap().starts_with("src/lib.rs:5-9 "))
+                .cloned()
+        };
+        let task = proposed().expect("uncovered span proposed");
+        assert_eq!(task["evidence"]["function"], json!(symbol));
+        assert!(!task["summary"].as_str().unwrap().contains(path_a));
+
+        let (out, _) = slimfit_args(repo, &["keep", "src/lib.rs:5-9", "--reason", "host only"]).unwrap();
+        assert_eq!(out["kept_spans"][0]["function"], json!(symbol));
+        let p = repo.join(crate::ratchet::FILE);
+        let baseline_text = std::fs::read_to_string(&p).unwrap();
+        assert!(!baseline_text.contains(path_a), "{baseline_text}");
+        assert!(proposed().is_none());
+
+        std::fs::write(&name_file, format!("{path_b}:{symbol}")).unwrap();
+        slimfit(repo, "check --fresh").unwrap();
+        assert!(proposed().is_none());
+        slimfit(repo, "ratchet").unwrap();
+        assert_eq!(crate::ratchet::load(repo).unwrap().kept_spans.len(), 1);
+
+        let mut b: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        b["kept_spans"][0]["function"] = json!(format!("{path_a}:{symbol}"));
+        std::fs::write(&p, serde_json::to_string_pretty(&b).unwrap()).unwrap();
+        assert!(proposed().is_none());
+        slimfit(repo, "ratchet").unwrap();
+        assert_eq!(crate::ratchet::load(repo).unwrap().kept_spans.len(), 1);
+
+        slimfit_args(repo, &["keep", "src/lib.rs:5-9", "--reason", "host only"]).unwrap();
+        let baseline_text = std::fs::read_to_string(&p).unwrap();
+        assert!(!baseline_text.contains(path_a), "{baseline_text}");
+        assert_eq!(crate::ratchet::load(repo).unwrap().kept_spans[0].function.as_deref(), Some(symbol));
+    }
+
     /// Two suites over one file: `uncovered` tasks are due
     /// only for lines neither runs, each once, a span cut where the other
     /// suite runs a line of it; `keep` takes such a piece; each suite's
