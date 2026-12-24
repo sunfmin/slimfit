@@ -689,6 +689,18 @@
       "test": "slimfit-service::answer_tests::a_kept_span_in_a_private_function_holds_across_worktree_paths",
       "hash": "9a792580429ece27",
       "reason": "Runs with coverage that names the function <path>:<symbol>, under two paths: the baseline holds no path, the verdict holds across paths, and one recorded with a path still holds until rewritten. The other test's coverage names a plain function, which it asserts as unused, and edits the span to bring it back: one coverage cannot serve both, and a merge would hide which of the two broke."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::sample::t::a_name_unplaced_keeps_its_file_and_change",
+      "hash": "7d7c74402c4a8c64",
+      "reason": "Asserts how a name is read at its edges: a path holding a colon, a name with no place, a line that is no number, code that ends like turtles' id and is none. The keep test only passes well-formed MoonBit names through, and asserts verdicts."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::sample::t::the_tip_seeds_the_draw_and_picked_names_are_never_drawn",
+      "hash": "95156c4909118575",
+      "reason": "Asserts the draw itself on 40 candidates: the same for a tip whatever the listing order, another for another tip, none excluded, each once per suite. The other test samples 1 of 2 twins and asserts their outcomes, so none of these maps."
     }
   ],
   "kept_files": [
