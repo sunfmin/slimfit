@@ -31,7 +31,11 @@
 #                             having failed, is dispatched again until then,
 #                             and a run still unfinished when the cut fails is
 #                             cancelled.
-#                             Any other red run fails the cut. Then what the tap
+#                             Any other red run fails the cut. It exits 75, for
+#                             factorium to cut again by itself, when the limit
+#                             is up and all it lacked was a runner: the last run
+#                             failed so, or still waits for its first one; no
+#                             other failure exits so. Then what the tap
 #                             published is checked: its formula says the
 #                             version, the archive it names is at its sha256,
 #                             and `signed` takes the binary in it. On TERM it
@@ -71,6 +75,9 @@ REPO=https://github.com/sunfmin/slimfit
 TAP=sunfmin/homebrew-tap
 TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 DIST=${DIST:-dist}
+# EX_TEMPFAIL, how a cut tells factorium its release host had no room
+# (`factorium help factorium-toml`, [cut]).
+NO_ROOM=75
 
 usage() {
     echo "usage: release.sh build <vX.Y.Z> <outdir> | prepare <vX.Y.Z> | publish <vX.Y.Z> | cut <vX.Y.Z> | signed <file> | check | dry | check-tag <vX.Y.Z>" >&2
@@ -348,6 +355,12 @@ lacked_runner() {
         ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|cancelled)$'
 }
 
+# awaits_runner <jobs>: exit 0 if a job waits for a runner and none has had one.
+awaits_runner() {
+    echo "$1" | grep -q ' unstarted$' &&
+        ! echo "$1" | grep -Eqv ' (unstarted|skipped)$'
+}
+
 # in_time: the limit is not up.
 in_time() {
     [ $(($(date +%s) - started)) -lt "$limit" ]
@@ -383,7 +396,10 @@ prepare() {
     echo "release: slimfit $tag is prepared: packaging/release.sh publish $tag tags and publishes it"
 }
 
-# publish: the tag, the tap's run on it, and what that published.
+# publish: the tag, the tap's run on it, and what that published. It exits
+# NO_ROOM when the limit is up and all that was missing is a runner: factorium
+# then cuts again by itself and tells nobody until its `cut_room_bound`. So
+# nothing that someone must mend, or that someone did, may exit so.
 publish() {
     [ "$(cat "$DIST/prepared" 2>/dev/null)" = "$tag $(git rev-parse HEAD)" ] || {
         echo "release: slimfit $tag is not prepared at this commit: packaging/release.sh prepare $tag" >&2
@@ -412,6 +428,7 @@ publish() {
             ;;
         completed*)
             state_of_run=red
+            code=1
             jobs=$(run_jobs "$run")
             annotations "$jobs" >&2
             # A run that lacked a runner ends in failure; one cancelled in the
@@ -425,14 +442,25 @@ publish() {
                     dispatch
                     continue
                 fi
+                code=$NO_ROOM
             fi
             echo "release: run $run of slimfit $tag ended '$state'$lost" >&2
             gh run view "$run" -R "$TAP" --log-failed >&2 || true
-            exit 1
+            exit "$code"
             ;;
         esac
         in_time || {
             echo "release: run $run of slimfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
+            # Only `queued` and `in_progress` wait for a runner: `waiting` is for
+            # someone's approval, `pending` for another run.
+            case "$state" in
+            queued* | in_progress*)
+                if awaits_runner "$(run_jobs "$run")"; then
+                    echo "release: GitHub gave run $run no runner" >&2
+                    exit "$NO_ROOM"
+                fi
+                ;;
+            esac
             exit 1
         }
         sleep 15

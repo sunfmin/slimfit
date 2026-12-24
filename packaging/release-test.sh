@@ -4,8 +4,8 @@
 # repo here, and the archive the tap's formula names is a file here.
 # check checks each target the release builds. The cut
 # dispatches the tap's workflow, waits for that run, dispatches it again when
-# GitHub never gave a job of it a runner and none that ran failed, and fails with its annotations and its log
-# when it fails otherwise, and fails too when what the tap published is not the version,
+# GitHub never gave a job of it a runner and none that ran failed, exits 75 when its limit ends it for want
+# of a runner alone, and fails with its annotations and its log when it fails otherwise, and fails too when what the tap published is not the version,
 # at the formula's sha256, universal and Developer ID signed; a tag it pushed is gone from origin when it ends, and a tag
 # origin already had on HEAD stays. prepare builds and tags nothing; publish
 # builds nothing, takes only what prepare left, and on TERM leaves the tag and
@@ -225,6 +225,15 @@ again() {
 }
 # fresh: the next run is run 1, and no call is recorded yet.
 fresh() { echo 0 >"$t/gh.n"; : >"$t/gh.calls"; : >"$t/gh.lists"; }
+# exits <code> <what> <mode> <RUN_ENDS>: that part of the cut, its runs numbered
+# from 1, ends with that exit code: 75 tells factorium GitHub had no runner, and
+# to cut again by itself; 1, that something is wrong.
+exits() {
+    fresh
+    got=0
+    run_mode "$3" v1.2.3 "$4" || got=$?
+    [ "$got" = "$1" ] || fail "$2: $3 exited $got, not $1"
+}
 
 # Runs GitHub gave no runner are run again, and why is said; a failing read of
 # a run's jobs is asked again, and what it printed is no job.
@@ -247,9 +256,8 @@ fresh
 again 2 "a run whose macOS job alone had no runner, then a green one"
 [ "$(grep -c "failure: The job was not acquired by Runner" "$t/out")" = 1 ] || fail "the cut does not say why it runs the run again"
 
-# Every run lost: the cut gives up at its limit, naming them.
-fresh
-if (LOST=99 LIMIT=45; run_cut "completed success"); then fail "a cut with no run started passes"; fi
+# Every run lost: the cut gives up at its limit with exit 75, naming them.
+(LOST=99 LIMIT=45; exits 75 "every run lost" cut "completed success")
 again 3 "every run lost, within 45s"
 grep -q "ended 'completed failure'; GitHub gave no runner to run 1 2 3$" "$t/out" || fail "the cut does not name the lost runs"
 
@@ -271,8 +279,7 @@ done
 
 # not_again <what> <ends> <jobs>: a red run that is not GitHub's to start fails the cut at once.
 not_again() {
-    fresh
-    if (JOBS=$3; run_cut "$2"); then fail "$1 passes the cut"; fi
+    (JOBS=$3; exits 1 "$1" cut "$2")
     again 1 "$1"
 }
 not_again "a run cancelled in the queue" "completed cancelled" "{\"jobs\": [$unstarted]}"
@@ -284,6 +291,31 @@ not_again "a run with a job that had a runner and failed before a step" "complet
 not_again "a run whose jobs were all skipped" "completed failure" "{\"jobs\": [$skipped]}"
 not_again "a run that ran a step" "completed failure" \
     '{"jobs": [{"id": 91, "conclusion": "failure", "runner_id": 0, "steps": [{"name": "Build"}]}]}'
+
+# A run that failed for its own reason after a lost one decides: exit 1.
+(LOST=1; exits 1 "a lost run, then one whose step failed" cut "completed failure")
+again 2 "a lost run, then one whose step failed"
+
+# The limit up on a run still going: exit 75 only when a job of it waits for a
+# runner and none has had one, the run cancelled before the tag goes.
+awaiting='{"id": 90, "conclusion": null, "runner_id": 0, "steps": []}'
+running='{"id": 95, "conclusion": null, "runner_id": 7, "steps": [{"name": "Test"}]}'
+# at_limit <code> <what> <status> <jobs>
+at_limit() {
+    (LIMIT=1 JOBS="{\"jobs\": [$4]}"; exits "$1" "$2" cut "$3 ")
+    again 1 "$2"
+    [ "$(grep '^cancel' "$t/gh.calls")" = "cancel 1 tag:1" ] || fail "$2: cancelled '$(grep '^cancel' "$t/gh.calls")', not run 1 before the tag went"
+}
+at_limit 75 "a queued run with no runner" queued "$awaiting"
+at_limit 75 "a run in progress with no runner" in_progress "$skipped, $awaiting"
+at_limit 1 "a run with its runner" in_progress "$running"
+at_limit 1 "a run with a job that has its runner" in_progress "$running, $awaiting"
+at_limit 1 "a run with a job that had its runner" in_progress "$green, $awaiting"
+at_limit 1 "a run that waits for an approval" waiting "$awaiting"
+at_limit 1 "a run that waits for another" pending "$awaiting"
+at_limit 1 "a run with no job yet" queued ""
+echo 5 >"$t/gh.fail-jobs"
+at_limit 1 "a run whose jobs cannot be read" queued "$awaiting"
 
 # The run succeeds, and what it published is not what a release is.
 # refused <what> <said> [NAME=value]: the cut fails, saying <said>.
@@ -316,6 +348,9 @@ echo $(($(cat "$t/gh.clock") + 9000)) >"$t/gh.clock"
 (LOST=2; run_mode publish v1.2.3 "completed success") || fail "publish fails after prepare"
 [ ! -s "$t/cargo.calls" ] || fail "publish ran cargo: $(cat "$t/cargo.calls")"
 again 3 "publish, two lost runs, then a green one"
+# It hands factorium the 75 itself.
+(LOST=99 LIMIT=45; exits 75 "every run lost" publish "completed success")
+again 3 "publish, every run lost"
 
 # publish takes only what prepare left for this version at this commit.
 unprepared() {
