@@ -1,0 +1,16 @@
+{
+  "tree": "f1ed9e39dbd625f432b81f509c6dafdb6a3a74bb+02007d3bc80c30c2",
+  "picker": "grok:01a2a7ef-c184-7970-99b7-23c1508e20bb:grok-4.7-build",
+  "author": "claude-code:b754af65-6052-5fa7-a1f8-cadd2ffc2535:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/model.rs:160:33: replace match guard id.bytes().all(|b| b.is_ascii_hexdigit()) with true in untagged",
+        "why": "The new test only uses valid hex `[m-…]` ids, so an always-true guard still strips those tags and leaves every other name unchanged; nothing checks that a non-hex id is kept.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 8
+}

@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10465,
-      "test_lines": 10099,
-      "tests": 220,
+      "prod_lines": 10472,
+      "test_lines": 10130,
+      "tests": 221,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6997,
+      "covered_lines": 7003,
       "uncovered_lines": 39
     }
   },
@@ -446,12 +446,6 @@
       "test": "slimfit-service::ratchet::t::a_growth_violation_names_only_suites_that_grew_net",
       "hash": "1f8b8151dee974dc",
       "reason": "It asserts in milliseconds that growth_violation names only a suite that grew net (one of +1 and -1 is not) and the allowance's edge; growth_is_taken_against_the_proving_tip is a slow git-repo test of which lines a landing is charged and asserts neither"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::sample::t::a_name_unplaced_keeps_its_file_and_change",
-      "hash": "b5b7f4dd3ad8e76a",
-      "reason": "Pins unplaced and placed on a path holding a colon and on names with no place; the standins assert none of these"
     },
     {
       "suite": "rust",
@@ -974,7 +968,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 69,
-      "test_seconds": 83.786
+      "test_seconds": 83.176
     }
   }
 }
