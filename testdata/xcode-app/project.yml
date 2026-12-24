@@ -1,0 +1,56 @@
+name: DemoApp
+options:
+  deploymentTarget:
+    macOS: "14.0"
+targets:
+  Core:
+    type: framework
+    platform: macOS
+    sources: [Core]
+    settings:
+      base:
+        EXECUTABLE_NAME: CoreExe
+        GENERATE_INFOPLIST_FILE: YES
+  MyApp:
+    type: application
+    platform: macOS
+    sources: [App]
+    dependencies:
+      - target: Core
+    settings:
+      base:
+        PRODUCT_NAME: "My App"
+        EXECUTABLE_NAME: MyAppExe
+        PRODUCT_MODULE_NAME: MyApp
+        GENERATE_INFOPLIST_FILE: YES
+  AppTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [AppTests]
+    dependencies:
+      - target: MyApp
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/My App.app/Contents/MacOS/MyAppExe"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  CoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [CoreTests]
+    dependencies:
+      - target: Core
+    settings:
+      base:
+        PRODUCT_NAME: "Core Tests"
+        EXECUTABLE_NAME: CoreTestsExe
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  DemoApp:
+    build:
+      targets:
+        MyApp: all
+        Core: all
+    test:
+      gatherCoverageData: true
+      targets: [AppTests, CoreTests]

@@ -194,7 +194,7 @@ const STANDINS: &[&str] = &[
 ];
 const HOST: &[&str] = &[
     "sh", "git", "find", "head", "basename", "mv", "cat", "sed", "grep", "xargs", "getconf", "cut", "sort", "mkdir",
-    "nice", "env", "awk", "perl",
+    "nice", "env", "awk", "perl", "plutil",
 ];
 
 struct Sample {
@@ -425,6 +425,7 @@ fn every_preset_through_its_standins() {
     swift_testing();
     swift_modules();
     xcode();
+    xcode_bundles();
     python();
     moonbit();
     redundant_test_walk();
@@ -1812,6 +1813,73 @@ fn xcode() {
     let at = |flag: &str| run.args.iter().position(|a| a == flag).map(|i| run.args[i + 1].clone());
     assert!(at("--build").unwrap().ends_with("xcodebuild.sh' build-for-testing"), "{:?}", run.args);
     assert!(at("--test").unwrap().ends_with("xcodebuild.sh' test-without-building"), "{:?}", run.args);
+}
+
+/// An Xcode project whose app, framework and test bundle each name another
+/// executable in `Info.plist` (`CFBundleExecutable`) than their bundle name:
+/// coverage reads every binary (with any `.debug.dylib`), shallow bundles and
+/// a bundle without `Info.plist` too. When no binary is found, `check` fails
+/// without calling `llvm-cov` and names the bundles looked at.
+fn xcode_bundles() {
+    let s = Sample::new(&Lang { name: "xcode-app", source: "App/App.swift", ..XCODE });
+    let init = s.ok(&["init"]);
+    assert_eq!(init["baseline"]["xcode"]["tests"], 2, "{init:#}");
+    assert_eq!(init["baseline"]["xcode"]["uncovered_lines"], 6, "{init:#}");
+    let export = s.take().into_iter().find(|c| c.step == "xcrun llvm-cov").unwrap();
+    let d = ".build/DerivedData/Build/Products/Debug";
+    assert_eq!(
+        export.args[4..],
+        [
+            format!("{d}/Core Tests.xctest/Contents/MacOS/CoreTestsExe"),
+            "-object".into(),
+            format!("{d}/Core.framework/CoreExe"),
+            "-object".into(),
+            format!("{d}/My App.app/Contents/MacOS/MyAppExe"),
+            "-object".into(),
+            format!("{d}/My App.app/Contents/MacOS/MyAppExe.debug.dylib"),
+        ],
+        "{:?}",
+        export.args
+    );
+    // Shallow bundle (`Info.plist` at the bundle root) and fallback without `Info.plist`.
+    let products = s.repo.join(d);
+    std::fs::remove_dir_all(&products).unwrap();
+    let write = |rel: &str, text: &str| {
+        let p = products.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    let plist = |exe: &str| {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+             <plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>{exe}</string></dict></plist>\n"
+        )
+    };
+    write("Mobile.app/Info.plist", &plist("MobileExe"));
+    write("Mobile.app/MobileExe", "");
+    write("Plain.framework/Plain", "");
+    s.ok(&["check", "--fresh"]);
+    let export = s.take().into_iter().find(|c| c.step == "xcrun llvm-cov").unwrap();
+    assert_eq!(
+        export.args[4..],
+        [format!("{d}/Mobile.app/MobileExe"), "-object".into(), format!("{d}/Plain.framework/Plain")],
+        "{:?}",
+        export.args
+    );
+    // Bundles with no binary at all: fails before `llvm-cov`, naming every bundle looked at.
+    std::fs::remove_dir_all(&products).unwrap();
+    write("BoltDisplay Sender.app/Contents/Info.plist", &plist("BoltDisplaySender"));
+    std::fs::create_dir_all(products.join("Empty.xctest")).unwrap();
+    s.error(
+        &["check", "--fresh"],
+        &["no coverage_report", "no binary found", "BoltDisplay Sender.app", "Empty.xctest"],
+    );
+    assert!(!s.steps().iter().any(|st| st == "xcrun llvm-cov"));
+    // No bundles under Build/Products at all: fails before `llvm-cov`, saying so.
+    std::fs::remove_dir_all(&products).unwrap();
+    std::fs::create_dir_all(&products).unwrap();
+    s.error(&["check", "--fresh"], &["no coverage_report", "no binary found", ".build/DerivedData/Build/Products"]);
+    assert!(!s.steps().iter().any(|st| st == "xcrun llvm-cov"));
 }
 
 /// Go's sample also: a command line the tool would not take is refused by

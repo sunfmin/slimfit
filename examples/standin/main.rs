@@ -1160,17 +1160,15 @@ fn xcrun(args: &[String], dir: &Path, reports: &Path, home: &Path) -> Result<Wor
     Ok(Work { stdout: Some("lcov.info".into()), ..Work::default() })
 }
 
-/// The sample's project, as `xcodegen generate` writes it from `project.yml`.
-const XCODE_PROJECT: &str = "Calc.xcodeproj";
-
-/// `xcodegen generate --quiet`: the project of `project.yml`.
+/// `xcodegen generate --quiet`: the project `project.yml` names.
 fn xcodegen(sub: &str, args: &[String], dir: &Path) -> Result<Work, Refusal> {
     sub_is(sub, "generate")?;
     has(args, "--quiet")?;
-    if !dir.join("project.yml").is_file() {
-        return Err("No project spec found at project.yml".into());
-    }
-    Ok(Work { prepare: vec![empty(dir.join(XCODE_PROJECT).join("project.pbxproj"))], ..Work::default() })
+    let spec = std::fs::read_to_string(dir.join("project.yml"))
+        .map_err(|_| "No project spec found at project.yml".to_string())?;
+    let name =
+        spec.lines().find_map(|l| l.strip_prefix("name:")).map(str::trim).filter(|n| !n.is_empty()).unwrap_or("Calc");
+    Ok(Work { prepare: vec![empty(dir.join(format!("{name}.xcodeproj/project.pbxproj")))], ..Work::default() })
 }
 
 /// Writes an empty file at `path`, and the directories it is in.
@@ -1181,10 +1179,29 @@ fn empty(path: PathBuf) -> Box<dyn FnOnce()> {
     })
 }
 
+/// Writes `text` at `path`, and the directories it is in.
+fn write_file(path: PathBuf, text: String) -> Box<dyn FnOnce()> {
+    Box::new(move || {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    })
+}
+
+/// Minimal XML `Info.plist` naming `CFBundleExecutable`.
+fn info_plist(exe: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+         <plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>{exe}</string></dict></plist>\n"
+    )
+}
+
 /// `xcodebuild -project <p> -scheme <s> -destination <d> -derivedDataPath <dir>
 /// -enableCodeCoverage YES ... <action>`: `build-for-testing` builds the
-/// test bundle; `test-without-building -resultBundlePath <bundle>` runs the
-/// bundle built, writing the result bundle and the coverage profile.
+/// project's bundles (each with its `Info.plist` and executable) unless
+/// `Products/Debug` is already laid out; `test-without-building
+/// -resultBundlePath <bundle>` runs the bundles built, writing the result
+/// bundle and the coverage profile.
 fn xcodebuild(args: &[String], dir: &Path) -> Result<Work, Refusal> {
     let project = need(args, "-project")?;
     if !dir.join(&project).join("project.pbxproj").is_file() {
@@ -1196,11 +1213,32 @@ fn xcodebuild(args: &[String], dir: &Path) -> Result<Work, Refusal> {
         return Err("no -enableCodeCoverage YES".into());
     }
     let derived = dir.join(need(args, "-derivedDataPath")?).join("Build");
-    let binary = derived.join("Products/Debug/CalcTests.xctest/Contents/MacOS/CalcTests");
+    let products = derived.join("Products/Debug");
     match args.last().map(String::as_str) {
-        Some("build-for-testing") => Ok(Work { prepare: vec![empty(binary)], ..Work::default() }),
+        Some("build-for-testing") => {
+            if products.exists() {
+                return Ok(Work::default());
+            }
+            let prepare = if project == "DemoApp.xcodeproj" {
+                vec![
+                    write_file(products.join("My App.app/Contents/Info.plist"), info_plist("MyAppExe")),
+                    empty(products.join("My App.app/Contents/MacOS/MyAppExe")),
+                    empty(products.join("My App.app/Contents/MacOS/MyAppExe.debug.dylib")),
+                    write_file(products.join("Core.framework/Resources/Info.plist"), info_plist("CoreExe")),
+                    empty(products.join("Core.framework/CoreExe")),
+                    write_file(products.join("Core Tests.xctest/Contents/Info.plist"), info_plist("CoreTestsExe")),
+                    empty(products.join("Core Tests.xctest/Contents/MacOS/CoreTestsExe")),
+                ]
+            } else {
+                vec![
+                    write_file(products.join("CalcTests.xctest/Contents/Info.plist"), info_plist("CalcTests")),
+                    empty(products.join("CalcTests.xctest/Contents/MacOS/CalcTests")),
+                ]
+            };
+            Ok(Work { prepare, ..Work::default() })
+        }
         Some("test-without-building") => {
-            if !binary.is_file() {
+            if !products.is_dir() {
                 return Err("There are no test bundles available to test.".into());
             }
             let result = dir.join(need(args, "-resultBundlePath")?);
