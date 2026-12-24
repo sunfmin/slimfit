@@ -677,6 +677,18 @@
       "test": "slimfit-service::answer_tests::a_sample_draws_the_twin_of_a_pick",
       "hash": "8cbabe49ab932094",
       "reason": "It checks which of two mutants alike in one function a sample leaves out, as the picked line moves and is rewritten, over an edited listing. a_sample_runs_only_at_a_promotion_and_skips_suites_that_cannot_pick checks refusals and a second suite that cannot pick, whose note would break this one's assertions that there is none."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_range_is_not_held_by_the_record_of_the_range_before",
+      "hash": "31342468952cd9ac",
+      "reason": "Checks which mutants record holds a promotion's range, by where the record's commit is among real merges: refused at the range's start, before it and on a branch's own commit merged late; counted at the landing or when the repo lacks the commit. The other test checks the baseline's mutants_from cut, on a linear history with no record, so no assertion maps and the histories conflict."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::answer_tests::a_kept_span_in_a_private_function_holds_across_worktree_paths",
+      "hash": "9a792580429ece27",
+      "reason": "Runs with coverage that names the function <path>:<symbol>, under two paths: the baseline holds no path, the verdict holds across paths, and one recorded with a path still holds until rewritten. The other test's coverage names a plain function, which it asserts as unused, and edits the span to bring it back: one coverage cannot serve both, and a merge would hide which of the two broke."
     }
   ],
   "kept_files": [
