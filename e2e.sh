@@ -73,7 +73,7 @@
 #                               `mutants_copy_vcs = true`, killed
 # moon and turtles (our fork, as crates/slimfit-service/src/tools.rs's TURTLES pins it) are
 # looked for in ~/.moon/bin, where their installers put them.
-# Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...
+# Usage: ./e2e.sh [rust|go|typescript|kotlin|swift|xcode|python|moonbit]...
 set -eu
 cd "$(dirname "$0")"
 [ -d "$HOME/.cargo/bin" ] && PATH="$HOME/.cargo/bin:$PATH"
@@ -110,6 +110,7 @@ missing() {
       need swift
       # Command Line Tools ship swift but not XCTest; only Xcode has it.
       { have xcrun && xcrun --find xctest >/dev/null 2>&1; } || m="$m XCTest (Xcode)" ;;
+    xcode) need xcodebuild; need xcodegen; need xcrun ;;
   esac
   echo "${m# }"
 }
@@ -120,7 +121,7 @@ inject() {
     go) printf '\nfunc Untested(x int) int {\n\ty := x * 3\n\treturn y - 1\n}\n' ;;
     typescript) printf '\nexport function untested(x: number): number {\n  const y = x * 3;\n  return y - 1;\n}\n' ;;
     kotlin) printf '\nfun untested(x: Int): Int {\n    val y = x * 3\n    return y - 1\n}\n' ;;
-    swift) printf '\npublic func untested(_ x: Int) -> Int {\n    let y = x * 3\n    return y - 1\n}\n' ;;
+    swift|xcode) printf '\npublic func untested(_ x: Int) -> Int {\n    let y = x * 3\n    return y - 1\n}\n' ;;
     python) printf '\n\ndef untested(x):\n    y = x * 3\n    return y - 1\n' ;;
     # moon's coverage counts a straight run of lines as one: a branch gives it several.
     moonbit) printf '\n///|\npub fn untested(x : Int) -> Int {\n  if x > 3 {\n    x * 3\n  } else {\n    x - 1\n  }\n}\n\n///|\npub fn positive(x : Int?) -> Int {\n  if x is Some(v) && v > 0 {\n    v\n  } else {\n    0\n  }\n}\n' ;;
@@ -129,7 +130,7 @@ inject() {
 source_of() {
   case "$1" in
     rust) echo src/lib.rs ;; go) echo calc.go ;; typescript) echo src/calc.ts ;;
-    kotlin) echo src/main/kotlin/com/example/Calc.kt ;; swift) echo Sources/Calc/Calc.swift ;;
+    kotlin) echo src/main/kotlin/com/example/Calc.kt ;; swift) echo Sources/Calc/Calc.swift ;; xcode) echo Calc/Calc.swift ;;
     python) echo src/calc.py ;; moonbit) echo calc/calc.mbt ;;
   esac
 }
@@ -151,7 +152,7 @@ grows() {
 }
 json() { uv run --no-project python -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 
-langs=${*:-rust go typescript kotlin swift python moonbit}
+langs=${*:-rust go typescript kotlin swift xcode python moonbit}
 failed=0
 for lang in $langs; do
   lack=$(missing "$lang")
@@ -594,6 +595,25 @@ case " $langs " in *" swift "*)
         || { echo "e2e swift-modules: the sources measured are $measured" >&2; exit 1; }
       echo "e2e swift-modules: ok ($(( $(date +%s) - start ))s)"
     ) || { echo "e2e swift-modules: FAILED"; failed=1; }
+  fi ;;
+esac
+# testdata/xcode-app: an app, a framework and a test bundle whose
+# CFBundleExecutable names differ from their bundle names:
+#   init → the lines of both the app and the framework are in the measurement
+case " $langs " in *" xcode "*)
+  if [ -z "$(missing xcode)" ]; then
+    dir="$work/xcode-app" out="$work/xcode-app.out"
+    mkdir "$out" && cp -R testdata/xcode-app "$dir" && rm -rf "$dir/reports"
+    (
+      cd "$dir"
+      start=$(date +%s)
+      git init -q && git add -A && git -c user.email=e2e@slimfit -c user.name=e2e commit -qm sample
+      "$bin" init >/dev/null 2>"$out/init.log" || { tail -20 "$out/init.log"; exit 1; }
+      measured=$(json "sorted(d['suites'][0]['lines'])" <.slimfit/out/measurement.json)
+      [ "$measured" = "['App/App.swift', 'Core/Core.swift']" ] \
+        || { echo "e2e xcode-app: the sources measured are $measured" >&2; exit 1; }
+      echo "e2e xcode-app: ok ($(( $(date +%s) - start ))s)"
+    ) || { echo "e2e xcode-app: FAILED"; failed=1; }
   fi ;;
 esac
 exit $failed
