@@ -945,6 +945,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deep enough: one entry, record, hides telling a test, a file, a span, a mutant and a trend apart, measuring once for all named, and replacing the earlier verdict. Each verdict's type holds its fields, when it holds (holds, keeps) and what the manual prints of it, so a rule about one kind changes here only, and next, ratchet, the sample and report only ask it. Splitting by kind would spread one concept over five shallow modules; its tests go through record's own steps and holds."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/git.rs",
+      "prod_lines": 196,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: each function answers one question and hides git's flags, NUL-separated output, unborn HEAD, the private index and the single cat-file process that saves a spawn per file (ADR 0010). Deleting it would repeat those in landing, growth, sample, tasks and removed. run stays public for one-off logs whose format only their one caller reads; a function each would be pass-through."
     }
   ],
   "kept_spans": [
