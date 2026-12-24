@@ -133,6 +133,8 @@ pub fn setup_path(suite: &Suite, root: &Path, path: Vec<PathBuf>) -> anyhow::Res
         .arg(format!("{{ {}\n}} || exit $?\nprintf '\\n{LEFT}%s' {show}", suite.setup))
         .current_dir(root)
         .env("PATH", std::env::join_paths(&path)?)
+        // As in the suite's own commands.
+        .env_remove(crate::landing::MERGED_ONTO)
         .stdin(std::process::Stdio::null())
         .output()?;
     let said = String::from_utf8_lossy(&out.stdout);

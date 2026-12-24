@@ -1,0 +1,7 @@
+{
+  "tree": "0429e581713d5e79df786a16d3ad0d6449c9f9de+d4e798d436577d05",
+  "picker": "grok:01a2a7db-c20e-7772-8036-9df3ef592cfc:grok-4.7-build",
+  "author": "claude-code:2ee5c6b8-e601-557e-96a0-625d57f19587:opus",
+  "none": "Every listed mutant replaces a whole function body the suite already depends on for a real landing, a real command, a real mutant map, or a real tool path, so a run would only recheck those held results.",
+  "added_lines": 19
+}
