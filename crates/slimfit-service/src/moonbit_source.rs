@@ -47,8 +47,12 @@ pub fn item_text(text: &str, line: u32) -> Option<String> {
     Some(lines[i..=end(&lines, i)?].join("\n"))
 }
 
+/// The name in the head of a top-level function, or of an impl's method
+/// (`impl T for U with fn m(`).
 pub fn fn_name(line: &str) -> Option<&str> {
     let line = line.strip_prefix("pub ").unwrap_or(line);
+    let method = line.strip_prefix("impl").and_then(|l| l.split_once(" with ")).map(|(_, method)| method);
+    let line = method.unwrap_or(line);
     let rest = line.strip_prefix("async ").unwrap_or(line).strip_prefix("fn")?;
     let rest = if rest.starts_with('[') { rest.split_once(']')?.1 } else { rest };
     let name = rest.strip_prefix(' ')?.split_once('(')?.0.trim();

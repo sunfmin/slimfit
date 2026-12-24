@@ -815,7 +815,7 @@ pub struct InFunction {
 
 /// Where mutant `name` is in its function: the one the line its name gives
 /// is in, in `text`, as the language's reader cuts it (the innermost `fn`,
-/// top-level `func` or `def` whose text holds the line); the whole file
+/// top-level `func`, `def`, or MoonBit `fn` or `impl` method whose text holds the line); the whole file
 /// where the preset has no reader, or the line is in no function. `None`
 /// for a name that gives no place.
 pub fn in_function(preset: Preset, text: &str, name: &str) -> Option<InFunction> {
@@ -832,6 +832,7 @@ fn function_around(preset: Preset, text: &str, line: u32) -> Option<(u32, String
         Preset::Rust => |l| rust_source::fn_name(l).is_some(),
         Preset::Go => |l| l.starts_with("func "),
         Preset::Python => |l| l.trim_start().trim_start_matches("async ").starts_with("def "),
+        Preset::Moonbit => |l| crate::moonbit_source::fn_name(l).is_some(),
         _ => return None,
     };
     let upto = (line as usize).min(lines.len());
@@ -1525,6 +1526,10 @@ pub(crate) mod t {
         assert_eq!(fh(Preset::Go, go, 4), crate::test_shape::fnv("func F() {\n\tif x < y {\n\t}\n}"));
         let py = "class A:\n    async def f(self):\n        return x < y\n\ndef g():\n    pass\n";
         assert_eq!(fh(Preset::Python, py, 3), crate::test_shape::fnv("    async def f(self):\n        return x < y"));
+        let mbt = "fn f() -> Bool {\n  x < y\n}\n\n///|\npub impl A for B with fn m(self) {\n  1 < 2\n}\n";
+        assert_eq!(fh(Preset::Moonbit, mbt, 2), crate::test_shape::fnv("fn f() -> Bool {\n  x < y\n}"));
+        let method = "pub impl A for B with fn m(self) {\n  1 < 2\n}";
+        assert_eq!(fh(Preset::Moonbit, mbt, 7), crate::test_shape::fnv(method));
         assert_eq!(fh(Preset::Typescript, go, 4), crate::test_shape::fnv(go));
         let at = |preset, text: &str, line| within(preset, text, line).at;
         assert_eq!((at(Preset::Rust, rust, 2), at(Preset::Rust, rust, 3)), ("1:5".into(), "3:5".into()));

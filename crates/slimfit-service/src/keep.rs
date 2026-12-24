@@ -3,13 +3,15 @@
 //! text (or size and churn) it was kept against, in place of an earlier
 //! verdict on it; and each verdict's type, which says when it holds.
 
-use crate::landing::SuiteTree;
+use crate::config::Config;
+use crate::landing::{SuiteTree, Tree};
 use crate::model::Span;
 use crate::session::Session;
-use crate::{fault, measure, model, tasks};
+use crate::{fault, git, measure, model, tasks};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 pub use slimfit_core::KeepKind;
+use std::path::Path;
 
 /// Records in `s`'s baseline a verdict on each of `test` (tests, files or
 /// spans, one of `reasons` each, in order), or on `mutant`; answers which
@@ -69,7 +71,8 @@ fn keep_mutant(s: &mut Session, name: String, reason: String) -> Result<()> {
         (st.suite.name.clone(), measure::in_function(st.suite.preset, &text, &name).ok_or_else(unnamed)?)
     };
     let measure::InFunction { hash, at } = now;
-    s.base.kept_mutants.retain(|k| !(k.names(&suite, &name, None) && (k.hash != hash || k.is_at(Some(&at)))));
+    let replaced = |k: &KeptMutant| k.names(&suite, &name, None) && (k.hash != hash || k.is_at(Some(&at)));
+    s.base.kept_mutants.retain(|k| !k.by_function(&s.repo, &s.tree, &s.cfg).iter().any(replaced));
     let mutant = model::unplaced(&name);
     s.base.kept_mutants.push(KeptMutant { suite, mutant, at: Some(at), hash, reason });
     Ok(())
@@ -363,7 +366,9 @@ impl KeptSpan {
 pub struct KeptMutant {
     pub suite: String,
     /// Its name without its line and column (`model::unplaced`): an edit
-    /// above it moves it, and the verdict stands.
+    /// above it moves it, and the verdict stands. One that still ends in
+    /// turtles' id was kept before slimfit read MoonBit's functions: its
+    /// `at` and `hash` are of the whole file ([`KeptMutant::by_function`]).
     pub mutant: String,
     /// Its place in its function ([`measure::InFunction::at`]), which tells
     /// it from the same change elsewhere there; absent from a verdict from
@@ -378,9 +383,40 @@ pub struct KeptMutant {
 
 impl KeptMutant {
     /// Whether it names mutant `name` of `suite`, `at` its place in its
-    /// function (`None`: not known, so any).
+    /// function (`None`: not known, so any; nor is a verdict's own, of the whole file).
     pub fn names(&self, suite: &str, name: &str, at: Option<&str>) -> bool {
-        self.suite == suite && self.mutant == model::unplaced(name) && self.is_at(at)
+        let mutant = model::untagged(&self.mutant);
+        self.suite == suite && mutant == model::unplaced(name) && (mutant != self.mutant || self.is_at(at))
+    }
+
+    /// This verdict as one is kept now. One of a whole file is placed in
+    /// its function, or without `at` in each, as the file was when kept: a
+    /// text of it, in the tree or HEAD's history, that has its hash.
+    /// Itself when none has.
+    pub fn by_function(&self, repo: &Path, tree: &Tree, cfg: &Config) -> Vec<KeptMutant> {
+        self.placed_by_function(repo, tree, cfg).unwrap_or_else(|| vec![self.clone()])
+    }
+
+    fn placed_by_function(&self, repo: &Path, tree: &Tree, cfg: &Config) -> Option<Vec<KeptMutant>> {
+        let mutant = Some(model::untagged(&self.mutant)).filter(|m| *m != self.mutant)?;
+        let st = tree.suite(cfg, &self.suite).ok()?;
+        let path = st.suite.mutated_file(mutant.split_once(": ")?.0);
+        let kept = |text: &String| crate::test_shape::fnv(text) == self.hash;
+        let now = st.resolver.read(&path).filter(kept);
+        let text = now.or_else(|| git::history(repo, &path).ok()?.into_iter().find(kept))?;
+        let ats = self
+            .at
+            .clone()
+            .map_or_else(|| (1..=text.lines().count()).map(|l| format!("{l}:1")).collect(), |at| vec![at]);
+        let placed = ats.iter().filter_map(|at| measure::in_function(st.suite.preset, &text, &format!("f:{at}: m")));
+        let mut out: Vec<_> = placed
+            .map(|now| {
+                let at = self.at.as_ref().map(|_| now.at);
+                KeptMutant { mutant: mutant.into(), at, hash: now.hash, ..self.clone() }
+            })
+            .collect();
+        out.dedup();
+        Some(out)
     }
 
     fn is_at(&self, at: Option<&str>) -> bool {
@@ -417,7 +453,7 @@ impl KeptLevel {
 pub const KEPT_LEVEL_HELP: &str = "each with `suite`, `metric` (`test_seconds` or `uncovered_lines`), `level` (the trend's level when kept) and `reason`";
 
 /// What a [`KeptMutant`] prints, as the command pages name it.
-pub const KEPT_MUTANT_HELP: &str = "each with `suite`, `mutant` (its name without its line and column), `at` (its `<line>:<column>`, the line counted from its function's first, 1; absent from a verdict kept before slimfit recorded it), `hash` (of its function's text when kept) and `reason`";
+pub const KEPT_MUTANT_HELP: &str = "each with `suite`, `mutant` (its name without its line and column, nor the `[m-<hex>]` a MoonBit one ends in, which changes with its line), `at` (its `<line>:<column>`, the line counted from its function's first, 1; absent from a verdict kept before slimfit recorded it), `hash` (of its function's text when kept) (a MoonBit verdict whose `mutant` still ends in `[m-<hex>]` is from before slimfit read MoonBit's functions: its `at` and `hash` are the whole file's, and it holds by its function as the file with that hash, in the tree or HEAD's history, has it; keeping it again rewrites it) and `reason`";
 
 /// What a [`KeptSpan`] prints, as the command pages name it.
 pub const KEPT_SPAN_HELP: &str = "each with `suite`, `file`, `start`, `end`, `function` (when known), `hash` (of its lines' text when kept) and `reason`";
@@ -507,5 +543,62 @@ mod t {
         let renamed = Span { function: Some("g".into()), ..sp.clone() };
         let unhashed = Span { hash: None, ..sp.clone() };
         assert_eq!([&grown, &renamed, &unhashed].map(|s| k.holds("s", s)), [false; 3]);
+    }
+
+    /// Given a MoonBit survivor kept as equivalent, whose name ends in turtles' id
+    /// When lines are added above its function, which changes that id
+    /// Then it stays kept, its twin does not, and it returns once its function changes;
+    /// so does a verdict kept when slimfit hashed the whole file, its id in `mutant`,
+    /// once that file is in git's history, and keeping its twin leaves it be.
+    #[test]
+    fn a_moved_moonbit_mutant_stays_kept_until_its_function_changes() {
+        use crate::measure::t::git;
+        use crate::model::Candidate;
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let write = |file: &str, text: &str| std::fs::write(repo.join(file), text).unwrap();
+        let text = "///|\nfn g() -> Int {\n  1\n}\n\n///|\nfn f(x : Int) -> Bool {\n  x < 255 || x < 9\n}\n";
+        write("slimfit.toml", "[[suite]]\nname = \"m\"\npreset = \"moonbit\"\n");
+        write("moon.mod.json", "{}");
+        write("a.mbt", text);
+        git(repo, &["init", "-q"]);
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "kept here"]);
+        let name = |line: u32, column: u32| format!("a.mbt:{line}:{column}: replace < with <= in f [m-{line}{column}]");
+        let open = || Session::open(&crate::git::open(repo).unwrap()).unwrap();
+        // The columns of `f`'s two mutants on `line` that `kept` keeps, the file being `text`.
+        let held = |kept: &[KeptMutant], text: &str, line: u32| {
+            write("a.mbt", text);
+            let s = open();
+            let c = |column| Candidate { name: name(line, column), file: "a.mbt".into(), line, ..Default::default() };
+            let candidates = [5, 16].map(|column| ("m".to_string(), c(column)));
+            let held = measure::sample::kept(&s.repo, &s.tree, &s.cfg, &candidates, kept);
+            [5, 16].map(|column| held.contains(&("m".to_string(), name(line, column))))
+        };
+        let moved = format!("// moved\n{text}");
+        let edited = moved.replace("x < 9", "x < 8");
+        let mut s = open();
+        keep_mutant(&mut s, name(8, 5), "r".into()).unwrap();
+        let now = s.base.kept_mutants.clone();
+        assert_eq!(now[0].mutant, "a.mbt: replace < with <= in f");
+        let old = |at: Option<&str>| KeptMutant {
+            mutant: "a.mbt: replace < with <= in f [m-85]".into(),
+            at: at.map(String::from),
+            hash: crate::test_shape::fnv(text),
+            ..now[0].clone()
+        };
+        for (kept, twin) in [(now.clone(), false), (vec![old(Some("8:5"))], false), (vec![old(None)], true)] {
+            assert_eq!(held(&kept, text, 8), [true, twin], "{kept:?}");
+            assert_eq!(held(&kept, &moved, 9), [true, twin], "{kept:?}");
+            assert_eq!(held(&kept, &edited, 9), [false; 2], "{kept:?}");
+        }
+        write("a.mbt", &moved);
+        let mut s = open();
+        s.base.kept_mutants = vec![old(Some("8:5"))];
+        keep_mutant(&mut s, name(9, 16), "twin".into()).unwrap();
+        assert_eq!(held(&s.base.kept_mutants, &moved, 9), [true; 2], "{:?}", s.base.kept_mutants);
+        keep_mutant(&mut s, name(9, 5), "again".into()).unwrap();
+        let reasons: Vec<&str> = s.base.kept_mutants.iter().map(|k| k.reason.as_str()).collect();
+        assert_eq!(reasons, ["twin", "again"]);
     }
 }

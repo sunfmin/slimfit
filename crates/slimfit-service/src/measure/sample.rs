@@ -312,8 +312,21 @@ pub fn sample(
         sample.drawn.iter().flat_map(|(s, d)| d.iter().map(move |d| (s.as_str(), d.name.as_str()))).collect();
     let candidates: Vec<(String, Candidate)> =
         order.iter().filter(|(s, c)| drawn.contains(&(s.as_str(), c.name.as_str()))).cloned().collect();
-    let equivalent = equivalent(&candidates, kept, |s, c| within(tree, cfg, s, c));
+    let equivalent = self::kept(repo, tree, cfg, &candidates, kept);
     Ok(Sampled { sample, candidates, equivalent, in_doubt: out.note() })
+}
+
+/// Those of `candidates` that `verdicts`, the baseline's, keep in `tree`:
+/// [`equivalent`], each verdict read as one is kept now.
+pub(crate) fn kept(
+    repo: &Path,
+    tree: &landing::Tree,
+    cfg: &Config,
+    candidates: &[(String, Candidate)],
+    verdicts: &[crate::keep::KeptMutant],
+) -> BTreeSet<(String, String)> {
+    let verdicts: Vec<_> = verdicts.iter().flat_map(|k| k.by_function(repo, tree, cfg)).collect();
+    equivalent(candidates, &verdicts, |s, c| within(tree, cfg, s, c))
 }
 
 /// Where candidate `c` of `suite` is in its function, in `tree`.
