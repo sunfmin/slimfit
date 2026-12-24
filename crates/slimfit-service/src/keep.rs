@@ -353,11 +353,14 @@ pub struct KeptSpan {
 
 impl KeptSpan {
     /// Whether this verdict still holds for uncovered span `sp` of `suite`:
-    /// the same lines of the same function, their text unchanged.
+    /// the same lines of the same function, their text unchanged. A verdict
+    /// recorded before slimfit left out LLVM's `<path>:` prefix still matches
+    /// by its symbol.
     pub fn holds(&self, suite: &str, sp: &Span) -> bool {
+        let function = self.function.as_deref().map(crate::formats::strip_path);
         self.suite == suite
-            && (self.file.as_str(), self.start, self.end, &self.function)
-                == (sp.file.as_str(), sp.start, sp.end, &sp.function)
+            && (self.file.as_str(), self.start, self.end, function)
+                == (sp.file.as_str(), sp.start, sp.end, sp.function.as_deref())
             && sp.hash.as_ref() == Some(&self.hash)
     }
 }
@@ -456,7 +459,7 @@ pub const KEPT_LEVEL_HELP: &str = "each with `suite`, `metric` (`test_seconds` o
 pub const KEPT_MUTANT_HELP: &str = "each with `suite`, `mutant` (its name without its line and column, nor the `[m-<hex>]` a MoonBit one ends in, which changes with its line), `at` (its `<line>:<column>`, the line counted from its function's first, 1; absent from a verdict kept before slimfit recorded it), `hash` (of its function's text when kept) (a MoonBit verdict whose `mutant` still ends in `[m-<hex>]` is from before slimfit read MoonBit's functions: its `at` and `hash` are the whole file's, and it holds by its function as the file with that hash, in the tree or HEAD's history, has it; keeping it again rewrites it) and `reason`";
 
 /// What a [`KeptSpan`] prints, as the command pages name it.
-pub const KEPT_SPAN_HELP: &str = "each with `suite`, `file`, `start`, `end`, `function` (when known), `hash` (of its lines' text when kept) and `reason`";
+pub const KEPT_SPAN_HELP: &str = "each with `suite`, `file`, `start`, `end`, `function` (when known, without any `<path>:` prefix LLVM puts on a file-private symbol), `hash` (of its lines' text when kept) and `reason`";
 
 /// What a [`KeptFile`] prints, as the command pages name it.
 pub const KEPT_FILE_HELP: &str = "each with `suite` (the first in `slimfit.toml` that counted it when kept; the verdict holds in every suite), `file`, its `prod_lines`, `commits_90d` and `commits_total` (every commit that changed it) when kept, and `reason`";
@@ -543,6 +546,34 @@ mod t {
         let renamed = Span { function: Some("g".into()), ..sp.clone() };
         let unhashed = Span { hash: None, ..sp.clone() };
         assert_eq!([&grown, &renamed, &unhashed].map(|s| k.holds("s", s)), [false; 3]);
+    }
+
+    /// A kept span recorded with LLVM's `<path>:` prefix still matches the
+    /// same symbol once the path is left out, while `::` paths stay whole.
+    #[test]
+    fn a_kept_span_recorded_with_a_path_prefix_still_matches() {
+        let sym = "$s17BoltC20prepare33_ABCySb_tF";
+        let sp = Span {
+            file: "Conn.swift".into(),
+            start: 81,
+            end: 197,
+            lines: 117,
+            function: Some(sym.into()),
+            hash: Some("h".into()),
+        };
+        let k = KeptSpan {
+            suite: "sender".into(),
+            file: "Conn.swift".into(),
+            start: 81,
+            end: 197,
+            function: Some(format!("/wt-a/.slimfit/out/sender/stage/Conn.swift:{sym}")),
+            hash: "h".into(),
+            reason: "r".into(),
+        };
+        assert!(k.holds("sender", &sp));
+        assert!(!k.holds("sender", &Span { function: Some("$sOther".into()), ..sp.clone() }));
+        let rust_k = KeptSpan { function: Some("A::call".into()), ..k };
+        assert!(!rust_k.holds("sender", &Span { function: Some("B::call".into()), ..sp }));
     }
 
     /// Given a MoonBit survivor kept as equivalent, whose name ends in turtles' id
