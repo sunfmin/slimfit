@@ -152,6 +152,16 @@ pub fn unplaced(name: &str) -> String {
     format!("{file}: {rest}")
 }
 
+/// A mutant's name or change without the id turtles ends it in
+/// (` [m-<hex>]`), which changes when an edit above moves the mutant.
+pub fn untagged(name: &str) -> &str {
+    let tagged = name.strip_suffix(']').and_then(|n| n.rsplit_once(" [m-"));
+    match tagged {
+        Some((untagged, id)) if id.bytes().all(|b| b.is_ascii_hexdigit()) => untagged,
+        _ => name,
+    }
+}
+
 /// The file, line and column a mutant's name (`file:line:column: change`) places it at.
 pub fn placed(name: &str) -> Option<(&str, u32, u32)> {
     let (place, _) = name.split_once(": ")?;

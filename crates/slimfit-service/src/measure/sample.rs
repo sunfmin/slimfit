@@ -458,5 +458,11 @@ mod t {
         assert_eq!(unplaced("odd"), "odd");
         assert_eq!(placed("src/x:y.rs:12:9: replace >= with < in f"), Some(("src/x:y.rs", 12, 9)));
         assert_eq!((placed("odd"), placed("a.rs:x:9: f")), (None, None));
+        // Code that ends a change like turtles' id is no id.
+        let untagged = crate::model::untagged;
+        assert_eq!(
+            (untagged("replace a with b [m-0f]"), untagged("replace a with [m-i]")),
+            ("replace a with b", "replace a with [m-i]")
+        );
     }
 }
