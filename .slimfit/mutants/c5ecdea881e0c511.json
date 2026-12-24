@@ -1,0 +1,7 @@
+{
+  "tree": "aa44d1b3a52a7be08debe69b76098127977bd818+d1fba762150c532c",
+  "picker": "agy:1ace8854-7624-460e-a420-0c5bcfee32c8:default",
+  "author": "agy:a7c0dce5-13ec-5671-b5d7-7f203d6f1fbc:default",
+  "none": "All 16 candidates in strip_path, demangle, and KeptSpan::holds are directly killed by the new unit tests covering positive path-stripping, all three guard rejections (Grok::call, :leading, trailing:), and both matching and non-matching same-suite KeptSpan::holds calls.",
+  "added_lines": 12
+}
