@@ -1,0 +1,106 @@
+{
+  "after": ".slimfit/rethink/7e93977d67742a2b.json",
+  "reviewer": "2ac1a518-e716-4785-b908-632e7cf365f4",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "Call path: Command::Next in crates/slimfit-service/src/lib.rs:206-217 -> tasks::next (tasks.rs:84) -> all (tasks.rs:152) -> TaskList::answer (tasks.rs:142). This arm is the only production caller of tasks::next.",
+      "cost": "tasks.rs is 1643 lines including tests, and tasks::next takes six parameters. A maintainer meets redundancy analysis, trends, churn and long step texts in one file.",
+      "value": "One call derives the whole list from the measurement, baseline, git history and review records. No backlog has to be synced or closed. Deleting it would lose the shared priority order, the per-kind evidence and steps, kept verdicts being respected, and the feed for idle work.",
+      "alternative": "My blind design also derives outstanding work on every call and stores no ranking. It would have dropped the feature if existing reports could simply be sorted. They cannot: redundant tests, rising trends and deepen candidates need analysis that no raw report contains. The existing design is the better grounded one.",
+      "impact": "No user-visible change, compatibility break or migration.",
+      "verify": "Search for `tasks::` in crates/slimfit-service/src. Confirm that tasks::next is called only in the Command::Next arm, and read tasks.rs:84-164.",
+      "counterexample": "I looked for a stored queue or a second place that builds the list and found none. `check --sample` does use tasks::sampled (lib.rs:406), but only for the survivors of a promotion's sample, through the same Task type and the shared survivors function."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Priority: out.sort_by_key(|t| t.kind) at tasks.rs:162 uses the derived Ord of TaskKind, whose first variant is FailingTest (crates/slimfit-core/src/request.rs). Rethink tasks are appended after the sort at tasks.rs:95, and Rethink is also the last variant.",
+      "cost": "Declaration order silently carries behaviour. TaskKind has no comment saying that moving a variant changes the priority, and the tests I read check the failing-test task by itself, not its place ahead of other kinds in the output of tasks::next.",
+      "value": "The order, the `--kind` values and the manual all come from one enum, so they cannot disagree. The sort is stable, so each finder's own order survives within a suite.",
+      "alternative": "My design had four named tiers in a separate rule table. That adds a second concept that must be mapped to kinds. The enum order is simpler to use and has one home. An internal comment on the enum, or one test with a failing test beside another kind, would protect it without a new concept.",
+      "impact": "No user-visible change. A comment or test would need no migration.",
+      "verify": "Read tasks.rs:152-164 and the TaskKind declaration. Search the tests for one that asserts a failing-test task precedes another kind in the output of tasks::next.",
+      "counterexample": "With several suites, a stable sort lists all of the first suite's uncovered spans before a larger span in the second suite, so order within a kind is not global. That does not affect failures coming first, and suite order is predictable."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Scenario: a test fails and an agent runs `slimfit next --kind uncovered` when no uncovered task exists. tasks.rs:97 filters by kind before the counts (98-101) and before the `next` text is chosen from list.is_empty() (122-131).",
+      "cost": "The answer says `nothing left to do`, and with mutants measured it says the codebase is `at its fittest`, while a test fails. The counts omit the failure too, and no note says that a filter was applied. This breaks two required behaviours: failures get priority, and all outstanding work is distinguished from the part shown.",
+      "value": "The filter itself is useful. Agents and tests use `--kind` to work through one kind, and counts limited to that kind are documented by GLOSSARY.md as 'the tasks of the kind asked'.",
+      "alternative": "My design computed totals over everything before narrowing the view. The smallest fix keeps `counts` as it is and changes only the empty message when a kind was given: no task of this kind is left, run `slimfit next` for the rest. Adding a note when failing tests were filtered out would also restore their priority.",
+      "impact": "USER-VISIBLE CHANGE for the user's decision: the text of `next`, and possibly `notes`, changes for filtered calls. No field is added or removed. Only a caller matching the exact sentence would need to migrate.",
+      "verify": "In a unit test, call tasks::next with a measurement holding one failing test, with_mutants true and kind Some(TaskKind::Uncovered). Inspect answer(false): by the code, task is null, remaining is empty and next contains `at its fittest`.",
+      "counterexample": "A caller who typed `--kind` knows they narrowed the list, so the counts alone are defensible. The sentence about the whole codebase is not: it is false in this scenario whatever the caller knows."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Call path: tasks::all -> pick_mutants (tasks.rs:198) -> measure::candidates -> mutants::listed -> removed::reached -> removed::before (crates/slimfit-service/src/measure/removed.rs:92), which measures the tree the change starts from when the change removes a test.",
+      "cost": "A plain `slimfit next` can start an extra instrumented test run with a cold build in a temporary tree, only to fill in the evidence of one pick-mutants task. This happens even when a failing test is already first, or when `--kind failing-test` will discard the result, because all() runs before the filter. It conflicts with the declared constraint not to run extra tests to rank work. If the listing or that measurement fails, the `?` operators return an error in place of the whole list, including the known failure.",
+      "value": "The evidence is complete when the picker receives it, and the lines the removed tests ran are exactly what the picker must consider. The result is cached in before.json, so the cost is paid once per change start and suite configuration.",
+      "alternative": "My design only reads: it names missing evidence and gives the command that obtains it. Here the task could come from Held.unrecorded, which already has the line count, test count and first location, and its steps could say to run `slimfit check --mutants` for the listing. A narrower option keeps the payload but skips building it when the requested kind excludes pick-mutants or when a test fails.",
+      "impact": "USER-VISIBLE CHANGE for the user's decision. Moving the listing out would remove `evidence.candidates`, `functions` and possibly `removed_tests` from pick-mutants tasks, a compatibility break for consumers of that JSON and a manual change. The narrower option keeps the JSON for ordinary calls and mainly changes when the cost is paid.",
+      "verify": "Read the call path above and the costs table in src/help/costs.md, which states that a change removing tests measures its starting tree. In a disposable fixture that removes a test, with a cached measurement and no before.json, run `slimfit next --kind failing-test` and look on stderr for `the change removes tests: measuring the tree it starts from`.",
+      "counterexample": "An agent that takes the pick-mutants task needs the listing anyway, so deferring it saves nothing there and adds a command. The proposal pays off for failures, filtered calls and listings nobody acts on. A repo with `mutants_target` set gets no such task from `next`, so it is unaffected."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "TaskKind::accept (request.rs) returns `slimfit check` for every kind. It is copied into each Task.accept, and TaskKind::accepts() removes duplicates to feed the ACCEPT_COMMANDS help constant (lib.rs:67).",
+      "cost": "`accept` shows that the change is safe to land, not that the finding is resolved. For uncovered, slow-test, rising-trend and deepen, check can pass with nothing done, because uncovered_lines and test_seconds are trends rather than bounds. The method and its de-duplicating companion also suggest a variation between kinds that does not exist.",
+      "value": "One stable command per task is easy for unattended agents to follow and matches the gate. For failing-test, pick-mutants and justify-growth it verifies the finding directly.",
+      "alternative": "My design gave each action a command and the expected result that proves completion. The tool already has a cheap proof: the finding is absent from the next listing. The smallest improvement is one sentence in the manual or the `next` text saying that `accept` proves safety and that a resolved task no longer appears in `slimfit next`. Per-kind commands are unnecessary.",
+      "impact": "USER-VISIBLE TEXT CHANGE for the user's decision. The `accept` field and its value stay the same, so there is no compatibility break or migration.",
+      "verify": "Read TaskKind::accept and the Bound help for uncovered_lines and test_seconds in request.rs. In a fixture whose only task is an uncovered span, run `slimfit check` with no edit, then `slimfit next --kind uncovered`: the check should pass and the task should still be there.",
+      "counterexample": "Absence is not universal proof. A capped listing can omit an unresolved task, a trend may need later landings to fall, and a keep verdict removes a task without changing code. Replacing `accept` with an absence check would therefore be wrong, which is why I propose only a clarification."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Batch interface: `slimfit next --all` -> cap (tasks.rs:62-72), with LISTED_PER_KIND = 5 and LISTED_DEEPEN = 3 per suite. The [idle] tasks line in factorium.toml calls it daily.",
+      "cost": "The caller cannot ask for as many tasks as it has idle workers. The batch grows with the number of suites and kinds, and two tasks can name the same file, for example an uncovered span and a deepen proposal, so parallel workers may conflict.",
+      "value": "The output is bounded without configuration, every kind is represented, and `counts` is computed before the cap, so the part shown is distinguishable from the total. Each task lists the `files` it knows, which lets a coordinator detect many overlaps.",
+      "alternative": "My design took a limit N and showed each target once. A strict limit in priority order could fill the whole batch with uncovered spans and hide other kinds. The per-kind cap gives better variety, and assigning workers belongs to the caller, which knows them.",
+      "impact": "Keeping it needs no migration, and the idle automation continues unchanged. A future `--limit` could be additive if conflicts or overload are observed.",
+      "verify": "Read cap and the test cap_keeps_the_first_few_of_each_kind_in_each_suite, and confirm that counts is built before cap(list) in tasks::next. Check the idle issue history for two concurrent tasks that edited the same file.",
+      "counterexample": "Failures are capped as well: with eight failing tests in one suite, only five are listed. The count still shows eight, and failures often share a cause, so the omission is visible and tolerable. Overlap detection is also incomplete, because failing-test and slow-test tasks have an empty `files`. I found no evidence of actual worker conflicts to justify another flag."
+    },
+    {
+      "verdict": "keep",
+      "reference": "TaskList::answer(all) at tasks.rs:142-149: the default gives `task` and `remaining`, while `--all` gives `tasks` and `counts`. `remaining` and `counts` are the same map.",
+      "cost": "Consumers learn two names for one fact and two shapes for one list. `remaining` also includes the task being shown, so its name can be read as one fewer than it means.",
+      "value": "The single-task shape is very direct for an agent doing one thing at a time, and both shapes keep the totals beside the part shown. Both are documented in src/cli.rs.",
+      "alternative": "My design returned one shape for one or many: a list plus the outstanding totals. That is simpler to describe and compose, but only slightly, and here both shapes already come from one short function with no duplicated logic.",
+      "impact": "Keeping it has no impact. Unifying would be a user-visible compatibility break of the JSON and is not recommended.",
+      "verify": "Read tasks.rs:142-149 and the `What it answers` section for Next in src/cli.rs. With one outstanding task, `remaining` should show 1 for its kind, not 0.",
+      "counterexample": "I tried to justify unifying them. The gain is one name fewer, while every script or agent reading `.task` or `.remaining` would break. The manual already says the count covers tasks past the listed ones too, so the ambiguity has a written answer."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Retired option: Command::Next.sample (request.rs) -> the sample.is_some() branch at lib.rs:213-215 -> TaskList::sample_moved (tasks.rs:136-139) -> SAMPLE_MOVED (tasks.rs:878).",
+      "cost": "A request field, a CLI flag, a mutating method, a constant and several help passages exist only to say that the flag does nothing. It is the only reason TaskList is mutable after it is built.",
+      "value": "Old idle lines such as `slimfit next --all --sample 5` keep working and learn where sampling moved. src/help/factorium.md explicitly promises that such a line runs unchanged, so removal would break a stated promise and could stop unattended work.",
+      "alternative": "My blind design had no such option because it knew of no earlier callers. Without it, TaskList would be built once and answered once. The proposal is to choose an end date: search the managed repositories, change any remaining lines, then remove the flag in a named release.",
+      "impact": "USER-VISIBLE REMOVAL AND COMPATIBILITY BREAK for the user's decision: old command lines would fail with an argument error. It requires migrating idle lines, updating the promise in factorium.md and editing the test that expects SAMPLE_MOVED. `slimfit check --sample` is unaffected.",
+      "verify": "Search the factorium.toml files of all managed repositories for `next` with `--sample`. In this repository, compare the [idle] line in factorium.toml with point 5 of src/help/factorium.md.",
+      "counterexample": "This repository's own factorium.toml no longer passes `--sample`, which suggests the migration may be finished. I could not see other repositories, so that is not evidence that no caller remains. If one does, keeping the flag costs less than a failed idle run."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Durability and freshness: Command::Next -> Session::measure -> measure::current (crates/slimfit-service/src/measure.rs:108-133), then kept verdicts from Baseline and review records from .slimfit/rethink/.",
+      "cost": "`next` is not purely a reader. With no measurement of the current tree it runs the suites, and factorium.toml records 113 seconds for a cold `next --all`. With auto_rethink, a MoonBit suite's first listing also runs up to five scenarios in isolation. A cached flaky failure stays first until the tree changes or `--fresh` is given.",
+      "value": "The agent never acts on results from different file contents, and needs one command rather than a measure step and a read step. Judgments survive in committed files, while measurements are a disposable cache that can be rebuilt after a failure.",
+      "alternative": "My design read stale records and labelled them unproven, leaving measurement to another command. That keeps reading cheap, but it adds a staleness state and an extra step to every loop. Tying the cache to the tree removes that concept, which is simpler for users.",
+      "impact": "No user-visible change or migration. Making `next` refuse without a cache would break the existing idle line and is not recommended.",
+      "verify": "Read measure.rs:108-133 and CACHE_HELP. In a disposable fixture run `slimfit next` twice: only the first should print `measuring` on stderr. Then edit a tracked file and confirm that it measures again.",
+      "counterexample": "The constraint says to work from available measurements, and a cold `next` does not. I still favour keeping it: without any measurement of this tree there is nothing trustworthy to rank, unchanged trees reuse the cache, and a gate's measurement can be copied in for idle work. The flaky case is documented together with `--fresh`."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Module boundary: tasks.rs also serves keep.rs through tasks::level, churn, source_suite and TREND_METRICS (keep.rs:165-232), and serves report through tasks::trends (lib.rs:381). These lie outside the declared interface of tasks::next and TaskList::answer.",
+      "cost": "Someone changing how `keep` or `report` reads a trend must open the task-list file, and the declared interface understates what callers depend on. Trend reading (landings, medians, noise) is a separate idea from choosing the next task.",
+      "value": "The rule for a rise has one home. The task that proposes it, the verdict that accepts its level and the report that shows it all use the same Landings and Read code, so they cannot disagree.",
+      "alternative": "My design kept analysis outside the chooser, with one reader per kind of measurement. The equivalent here would be a private trends module used by tasks, keep and report. It would make tasks.rs shorter, but it hides no additional decision and leaves every caller with the same functions to learn.",
+      "impact": "Keeping it has no user impact. A later split would be internal, with no JSON or CLI change.",
+      "verify": "Search for `tasks::` in keep.rs and lib.rs, and read the kept_files entry for crates/slimfit-service/src/tasks.rs in .slimfit/baseline.json. Review git history for commits that change only the trend section.",
+      "counterexample": "The strongest case for a split is that three features use the trend code. Against it, the baseline holds a recorded verdict that this file is already deep, with no churn spreading to callers, and I found no duplicated trend logic that a move would remove. Frequent trend-only changes would be new evidence for splitting."
+    }
+  ]
+}
