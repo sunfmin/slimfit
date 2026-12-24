@@ -34,7 +34,9 @@
 #                             Any other red run fails the cut. It exits 75, for
 #                             factorium to cut again by itself, when the limit
 #                             is up and all it lacked was a runner: the last run
-#                             failed so, or still waits for its first one; no
+#                             failed so, or still waits for one with every job
+#                             that had one green, or goes on with no job failed
+#                             or cancelled after a run that lacked one; no
 #                             other failure exits so. Then what the tap
 #                             published is checked: its formula says the
 #                             version, the archive it names is at its sha256,
@@ -327,9 +329,9 @@ latest_run() {
 
 # run_jobs <run>: the run's jobs, a line each: its id and how it went: `skipped`,
 # `unstarted` (GitHub gave it no runner, and it ran no step), else the
-# conclusion of a job that ran. Nothing when they cannot be read in 5 tries: a
-# read that fails prints the error's body on stdout, --jq not applied, so only
-# one that succeeded is printed.
+# conclusion of a job that ran, `null` while it goes on. Nothing when they
+# cannot be read in 5 tries: a read that fails prints the error's body on
+# stdout, --jq not applied, so only one that succeeded is printed.
 run_jobs() {
     for _ in 1 2 3 4 5; do
         jobs=$(gh api "repos/$TAP/actions/runs/$1/jobs" \
@@ -355,10 +357,16 @@ lacked_runner() {
         ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|cancelled)$'
 }
 
-# awaits_runner <jobs>: exit 0 if a job waits for a runner and none has had one.
+# awaits_runner <jobs>: exit 0 if a job waits for a runner and each that had one
+# is green.
 awaits_runner() {
     echo "$1" | grep -q ' unstarted$' &&
-        ! echo "$1" | grep -Eqv ' (unstarted|skipped)$'
+        ! echo "$1" | grep -Eqv ' (unstarted|skipped|success)$'
+}
+
+# none_failed <jobs>: exit 0 if each job is green, goes on or waits for a runner.
+none_failed() {
+    ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|null)$'
 }
 
 # in_time: the limit is not up.
@@ -455,8 +463,14 @@ publish() {
             # someone's approval, `pending` for another run.
             case "$state" in
             queued* | in_progress*)
-                if awaits_runner "$(run_jobs "$run")"; then
-                    echo "release: GitHub gave run $run no runner" >&2
+                jobs=$(run_jobs "$run")
+                if awaits_runner "$jobs"; then
+                    echo "release: GitHub gave a job of run $run no runner" >&2
+                    exit "$NO_ROOM"
+                fi
+                # The runs lost before it took the time it needed.
+                if [ -n "$lost" ] && none_failed "$jobs"; then
+                    echo "release: run $run had too little of the limit left after the runs GitHub gave no runner" >&2
                     exit "$NO_ROOM"
                 fi
                 ;;
