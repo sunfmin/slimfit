@@ -57,7 +57,7 @@ root = "server"
 
 A suite's `setup` runs in the shell of each of its commands, before it: the build, the test run, the mutants listing and every mutants run (in the copy where they run, when slimfit makes one); its tools, for `slimfit doctor` and for the shims that stand before them, are looked for on the PATH it leaves. A setup that exits non-zero, or ends the shell, fails the command with a fault naming it; `slimfit doctor` names it as `setup_fails`. Set it rather than copying a preset's commands to change the tools they find.
 
-Commands run with `sh -c` in the suite's `root`, with the environment slimfit was started with, and:
+Commands run with `sh -c` in the suite's `root`, with the environment slimfit was started with, less `$FACTORIUM_MERGED_ONTO` (see [setting up in factorium](help:factorium)), and:
 
 - `$SLIMFIT_OUT`: the suite's directory, `.slimfit/out/<suite>/`, emptied before each test run. A report's `path` may start with it. Each command's output is there: `build.log`, `test.log`, `mutants.log`.
 - `$SLIMFIT_TEST_ARGS`: the suite's `test_args`.

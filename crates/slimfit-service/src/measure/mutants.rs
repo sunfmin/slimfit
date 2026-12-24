@@ -149,7 +149,7 @@ pub(super) fn listed(
              or `git remote set-head origin --auto`",
         ));
     };
-    eprintln!("slimfit: the change is what HEAD adds since its merge base with {}, {}", l.target, l.from);
+    eprintln!("slimfit: the change is what HEAD adds since {} ({})", l.from, l.target);
     let mut reached = super::removed::reached(repo, cfg, tree, l)?;
     let mut out = BTreeMap::new();
     for (name, lines) in landing::required(cfg, tree, &l.added)? {

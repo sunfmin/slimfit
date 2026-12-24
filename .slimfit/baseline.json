@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10450,
-      "test_lines": 9943,
+      "prod_lines": 10465,
+      "test_lines": 10099,
       "tests": 220,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 6983,
+      "covered_lines": 6997,
       "uncovered_lines": 39
     }
   },
@@ -933,21 +933,21 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/doctor.rs",
-      "start": 193,
-      "end": 195,
-      "function": "tool",
-      "hash": "ce948dca22fb34a4",
-      "reason": "tool() is a const fn called only to build the static TOOLS table, so it is evaluated by the compiler and no run of the program can execute it. A test calling it at run time would only run it: what it decides, the table's rows, is asserted by the doctor tests that read TOOLS."
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/select.rs",
       "start": 560,
       "end": 562,
       "function": "stand_in (closure)",
       "hash": "fd688799d5e08501",
       "reason": "The shim's last word when the real go or moon cannot be started at all: it prints why and ends the process with 101, inside a function that never returns. It runs only in the shim's own process, so an in-process test cannot assert it, and a test that spawns the shim is no fast one."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/doctor.rs",
+      "start": 195,
+      "end": 197,
+      "function": "tool",
+      "hash": "ce948dca22fb34a4",
+      "reason": "tool() is a const fn called only to build the static TOOLS table, so it is evaluated by the compiler and no run of the program can execute it. A test calling it at run time would only run it: what it decides, the table's rows, is asserted by the doctor tests that read TOOLS."
     }
   ],
   "kept_levels": [
@@ -974,7 +974,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 69,
-      "test_seconds": 93.954
+      "test_seconds": 83.786
     }
   }
 }

@@ -378,6 +378,8 @@ impl<'a> Run<'a> {
             .env(crate::tools::COPY_VCS_ENV, if self.suite.mutants_copy_vcs { "1" } else { "" })
             // Set when slimfit itself runs in a mutant's test; only `env` says it here.
             .env_remove(crate::tools::MUTANT_ENV)
+            // It names a commit of this repository: a test that runs slimfit on another must not see it.
+            .env_remove(crate::landing::MERGED_ONTO)
             .envs(env.iter().map(|(k, v)| (k, v)))
             .stdout(file.try_clone()?)
             .stderr(file);
