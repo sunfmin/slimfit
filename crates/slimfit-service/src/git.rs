@@ -217,6 +217,12 @@ pub fn files_at(repo: &Path, rev: &str, paths: &[String]) -> Result<Vec<Option<S
     cat_file(repo, paths.iter().map(|p| format!("{rev}:{p}")).collect())
 }
 
+/// Each text `path` has had in HEAD's history, newest first.
+pub fn history(repo: &Path, path: &str) -> Result<Vec<String>> {
+    let commits = run(repo, &["log", "--full-history", "--format=%H", "--", path])?;
+    Ok(cat_file(repo, commits.lines().map(|c| format!("{c}:{path}")).collect())?.into_iter().flatten().collect())
+}
+
 /// Each object `specs` names, read through one `cat-file --batch`; `None`
 /// for one that is missing.
 fn cat_file(repo: &Path, specs: Vec<String>) -> Result<Vec<Option<String>>> {

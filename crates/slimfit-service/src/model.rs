@@ -144,10 +144,10 @@ pub struct Candidate {
     pub field: bool,
 }
 
-/// A mutant's name without its line and column (`file: change`): what it
-/// is still called after an edit above it moved it.
+/// A mutant's name without its line and column, nor the id turtles ends it
+/// in (`file: change`): what it is still called after an edit above it moved it.
 pub fn unplaced(name: &str) -> String {
-    let Some((place, rest)) = name.split_once(": ") else { return name.to_string() };
+    let Some((place, rest)) = untagged(name).split_once(": ") else { return name.to_string() };
     let file = place.rsplitn(3, ':').last().unwrap_or(place);
     format!("{file}: {rest}")
 }

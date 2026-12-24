@@ -1,0 +1,7 @@
+{
+  "tree": "fe2ab1310883311997d39da6231c0d15522df1f8+d1fba762150c532c",
+  "picker": "grok:01a2a810-40aa-74a3-abf1-0a86c4254d85:grok-4.7-build",
+  "author": "claude-code:a0821795-b31e-51f8-8233-560f958b92ee:opus",
+  "none": "The new keep test holds the retain predicate, tagged and untagged matching, twin places, whole-file hash placement, the history fallback and re-keep, and the MoonBit hash test holds the new function arm, so each listed mutant is already asserted.",
+  "added_lines": 52
+}

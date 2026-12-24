@@ -1811,6 +1811,7 @@ preserve = "Signed amounts"
     /// elsewhere in its function: a pick of this run by its name, and a
     /// record's wherever its line has moved since. Once that line is
     /// rewritten either twin may be the pick: both are left out, and named.
+    /// Their names end in turtles' id, which changes as the line moves.
     #[test]
     fn a_sample_draws_the_twin_of_a_pick() {
         let list = std::fs::read_to_string(
@@ -1818,6 +1819,7 @@ preserve = "Signed amounts"
         )
         .unwrap();
         let list = list.replace("16:5: delete - in negate", "16:5: replace >= with < in is_adult");
+        let list = list.replace("replace >= with < in is_adult", "replace >= with < in is_adult [m-0a]");
         let dir = promotion_repo(|cfg| {
             let command = cfg.suites[0].overrides.mutants_command.as_mut().unwrap();
             let real = command.split_whitespace().find(|w| w.contains("mutants.list.json")).unwrap();
@@ -1825,7 +1827,7 @@ preserve = "Signed amounts"
         });
         let repo = dir.path();
         std::fs::write(repo.join(".git/list.json"), &list).unwrap();
-        let (pick, twin) = ("12:9: replace >= with < in is_adult", "16:5: replace >= with < in is_adult");
+        let (pick, twin) = ("12:9: replace >= with < in is_adult [m-0a]", "16:5: replace >= with < in is_adult [m-0a]");
         // Every mutant drawn (their names without the file), and what the answer notes.
         let sampled = |picks: &[&str]| {
             let args = [&["check", "--sample", "30", "--target", "base"], picks].concat();
@@ -1849,9 +1851,10 @@ preserve = "Signed amounts"
         let text = std::fs::read_to_string(&lib).unwrap();
         std::fs::write(&lib, format!("// moved\n{text}")).unwrap();
         git(repo, &["commit", "-qam", "an edit above"]);
-        let moved = list.replace("rs:16:5: ", "rs:17:5: ").replace("rs:12:9: ", "rs:13:9: ");
+        let moved = list.replace("rs:16:5: ", "rs:17:5: ").replace("rs:12:9: ", "rs:13:9: ").replace("m-0a", "m-0b");
         std::fs::write(repo.join(".git/list.json"), moved).unwrap();
         let (pick, twin) = (pick.replace("12:9", "13:9"), twin.replace("16:5", "17:5"));
+        let (pick, twin) = (pick.replace("m-0a", "m-0b"), twin.replace("m-0a", "m-0b"));
         let (drawn, notes) = sampled(&[]);
         assert_eq!((drawn.len(), has(&drawn, &pick), has(&drawn, &twin)), (25, false, true), "{drawn:?}");
         assert_eq!(notes, json!([]));
