@@ -713,6 +713,12 @@
       "test": "slimfit-service::formats::coverage::t::lcov_strips_path_prefix_from_private_functions",
       "hash": "7c0bf9ccf4524747",
       "reason": "Asserts the reader's whole answer: a path holding a colon, a Rust symbol demangled past its path, a name with :: or an edge colon left whole, and the raw symbol kept beside the name. The other test passes one Swift symbol end to end and asserts only the name a verdict holds."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::t::only_the_picked_mutants_of_the_landing_run",
+      "hash": "f0ba659a8621d9f9",
+      "reason": "asserts what the picks become (refusals, the listing and diff the tool gets, the anchored -F names, each pick's outcome, an untimed run's time not held, a timed run re-run beside kept mutants, a suite below the root); the fresh-run test asserts only that a fresh untimed run drops a stale timed one. Nothing maps, and that one's failing test command and fresh run would break this one's count of test runs"
     }
   ],
   "kept_files": [
