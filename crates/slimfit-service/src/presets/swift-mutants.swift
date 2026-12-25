@@ -11,11 +11,15 @@
 // kept beside `--output` (its build kept warm from run to run, refreshed
 // from the package first): an unmutated test run first (its time sets each
 // mutant's timeout), then per mutant a build (one that fails is unviable)
-// and every test. Their outcomes go to `--output` in cargo-mutants'
+// and every test. When tests fail on a mutant, only the failed tests run
+// again sequentially on the mutant to confirm; an unrepeated failure does
+// not kill it (named in `failed_once`), and confirmed failures are named in
+// `killed_by`. Their outcomes go to `--output` in cargo-mutants'
 // outcomes.json shape. A build and a test run are SwiftPM's, or the shell
-// commands `--build` and `--test` give (the Xcode preset's `xcodebuild`).
+// commands `--build` and `--test` give (with `--xcode`, the Xcode preset's
+// `xcodebuild`).
 // Usage: swift-mutants --output <file> --in-diff <diff> [--list --json] [-F <re>]...
-//        [--build <sh> --test <sh>]
+//        [--xcode] [--build <sh> --test <sh>]
 import Foundation
 
 struct Mutant {
@@ -302,8 +306,116 @@ func run(_ args: [String], in dir: String, limit: Double? = nil, log: FileHandle
     return late ? nil : p.terminationStatus == 0
 }
 
-var diffPath = "", output = "", listing = false
-var build = ["swift", "build", "--build-tests"], test = ["swift", "test", "--skip-build"]
+/// A SwiftPM `--filter` regex matching one test from its JUnit `classname`
+/// and `name`: XCTest (`M.C/test`), Swift Testing (`M.S/test()/file:l:c`,
+/// nested `M.A/B/test()/...`, or free function `M.test()/...`).
+func swiftPMFilter(_ classname: String, _ name: String) -> String {
+    let n = NSRegularExpression.escapedPattern(for: name)
+    if classname.isEmpty { return "^\(n)(/|$)" }
+    let c = NSRegularExpression.escapedPattern(for: classname).replacingOccurrences(of: "\\.", with: "[./]")
+    return "^\(c)[./]\(n)(/|$)"
+}
+
+func swiftTestingPath(_ xunitPath: String) -> String {
+    let url = URL(fileURLWithPath: xunitPath)
+    let stem = url.deletingPathExtension().lastPathComponent
+    return url.deletingLastPathComponent().appendingPathComponent("\(stem)-swift-testing.xml").path
+}
+
+final class JUnitReader: NSObject, XMLParserDelegate {
+    var passed: Set<String> = []
+    var failed: [String: String] = [:]
+    private var current: (id: String, filter: String, failed: Bool, skipped: Bool)?
+
+    func parser(
+        _ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
+        qualifiedName: String?, attributes attrs: [String: String]
+    ) {
+        switch name {
+        case "testcase":
+            let cls = attrs["classname"] ?? ""
+            let tc = attrs["name"] ?? ""
+            let id = cls.isEmpty ? tc : "\(cls)::\(tc)"
+            current = (id, swiftPMFilter(cls, tc), false, false)
+        case "failure", "error":
+            current?.failed = true
+        case "skipped":
+            current?.skipped = true
+        default:
+            break
+        }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+        guard name == "testcase", let c = current else { return }
+        current = nil
+        if c.skipped { return }
+        if c.failed { failed[c.id] = c.filter } else { passed.insert(c.id) }
+    }
+}
+
+func readJUnit(_ xunitPath: String) -> (passed: Set<String>, failed: [String: String]) {
+    let reader = JUnitReader()
+    for p in [xunitPath, swiftTestingPath(xunitPath)] {
+        guard let data = FileManager.default.contents(atPath: p) else { continue }
+        let parser = XMLParser(data: data)
+        parser.delegate = reader
+        _ = parser.parse()
+    }
+    return (reader.passed, reader.failed)
+}
+
+func readXcresult(_ path: String, in dir: String) -> (passed: Set<String>, failed: [String: String]) {
+    guard FileManager.default.fileExists(atPath: path) else { return ([], [:]) }
+    let p = Process(), pipe = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    p.arguments = ["xcrun", "xcresulttool", "get", "test-results", "tests", "--compact", "--path", path]
+    p.currentDirectoryURL = URL(fileURLWithPath: dir)
+    p.standardOutput = pipe
+    p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return ([], [:]) }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    guard p.terminationStatus == 0,
+          let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+          let nodes = obj["testNodes"] as? [[String: Any]] else { return ([], [:]) }
+    var passed: Set<String> = []
+    var failed: [String: String] = [:]
+    func walk(_ nodes: [[String: Any]], bundle: String) {
+        for n in nodes {
+            let kind = n["nodeType"] as? String ?? ""
+            let name = n["name"] as? String ?? ""
+            let children = n["children"] as? [[String: Any]] ?? []
+            if kind == "Test Case" {
+                let result = n["result"] as? String ?? ""
+                if result == "Skipped" { continue }
+                let ident = (n["nodeIdentifier"] as? String) ?? name
+                let id = "\(bundle)/\(ident)"
+                if result == "Passed" || result == "Expected Failure" {
+                    passed.insert(id)
+                } else {
+                    failed[id] = id
+                }
+            } else if kind.hasSuffix("test bundle") {
+                walk(children, bundle: name)
+            } else {
+                walk(children, bundle: bundle)
+            }
+        }
+    }
+    walk(nodes, bundle: "")
+    return (passed, failed)
+}
+
+enum TestMode {
+    case swiftPM
+    case xcode(String)
+    case custom(String)
+}
+
+var diffPath = "", output = "", listing = false, xcode = false
+var build = ["swift", "build", "--build-tests"]
+var testCmd: String? = nil
 var picks: [NSRegularExpression] = []
 var args = Array(CommandLine.arguments.dropFirst())
 while !args.isEmpty {
@@ -321,11 +433,13 @@ while !args.isEmpty {
         picks.append(r)
     case "--list": listing = true
     case "--json": break
+    case "--xcode": xcode = true
     case "--build": build = ["sh", "-c", next()]
-    case "--test": test = ["sh", "-c", next()]
+    case "--test": testCmd = next()
     default: fail("no such argument \"\(a)\"")
     }
 }
+let mode: TestMode = xcode ? .xcode(testCmd ?? "") : testCmd.map(TestMode.custom) ?? .swiftPM
 if diffPath == "" || output == "" {
     fail("--output <file> and --in-diff <diff> are needed: nothing mutates the whole codebase")
 }
@@ -421,8 +535,54 @@ guard run(["rsync", "-a", "--delete"] + excluded.flatMap { ["--exclude", $0] } +
     fail("cannot copy the package to \(tree)")
 }
 
+let reportDir = outDir + "/swift-mutants-reports"
+try? fm.removeItem(atPath: reportDir)
+try? fm.createDirectory(atPath: reportDir, withIntermediateDirectories: true)
+
+func cleanReport(_ path: String) {
+    try? fm.removeItem(atPath: path)
+    if case .swiftPM = mode { try? fm.removeItem(atPath: swiftTestingPath(path)) }
+}
+
+func runTests(
+    only: [(id: String, filter: String)]? = nil,
+    serial: Bool = false,
+    report: String,
+    limit: Double? = nil,
+    log: FileHandle = .standardError
+) -> (ok: Bool?, passed: Set<String>, failed: [String: String]) {
+    cleanReport(report)
+    switch mode {
+    case .swiftPM:
+        var cmd = ["swift", "test", "--skip-build", "--parallel"]
+        if serial { cmd += ["--num-workers", "1"] }
+        cmd += ["--xunit-output", report]
+        if let only = only {
+            for t in only { cmd += ["--filter", t.filter] }
+        }
+        let ok = run(cmd, in: tree, limit: limit, log: log)
+        let parsed = readJUnit(report)
+        return (ok, parsed.passed, parsed.failed)
+    case .xcode(let testCmd):
+        var extra = ["-resultBundlePath", report]
+        if serial { extra += ["-parallel-testing-enabled", "NO"] }
+        if let only = only { extra += only.map { "-only-testing:\($0.id)" } }
+        let ok = run(["sh", "-c", "\(testCmd) \"$@\"", "_"] + extra, in: tree, limit: limit, log: log)
+        let parsed = readXcresult(report, in: tree)
+        return (ok, parsed.passed, parsed.failed)
+    case .custom(let testCmd):
+        return (run(["sh", "-c", testCmd], in: tree, limit: limit, log: log), [], [:])
+    }
+}
+
+let ext = xcode ? "xcresult" : "xml"
+let baselineReport = reportDir + "/baseline.\(ext)"
+let runReport = reportDir + "/run.\(ext)"
+let rerunReport = reportDir + "/rerun.\(ext)"
+
 var outcomes: [[String: Any]] = []
 func finish() -> Never {
+    try? fm.removeItem(atPath: reportDir)
     write(["outcomes": outcomes], to: output)
     exit(0)
 }
@@ -434,7 +594,7 @@ guard FileManager.default.createFile(atPath: log, contents: nil), let logged = F
 }
 let built = run(build, in: tree, log: logged) == true
 let began = Date()
-guard built, run(test, in: tree, log: logged) == true else {
+guard built, runTests(report: baselineReport, log: logged).ok == true else {
     say("the tests fail on the unmutated copy \(tree)")
     outcomes.append(["scenario": "Baseline", "summary": "Failure", "log_path": log])
     finish()
@@ -448,20 +608,92 @@ for m in kept {
     var text = [UInt8](original)
     text.replaceSubrange(m.offset..<(m.offset + m.old.utf8.count), with: Array(m.new.utf8))
     guard FileManager.default.createFile(atPath: path, contents: Data(text)) else { fail("cannot write \(path)") }
-    let summary: String
+    var summary: String
+    var killedBy: [String] = []
+    var failedOnce: [String] = []
     if run(build, in: tree) != true {
         say("\(m.name): does not build")
         summary = "Unviable"
     } else {
         say("\(m.name): every test runs, under \(Int(limit))s")
-        switch run(test, in: tree, limit: limit) {
-        case nil: summary = "Timeout"
-        case false?: summary = "CaughtMutant"
-        case true?: summary = "MissedMutant"
+        let first = runTests(report: runReport, limit: limit)
+        switch first.ok {
+        case nil:
+            summary = "Timeout"
+        case true?:
+            summary = "MissedMutant"
+        case false?:
+            if !first.failed.isEmpty {
+                let failedList = first.failed.keys.sorted().map { (id: $0, filter: first.failed[$0]!) }
+                say("\(m.name): \(failedList.count) test(s) failed; re-running them on the mutant to confirm")
+                let second = runTests(only: failedList, serial: true, report: rerunReport, limit: limit)
+                if second.ok == nil {
+                    summary = "Timeout"
+                    killedBy = failedList.map { $0.id }
+                } else {
+                    var confirmed = Set(failedList.map { $0.id }.filter { second.failed[$0] != nil })
+                    var passedAgain = Set(failedList.map { $0.id }.filter { second.passed.contains($0) && second.failed[$0] == nil })
+                    let missing = failedList.filter { !confirmed.contains($0.id) && !passedAgain.contains($0.id) }
+                    if !missing.isEmpty {
+                        if second.ok == false && second.failed.isEmpty && second.passed.isEmpty {
+                            // The targeted rerun ended non-zero before writing any test result (e.g. a crash).
+                            for t in missing { confirmed.insert(t.id) }
+                            killedBy = confirmed.sorted()
+                            failedOnce = passedAgain.sorted()
+                            summary = killedBy.isEmpty ? "MissedMutant" : "CaughtMutant"
+                        } else {
+                            // A failed test did not appear in the targeted rerun: fall back to a full sequential rerun.
+                            say("\(m.name): \(missing.count) failed test(s) missing from targeted rerun; re-running suite")
+                            let full = runTests(serial: true, report: rerunReport, limit: limit)
+                            if full.ok == nil {
+                                summary = "Timeout"
+                                killedBy = confirmed.union(missing.map { $0.id }).sorted()
+                                failedOnce = passedAgain.sorted()
+                            } else {
+                                for t in missing {
+                                    if full.failed[t.id] != nil {
+                                        confirmed.insert(t.id)
+                                    } else if full.passed.contains(t.id) {
+                                        passedAgain.insert(t.id)
+                                    } else if full.ok == false {
+                                        confirmed.insert(t.id)
+                                    }
+                                }
+                                killedBy = confirmed.sorted()
+                                failedOnce = passedAgain.sorted()
+                                summary = killedBy.isEmpty ? "MissedMutant" : "CaughtMutant"
+                            }
+                        }
+                    } else {
+                        killedBy = confirmed.sorted()
+                        failedOnce = passedAgain.sorted()
+                        summary = killedBy.isEmpty ? "MissedMutant" : "CaughtMutant"
+                    }
+                }
+            } else {
+                say("\(m.name): failed naming no test; re-running on the mutant to confirm")
+                let second = runTests(serial: true, report: rerunReport, limit: limit)
+                switch second.ok {
+                case nil:
+                    summary = "Timeout"
+                case true?:
+                    summary = "MissedMutant"
+                case false?:
+                    summary = "CaughtMutant"
+                    killedBy = second.failed.keys.sorted()
+                }
+            }
         }
     }
     _ = FileManager.default.createFile(atPath: path, contents: original)
-    say("\(m.name): \(summary)")
-    outcomes.append(["scenario": ["Mutant": m.json], "summary": summary])
+    let by = killedBy.isEmpty ? "" : " (by \(killedBy.joined(separator: ", ")))"
+    say("\(m.name): \(summary)\(by)")
+    if !failedOnce.isEmpty {
+        say("\(m.name): failed once and passed on rerun: \(failedOnce.joined(separator: ", "))")
+    }
+    var entry: [String: Any] = ["scenario": ["Mutant": m.json], "summary": summary]
+    if !killedBy.isEmpty { entry["killed_by"] = killedBy }
+    if !failedOnce.isEmpty { entry["failed_once"] = failedOnce }
+    outcomes.append(entry)
 }
 finish()

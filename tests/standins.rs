@@ -447,6 +447,7 @@ fn every_preset_through_its_standins() {
     moonbit_test_args();
     moonbit_toolchain_off_path();
     moonbit_unmutated_run_has_a_limit_of_its_own();
+    swift_and_xcode_rerun_failed_tests_on_mutant();
 }
 
 /// `doctor` reads and writes nothing: on a fresh sample it says to run
@@ -1801,9 +1802,19 @@ fn swift() {
     assert_eq!(names, [SWIFT_PICK, SWIFT_SURVIVOR], "{listed:#}");
     let (code, check, _) =
         s.slimfit(&["check", "--mutants", SWIFT_PICK, SWIFT_SURVIVOR, "--why", "the sum", "the bound"]);
-    let outcomes: Vec<&str> =
-        check["mutated"]["swift"]["picks"].as_array().unwrap().iter().map(|p| p["outcome"].as_str().unwrap()).collect();
+    let picks = check["mutated"]["swift"]["picks"].as_array().unwrap();
+    let outcomes: Vec<&str> = picks.iter().map(|p| p["outcome"].as_str().unwrap()).collect();
     assert_eq!((code, outcomes), (1, vec!["killed", "survived"]), "{check:#}");
+    assert_eq!(
+        picks[0]["killed_by"],
+        serde_json::json!([
+            "CalcTests.CalcTests::testAdds",
+            "CalcTests.CalcTests::testAddsAgain",
+            "CalcTests.CalcTests::testSlow"
+        ]),
+        "{check:#}"
+    );
+    assert_eq!(picks[1].get("killed_by"), None, "{check:#}");
     // Each pick by its name, one `-F` each.
     let run = s.take().into_iter().rfind(|c| c.step == SWIFT.mutants_step).unwrap();
     assert_eq!(run.args.iter().filter(|a| *a == "-F").count(), 2, "{:?}", run.args);
@@ -1880,14 +1891,255 @@ fn xcode() {
     assert_eq!(names, [XCODE_PICK, XCODE_SURVIVOR], "{listed:#}");
     let (code, check, _) =
         s.slimfit(&["check", "--mutants", XCODE_PICK, XCODE_SURVIVOR, "--why", "the sum", "the bound"]);
-    let outcomes: Vec<&str> =
-        check["mutated"]["xcode"]["picks"].as_array().unwrap().iter().map(|p| p["outcome"].as_str().unwrap()).collect();
+    let picks = check["mutated"]["xcode"]["picks"].as_array().unwrap();
+    let outcomes: Vec<&str> = picks.iter().map(|p| p["outcome"].as_str().unwrap()).collect();
     assert_eq!((code, outcomes), (1, vec!["killed", "survived"]), "{check:#}");
+    assert_eq!(
+        picks[0]["killed_by"],
+        serde_json::json!([
+            "CalcTests/CalcTests/testAdds()",
+            "CalcTests/CalcTests/testAddsAgain()",
+            "CalcTests/CalcTests/testSlow()"
+        ]),
+        "{check:#}"
+    );
+    assert_eq!(picks[1].get("killed_by"), None, "{check:#}");
     // The mutator builds and tests each mutant with the preset's xcodebuild.
     let run = s.take().into_iter().rfind(|c| c.step == XCODE.mutants_step).unwrap();
     let at = |flag: &str| run.args.iter().position(|a| a == flag).map(|i| run.args[i + 1].clone());
+    assert!(run.args.iter().any(|a| a == "--xcode"), "{:?}", run.args);
     assert!(at("--build").unwrap().ends_with("xcodebuild.sh' build-for-testing"), "{:?}", run.args);
     assert!(at("--test").unwrap().ends_with("xcodebuild.sh' test-without-building"), "{:?}", run.args);
+}
+
+/// The real Swift mutator (`swift-mutants.swift`) and `xcodebuild.sh` on both
+/// SwiftPM and Xcode samples: a test that fails once on a mutant's run and
+/// passes when run again does not kill the mutant (`survived`, named in
+/// `failed_once`), while a test that fails again on rerun kills it (`killed`,
+/// named in `killed_by`). For Xcode, `test_args` with
+/// `-parallel-testing-enabled YES` and `-only-testing:CalcTests` are stripped
+/// on the targeted rerun so `xcodebuild` neither rejects duplicate flags nor
+/// widens the rerun back to the whole target.
+fn swift_and_xcode_rerun_failed_tests_on_mutant() {
+    use std::os::unix::fs::PermissionsExt;
+    let driver_tmp = tempfile::tempdir().unwrap();
+    let driver = driver_tmp.path().join("swift-mutants");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/slimfit-service/src/presets/swift-mutants.swift");
+    let built = Command::new(on_path("swiftc"))
+        .args(["-swift-version", tools::SWIFT_MUTANTS_SWIFT, "-o"])
+        .arg(&driver)
+        .arg(&src)
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "swiftc: {}", String::from_utf8_lossy(&built.stderr));
+
+    let install_script = |dir: &Path, name: &str, body: &str| {
+        let p = dir.join(name);
+        let _ = std::fs::remove_file(&p);
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    let link_driver = format!("/bin/ln -sf '{}' swift-mutants", driver.display());
+
+    // 1. SwiftPM: `testFlaky` fails once on every mutant's first run and passes
+    // on rerun; `testAdds` fails whenever `add` is mutated (`a - b`).
+    {
+        let s = Sample::new(&SWIFT);
+        s.ok(&["init"]);
+        let cfg = s.read("slimfit.toml").replace("[check]\n", "[check]\nmutants_target = \"origin/main\"\n");
+        std::fs::write(s.repo.join("slimfit.toml"), cfg).unwrap();
+        git(&s.repo, &["add", "-A"]);
+        git(&s.repo, &["commit", "-qm", "init"]);
+        git(&s.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        let source = s.repo.join(SWIFT.source);
+        let changed = std::fs::read_to_string(&source)
+            .unwrap()
+            .replace("return a + b", "return a + b // c")
+            .replace("age >= 18 }", "age >= 18 } // c");
+        std::fs::write(&source, changed).unwrap();
+        // Pre-populate measurement cache before swapping swift with the mutant-run script.
+        s.slimfit(&["check"]);
+        let _ = std::os::unix::fs::symlink(on_path("rsync"), s.bin.join("rsync"));
+        install_script(&s.bin, "swiftc", &link_driver);
+        install_script(
+            &s.bin,
+            "swift",
+            r#"
+if [ "$1" = "build" ]; then exit 0; fi
+xunit=""
+filters=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --xunit-output) xunit="$2"; shift 2 ;;
+    --filter) filters="$filters $2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+mut_add=0; grep -q 'a - b' Sources/Calc/Calc.swift && mut_add=1
+mut_adult=0; grep -q 'age <= 18' Sources/Calc/Calc.swift && mut_adult=1
+xml_header='<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="TestResults">'
+xml_footer='</testsuite></testsuites>'
+cases=""
+rc=0
+add_case() {
+  if [ "$2" = "fail" ]; then
+    cases="$cases<testcase classname=\"CalcTests.CalcTests\" name=\"$1\"><failure message=\"boom\"/></testcase>"
+    rc=1
+  else
+    cases="$cases<testcase classname=\"CalcTests.CalcTests\" name=\"$1\"/>"
+  fi
+}
+if [ -z "$filters" ]; then
+  # Full run: baseline passes; on any mutant, testFlaky fails on its first run; testAdds fails on add mutant.
+  if [ "$mut_add" = 1 ]; then
+    add_case testAdds fail
+    add_case testFlaky fail
+  elif [ "$mut_adult" = 1 ]; then
+    add_case testAdds pass
+    add_case testFlaky fail
+  else
+    add_case testAdds pass
+    add_case testFlaky pass
+  fi
+else
+  # Targeted rerun: testFlaky passes; testAdds still fails on add mutant.
+  case "$filters" in
+    *testAdds*) if [ "$mut_add" = 1 ]; then add_case testAdds fail; else add_case testAdds pass; fi ;;
+  esac
+  case "$filters" in
+    *testFlaky*) add_case testFlaky pass ;;
+  esac
+fi
+printf '%s%s%s\n' "$xml_header" "$cases" "$xml_footer" > "$xunit"
+exit $rc
+"#,
+        );
+        let (code, check, stderr) =
+            s.slimfit(&["check", "--mutants", SWIFT_PICK, SWIFT_SURVIVOR, "--why", "the sum", "the bound"]);
+        let mutated = &check["mutated"]["swift"];
+        let picks = mutated["picks"].as_array().unwrap_or_else(|| panic!("{check:#}\n{stderr}"));
+        assert_eq!(code, 1, "{check:#}\n{stderr}");
+        assert_eq!(picks[0]["outcome"], "killed", "{check:#}");
+        assert_eq!(picks[0]["killed_by"], serde_json::json!(["CalcTests.CalcTests::testAdds"]), "{check:#}");
+        assert_eq!(picks[1]["outcome"], "survived", "{check:#}");
+        assert_eq!(picks[1].get("killed_by"), None, "{check:#}");
+        assert_eq!(mutated["failed_once"], serde_json::json!(["CalcTests.CalcTests::testFlaky"]), "{check:#}");
+        assert!(stderr.contains("failed once on a mutant and passed when run again"), "{stderr}");
+
+        // Sample also carries `killed_by` and `failed_once`.
+        git(&s.repo, &["commit", "-qam", "a change"]);
+        let (_, sampled_check, stderr) = s.slimfit(&["check", "--sample", "2", "--target", "origin/main"]);
+        let record = &sampled_check["sampled"]["record"];
+        assert_eq!(
+            record["failed_once"],
+            serde_json::json!({"swift": ["CalcTests.CalcTests::testFlaky"]}),
+            "{sampled_check:#}\n{stderr}"
+        );
+        let drawn = record["drawn"]["swift"].as_array().unwrap();
+        let killed = drawn.iter().find(|d| d["outcome"] == "killed").unwrap();
+        assert_eq!(killed["killed_by"], serde_json::json!(["CalcTests.CalcTests::testAdds"]), "{sampled_check:#}");
+    }
+
+    // 2. Xcode: `test_args` sets `-parallel-testing-enabled YES -only-testing:CalcTests`.
+    // The fake `xcodebuild` refuses duplicate `-parallel-testing-enabled` (exit 64) and
+    // refuses `-only-testing:CalcTests` beside a narrower `-only-testing:CalcTests/...`.
+    {
+        let s = Sample::new(&XCODE);
+        s.ok(&["init"]);
+        let toml = s.read("slimfit.toml").replace(
+            "preset = \"xcode\"\n",
+            "preset = \"xcode\"\ntest_args = \"-parallel-testing-enabled YES -only-testing:CalcTests\"\n",
+        );
+        std::fs::write(s.repo.join("slimfit.toml"), toml).unwrap();
+        git(&s.repo, &["add", "-A"]);
+        git(&s.repo, &["commit", "-qm", "init"]);
+        git(&s.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        let source = s.repo.join(XCODE.source);
+        let changed = std::fs::read_to_string(&source)
+            .unwrap()
+            .replace("return a + b", "return a + b // c")
+            .replace("age >= 18 }", "age >= 18 } // c");
+        std::fs::write(&source, changed).unwrap();
+        s.slimfit(&["check"]);
+        let _ = std::os::unix::fs::symlink(on_path("rsync"), s.bin.join("rsync"));
+        install_script(&s.bin, "swiftc", &link_driver);
+        install_script(
+            &s.bin,
+            "xcodebuild",
+            r#"
+par=0
+only_wide=0
+only_narrow=""
+bundle=""
+action=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -parallel-testing-enabled) par=$((par + 1)); shift 2 ;;
+    -resultBundlePath) bundle="$2"; shift 2 ;;
+    -only-testing:CalcTests) only_wide=1; shift ;;
+    -only-testing:*) only_narrow="$only_narrow ${1#-only-testing:}"; shift ;;
+    build-for-testing|test-without-building) action="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+if [ "$par" -gt 1 ]; then echo "duplicate -parallel-testing-enabled" >&2; exit 64; fi
+if [ -n "$only_narrow" ] && [ "$only_wide" = 1 ]; then echo "wide -only-testing kept on rerun" >&2; exit 64; fi
+if [ "$action" = "build-for-testing" ]; then exit 0; fi
+mut_add=0; grep -q 'a - b' Calc/Calc.swift && mut_add=1
+mut_adult=0; grep -q 'age <= 18' Calc/Calc.swift && mut_adult=1
+rc=0
+cases=""
+add_node() {
+  [ -z "$cases" ] || cases="$cases,"
+  if [ "$2" = "Failed" ]; then rc=65; fi
+  cases="$cases{\"name\":\"$1\",\"nodeIdentifier\":\"CalcTests/$1\",\"nodeType\":\"Test Case\",\"result\":\"$2\"}"
+}
+if [ -z "$only_narrow" ]; then
+  if [ "$mut_add" = 1 ]; then
+    add_node "testAdds()" Failed
+    add_node "testFlaky()" Failed
+  elif [ "$mut_adult" = 1 ]; then
+    add_node "testAdds()" Passed
+    add_node "testFlaky()" Failed
+  else
+    add_node "testAdds()" Passed
+    add_node "testFlaky()" Passed
+  fi
+else
+  case "$only_narrow" in
+    *"CalcTests/CalcTests/testAdds()"*)
+      if [ "$mut_add" = 1 ]; then add_node "testAdds()" Failed; else add_node "testAdds()" Passed; fi ;;
+  esac
+  case "$only_narrow" in
+    *"CalcTests/CalcTests/testFlaky()"*) add_node "testFlaky()" Passed ;;
+  esac
+fi
+printf '{"testNodes":[{"name":"Calc","nodeType":"Test Plan","children":[{"name":"CalcTests","nodeType":"Unit test bundle","children":[{"name":"CalcTests","nodeType":"Test Suite","children":[%s]}]}]}]}\n' "$cases" > "$bundle"
+exit $rc
+"#,
+        );
+        install_script(
+            &s.bin,
+            "xcrun",
+            r#"
+bundle=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--path" ]; then bundle="$2"; shift 2; else shift; fi
+done
+cat "$bundle"
+"#,
+        );
+        let (code, check, stderr) =
+            s.slimfit(&["check", "--mutants", XCODE_PICK, XCODE_SURVIVOR, "--why", "the sum", "the bound"]);
+        let mutated = &check["mutated"]["xcode"];
+        let picks = mutated["picks"].as_array().unwrap_or_else(|| panic!("{check:#}\n{stderr}"));
+        assert_eq!(code, 1, "{check:#}\n{stderr}");
+        assert_eq!(picks[0]["outcome"], "killed", "{check:#}");
+        assert_eq!(picks[0]["killed_by"], serde_json::json!(["CalcTests/CalcTests/testAdds()"]), "{check:#}");
+        assert_eq!(picks[1]["outcome"], "survived", "{check:#}");
+        assert_eq!(picks[1].get("killed_by"), None, "{check:#}");
+        assert_eq!(mutated["failed_once"], serde_json::json!(["CalcTests/CalcTests/testFlaky()"]), "{check:#}");
+    }
 }
 
 /// An Xcode project whose app, framework and test bundle each name another

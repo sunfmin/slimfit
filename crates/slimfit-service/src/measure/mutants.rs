@@ -399,12 +399,26 @@ pub(super) fn mutate_picks(
         reported.iter().filter(at).find(|m| m.description == described)
     };
     let mutants: Vec<Mutant> = picks.iter().filter_map(|p| ran(&p.name)).cloned().collect();
-    let picks = picks.iter().map(|p| Pick { outcome: ran(&p.name).map(|m| m.status), ..p.clone() }).collect();
+    let picks = picks
+        .iter()
+        .map(|p| match ran(&p.name) {
+            Some(m) => Pick { outcome: Some(m.status), killed_by: m.killed_by.clone(), ..p.clone() },
+            None => p.clone(),
+        })
+        .collect();
     let failing_unmutated = crate::select::failing_unmutated(&run.out.join(SHIMS));
     for t in &failing_unmutated {
         eprintln!("slimfit: {}: fails where the mutants run with no mutant, so it killed none: {t}", suite.name);
     }
-    Ok(Mutation { mutated: Mutated { picks, change: MutantCounts::of(&mutants), failing_unmutated }, mutants })
+    let failed_once: Vec<String> =
+        mutants.iter().flat_map(|m| m.failed_once.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
+    for t in &failed_once {
+        eprintln!("slimfit: {}: failed once on a mutant and passed when run again, so it killed none: {t}", suite.name);
+    }
+    Ok(Mutation {
+        mutated: Mutated { picks, change: MutantCounts::of(&mutants), failing_unmutated, failed_once },
+        mutants,
+    })
 }
 
 /// The diff a run of `picks` is limited to: one line of each, chosen so

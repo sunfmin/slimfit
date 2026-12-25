@@ -66,6 +66,10 @@ impl std::fmt::Display for Unloaded {
 
 impl std::error::Error for Unloaded {}
 
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect()
+}
+
 /// cargo-mutants' `outcomes.json`.
 fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
     let v: Value = serde_json::from_str(text).context("cargo-mutants outcomes.json")?;
@@ -130,6 +134,8 @@ fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
                 .map(|d| d.trim().to_string())
                 .unwrap_or(description),
             status,
+            killed_by: strings(&o["killed_by"]),
+            failed_once: strings(&o["failed_once"]),
         });
     }
     Ok(())
@@ -155,6 +161,8 @@ fn stryker(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
                     m["replacement"].as_str().unwrap_or("").lines().next().unwrap_or("")
                 ),
                 status,
+                killed_by: strings(&m["killedBy"]),
+                ..Default::default()
             });
         }
     }
@@ -197,6 +205,7 @@ fn pitest(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
                 column: None,
                 description: format!("{}: {}", f("mutatedMethod"), f("description")),
                 status,
+                ..Default::default()
             });
         }
         Node::Close(_) => field.clear(),
@@ -220,6 +229,7 @@ fn gremlins(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
                 column: None,
                 description: m["type"].as_str().unwrap_or("?").to_string(),
                 status,
+                ..Default::default()
             });
         }
     }
@@ -249,6 +259,7 @@ fn muter(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
             column: None,
             description: point["mutationOperatorId"].as_str().unwrap_or("?").to_string(),
             status,
+            ..Default::default()
         });
     }
     Ok(())
@@ -268,6 +279,7 @@ mod t {
         let s: Vec<MutantStatus> = r.iter().map(|m| m.status).collect();
         assert_eq!(s, vec![MutantStatus::Killed, MutantStatus::Survived, MutantStatus::Unviable]);
         assert_eq!((r[0].line, r[0].description.as_str()), (3, "EqualityOperator: a < b"));
+        assert_eq!(r[0].killed_by, ["t1"]);
     }
 
     /// PIT escapes `<init>` and quotes in element text: they read back as written.
@@ -290,10 +302,23 @@ mod t {
                 r#"{{"scenario":{{"Mutant":{{"file":"src/a.rs","name":"src/a.rs:1:1: replace f with ()"}}}},"summary":"{summary}"}}"#
             )
         };
-        let text = format!(r#"{{"outcomes":[{},{}]}}"#, outcome("Timeout"), outcome("Unviable"));
+        let text = format!(
+            r#"{{"outcomes":[{{"scenario":{{"Mutant":{{"file":"src/a.rs","name":"src/a.rs:1:1: replace f with ()"}}}},"summary":"CaughtMutant","killed_by":["a::t1"]}},{{"scenario":{{"Mutant":{{"file":"src/a.rs","name":"src/a.rs:2:1: replace g with ()"}}}},"summary":"MissedMutant","failed_once":["a::flaky"]}},{},{}]}}"#,
+            outcome("Timeout"),
+            outcome("Unviable")
+        );
         let r = read(MutantsFormat::CargoMutants, &[text]).unwrap();
         let got: Vec<_> = r.iter().map(|m| (m.status, m.description.as_str())).collect();
-        assert_eq!(got, [(MutantStatus::Killed, "replace f with ()"), (MutantStatus::Unviable, "replace f with ()")]);
+        assert_eq!(
+            got,
+            [
+                (MutantStatus::Killed, "replace f with ()"),
+                (MutantStatus::Survived, "replace g with ()"),
+                (MutantStatus::Killed, "replace f with ()"),
+                (MutantStatus::Unviable, "replace f with ()"),
+            ]
+        );
+        assert_eq!((&r[0].killed_by, &r[1].failed_once), (&vec!["a::t1".to_string()], &vec!["a::flaky".to_string()]));
         let failed = r#"{"outcomes":[{"scenario":"Baseline","summary":"Failure","log_path":"log/baseline.log"}]}"#;
         let e = read(MutantsFormat::CargoMutants, &[failed.into()]).unwrap_err();
         let f = &crate::fault::of(e)[0];

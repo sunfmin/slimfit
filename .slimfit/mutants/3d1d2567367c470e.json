@@ -1,0 +1,28 @@
+{
+  "tree": "39300fcc9942b0a97b6fee5efaef2db376b24382+99e5d3fcedfc3737",
+  "picker": "agy:94df1a19-3118-4e11-949d-3405a8e204bf:default",
+  "author": "agy:efc0ae39-a783-5598-bebb-ac6795305bed:default",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/measure/sample.rs:396:12: delete ! in run",
+        "why": "Inverts the new failed_once non-empty guard in sample::run, dropping real failed_once entries and inserting empty ones when none occurred.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/formats/mutants.rs:164:17: delete field killed_by from struct Mutant expression in stryker",
+        "why": "Drops killed_by population in the Stryker parser so it silently falls back to an empty Vec via Default::default().",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/formats/mutants.rs:70:5: replace strings -> Vec<String> with vec![]",
+        "why": "Silently empties the new JSON string-array extractor used for both killed_by and failed_once in cargo_mutants and stryker.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 55
+}

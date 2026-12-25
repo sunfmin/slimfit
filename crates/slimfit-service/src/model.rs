@@ -43,7 +43,7 @@ pub struct Function {
     pub symbol: String,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum MutantStatus {
     /// A test failed, or timed out, on the mutant.
@@ -51,10 +51,11 @@ pub enum MutantStatus {
     /// Every test passed on the mutant, or none ran over it.
     Survived,
     /// The mutant did not build or was skipped; it says nothing about tests.
+    #[default]
     Unviable,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Mutant {
     pub file: String,
     pub line: u32,
@@ -64,6 +65,13 @@ pub struct Mutant {
     pub column: Option<u32>,
     pub description: String,
     pub status: MutantStatus,
+    /// The tests that killed this mutant, when the mutation tool names them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub killed_by: Vec<String>,
+    /// Tests that failed once on this mutant and passed when run again: they
+    /// did not kill it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed_once: Vec<String>,
 }
 
 /// The numbers `check` compares against the baseline.
@@ -178,7 +186,7 @@ pub fn column(name: &str) -> Option<u32> {
 }
 
 /// A mutant the agent picked, why, and what its run found.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Pick {
     pub name: String,
     pub why: String,
@@ -194,18 +202,22 @@ pub struct Pick {
     /// mutant and `outcome` is `None`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub gone: bool,
+    /// The tests that killed this mutant, when the mutation tool names them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub killed_by: Vec<String>,
 }
 
 impl Pick {
     /// A pick not run yet.
     pub fn new(name: impl Into<String>, why: impl Into<String>) -> Self {
-        Pick { name: name.into(), why: why.into(), outcome: None, first_outcome: None, gone: false }
+        Pick { name: name.into(), why: why.into(), ..Default::default() }
     }
 }
 
 /// What a [`Pick`] prints, as the command pages name it.
 pub const PICK_HELP: &str = "each with `name`, `why` (the reason it was picked) and `outcome` (`killed`, \
-     `survived` or `unviable`; `null` when the run reported none), and in a record `first_outcome` (its outcome on the first run of the change, before a survivor was answered; absent in records from before it was kept) and `gone: true` when its code was deleted since that first run (then `outcome` is `null`)";
+     `survived` or `unviable`; `null` when the run reported none), and when the mutation tool names them `killed_by` \
+     (the tests that killed it), and in a record `first_outcome` (its outcome on the first run of the change, before a survivor was answered; absent in records from before it was kept) and `gone: true` when its code was deleted since that first run (then `outcome` is `null`)";
 
 /// The picked mutants a run of the change ran, and what they came to.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -219,6 +231,10 @@ pub struct Mutated {
     /// killed none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failing_unmutated: Vec<String>,
+    /// The tests that failed once on a mutant's run and passed when run
+    /// again on it: they killed none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed_once: Vec<String>,
 }
 
 /// Who chose a mutant that ran: a second agent given the change (`picker`),
@@ -418,7 +434,7 @@ mod tests {
     /// Each status counts in its own field.
     #[test]
     fn mutant_counts_count_each_status() {
-        let m = |status| Mutant { file: "a".into(), line: 1, column: None, description: String::new(), status };
+        let m = |status| Mutant { file: "a".into(), line: 1, status, ..Default::default() };
         use MutantStatus::*;
         let all = [m(Killed), m(Unviable), m(Unviable), m(Survived), m(Killed), m(Killed)];
         assert_eq!(MutantCounts::of(&all), MutantCounts { killed: 3, survived: 1, unviable: 2, equivalent: 0 });
