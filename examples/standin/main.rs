@@ -1212,6 +1212,9 @@ fn xcodebuild(args: &[String], dir: &Path) -> Result<Work, Refusal> {
     if value(args, "-enableCodeCoverage").as_deref() != Some("YES") {
         return Err("no -enableCodeCoverage YES".into());
     }
+    if values(args, "-parallel-testing-enabled").len() > 1 {
+        return Err("xcodebuild: duplicate -parallel-testing-enabled".into());
+    }
     let derived = dir.join(need(args, "-derivedDataPath")?).join("Build");
     let products = derived.join("Products/Debug");
     match args.last().map(String::as_str) {

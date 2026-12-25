@@ -45,12 +45,15 @@ pub struct Sample {
     /// Per suite, as [`Mutated::failing_unmutated`].
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub failing_unmutated: BTreeMap<String, Vec<String>>,
+    /// Per suite, as [`Mutated::failed_once`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub failed_once: BTreeMap<String, Vec<String>>,
 }
 
 /// What a [`Sample`] prints, as the command pages name it.
 pub const SAMPLE_HELP: &str = "`tip` (the commit it was drawn at, which seeds the draw), `from` (the commit the \
      changes it was drawn from start at), `pool` (how many mutants of those changes it was drawn from: none picked, nor in doubt) and `drawn` (per \
-     suite, each drawn mutant's `name`, `outcome` and `at`, its `<line>:<column>` counted from its function's first line), and, when there are any, `failing_unmutated` (per suite, as in `mutated`)";
+     suite, each drawn mutant's `name`, `outcome`, `at`, its `<line>:<column>` counted from its function's first line, and when the tool names them `killed_by`), and, when there are any, `failing_unmutated` and `failed_once` (per suite, as in `mutated`)";
 
 /// A drawn mutant and its outcome (`None`: the run reported none).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -61,6 +64,9 @@ pub struct Drawn {
     /// verdict names it by; absent from records before samples kept it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
+    /// The tests that killed this mutant, when the mutation tool names them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub killed_by: Vec<String>,
 }
 
 impl Sample {
@@ -367,7 +373,7 @@ fn run(
 ) -> Result<Sample> {
     let drawn = &order[..order.len().min(n * DRAWN)];
     let suites: BTreeSet<&String> = drawn.iter().map(|(s, _)| s).collect();
-    let mut ran: BTreeMap<usize, Option<MutantStatus>> = BTreeMap::new();
+    let mut ran: BTreeMap<usize, (Option<MutantStatus>, Vec<String>)> = BTreeMap::new();
     let repo = tree.wt.head.top.as_path();
     for s in suites {
         let st = tree.suite(cfg, s)?;
@@ -380,24 +386,27 @@ fn run(
             .filter(|(r, (x, _))| x == s && (stop || *r < n))
             .map(|(r, (_, c))| (r, Pick::new(c.name.clone(), "sampled")))
             .unzip();
-        let known = ran.iter().filter(|(_, o)| built(o)).map(|(r, _)| *r).collect();
+        let known = ran.iter().filter(|(_, (o, _))| built(o)).map(|(r, _)| *r).collect();
         let stop = stop.then(|| Stop { viable: n, ranks: ranks.clone(), known });
         let mutated = mutate_picks(&run, &st.resolver, &listed[s], &picks, tested, stop.as_ref())?;
         let mutated = mutated.mutated;
         if !mutated.failing_unmutated.is_empty() {
             sample.failing_unmutated.insert(s.clone(), mutated.failing_unmutated);
         }
-        ran.extend(ranks.into_iter().zip(mutated.picks.into_iter().map(|p| p.outcome)));
+        if !mutated.failed_once.is_empty() {
+            sample.failed_once.insert(s.clone(), mutated.failed_once);
+        }
+        ran.extend(ranks.into_iter().zip(mutated.picks.into_iter().map(|p| (p.outcome, p.killed_by))));
     }
     let mut viable = 0;
-    for (r, outcome) in ran {
+    for (r, (outcome, killed_by)) in ran {
         if viable == n {
             break;
         }
         let (s, c) = &drawn[r];
         viable += usize::from(built(&outcome));
         let at = within(tree, cfg, s, c).map(|w| w.at);
-        sample.drawn.entry(s.clone()).or_default().push(Drawn { name: c.name.clone(), outcome, at });
+        sample.drawn.entry(s.clone()).or_default().push(Drawn { name: c.name.clone(), outcome, at, killed_by });
     }
     Ok(sample)
 }
@@ -457,7 +466,7 @@ mod t {
     /// A sample counts what built apart from what did not, or said nothing.
     #[test]
     fn a_sample_counts_its_outcomes() {
-        let d = |outcome| Drawn { name: String::new(), outcome, at: None };
+        let d = |outcome| Drawn { name: String::new(), outcome, at: None, killed_by: Vec::new() };
         use MutantStatus::*;
         let drawn = vec![d(Some(Killed)), d(Some(Survived)), d(Some(Unviable)), d(None), d(Some(Killed))];
         let s = Sample { drawn: [("rust".to_string(), drawn)].into(), ..Default::default() };

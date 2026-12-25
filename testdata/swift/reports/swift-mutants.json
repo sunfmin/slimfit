@@ -5,6 +5,11 @@
       "summary" : "Success"
     },
     {
+      "killed_by" : [
+        "CalcTests.CalcTests::testAdds",
+        "CalcTests.CalcTests::testAddsAgain",
+        "CalcTests.CalcTests::testSlow"
+      ],
       "scenario" : {
         "Mutant" : {
           "file" : "Sources/Calc/Calc.swift",

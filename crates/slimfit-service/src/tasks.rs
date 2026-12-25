@@ -1282,7 +1282,7 @@ mod t {
             let twin = twin(line);
             let c = |name: String, line| Candidate { name, file: "src/a.rs".into(), line, ..Default::default() };
             let drawn = [name(line), twin.clone(), other.clone()]
-                .map(|name| Drawn { name, outcome: Some(MutantStatus::Survived), at: None })
+                .map(|name| Drawn { name, outcome: Some(MutantStatus::Survived), at: None, killed_by: Vec::new() })
                 .to_vec();
             let sample = Sample { tip: "t".into(), drawn: [("rust".to_string(), drawn)].into(), ..Default::default() };
             let candidates = [c(name(line), line), c(twin, line), c(other, 5)].map(|c| ("rust".into(), c)).to_vec();

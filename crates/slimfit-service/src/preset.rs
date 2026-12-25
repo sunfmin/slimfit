@@ -182,7 +182,7 @@ impl Preset {
                     // whose own build directory stays warm.
                     ..swift_mutants(
                         &script,
-                        "--build \"sh '$x' build-for-testing\" --test \"sh '$x' test-without-building\" ",
+                        "--xcode --build \"sh '$x' build-for-testing\" --test \"sh '$x' test-without-building\" ",
                         base(&["**/*.swift"], &["**/*Tests/**", "Tests/**"]),
                     )
                 }
