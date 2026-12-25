@@ -375,6 +375,10 @@ mod tests {
             of(&wide, &BTreeMap::new(), &[], beside).functions.values().map(Vec::len).sum()
         };
         assert_eq!((named(0), named(1)), (listing.functions.values().map(Vec::len).sum(), named(0) - 1));
+        // No room at all: each suite still names its first function, and spells out its first candidate.
+        let least = of(&wide, &BTreeMap::new(), &[], BUDGET);
+        let counts = ["go", "rust"].map(|s| (least.functions[s].len(), least.candidates[s].len()));
+        assert_eq!(counts, [(1, 1); 2]);
         // One function's whole listing, as `--function` asks it: every candidate, in full, past the budget too.
         let full = of(&candidates, &BTreeMap::new(), &["src/big.rs: big".to_string()], 0);
         assert_eq!((full.candidates["rust"].len(), full.functions.is_empty()), (2_000, true));
@@ -421,7 +425,9 @@ mod tests {
         assert_eq!(listing.left_out["rust"], LeftOut { functions: unnamed, mutants: 2 * unnamed });
         let whole = size(&listing) + beside + listing.next().len();
         assert!((BUDGET - NEXT..=BUDGET).contains(&whole), "{whole}");
-        assert_eq!(listing.of_suite("rust")["left_out"]["functions"], unnamed);
+        let part = listing.of_suite("rust");
+        assert_eq!(part["left_out"]["functions"], unnamed);
+        assert_eq!([0, 1].map(|i| part["functions"][i].get("added").is_some()), [true, false]);
         // More on added lines than fits: every function is named, and the candidates fill what is left in turn.
         let mut edited: Vec<Candidate> = (0..3).flat_map(|f| many(&format!("src/e{f}.rs"), "f", 2_000, &[])).collect();
         edited.iter_mut().for_each(|c| c.added = true);

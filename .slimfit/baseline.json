@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10600,
-      "test_lines": 10409,
-      "tests": 227,
+      "prod_lines": 10695,
+      "test_lines": 10709,
+      "tests": 228,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 7114,
+      "covered_lines": 7172,
       "uncovered_lines": 39
     }
   },
@@ -521,12 +521,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::manual_tests::help_names_every_output_key_in_order",
-      "hash": "34f09da5d8347949",
-      "reason": "asserts that the keys each help text names are those its type serialises; the landing test reads answers, never the help. No assertion maps"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::answer_tests::a_sole_pick_whose_code_is_deleted_is_recorded_gone",
       "hash": "01d543441ef77873",
       "reason": "It asserts a record of a run of no picks (the sole pick gone, its first outcome, the refusals of --no-mutants and of a pick still listed, left_out, report's gone); a_pick_killed_after_it_survived_keeps_its_first_outcome asserts a pick run again and killed, so no assertion maps"
@@ -572,18 +566,6 @@
       "test": "slimfit-core::request::tests::an_answers_json_holds_its_exit_code",
       "hash": "4cda0e23e3726af7",
       "reason": "It pins each Answer shape's exit code and its exact JSON round trip through serde's untagged enum, in-process; the standins test only sees exit codes of whole runs of the binary, never the round trip, and folding it in would hide which shape broke behind a minute-long end-to-end test."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::sample::t::a_sample_counts_its_outcomes",
-      "hash": "ca9362977b2be2c5",
-      "reason": "It pins how a sample counts each outcome: no outcome as unviable, a kept survivor as equivalent, killed and survived apart. The measure test only checks killed+survived and unviable+1 over a real git repo and mutation tool, so neither the None nor the equivalent rule maps; folding them into it would hide which rule broke."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::model::tests::mutant_counts_count_each_status",
-      "hash": "c0a60ab3132f8b6f",
-      "reason": "It pins that MutantCounts::of counts each status in its own field (killed 3, survived 1, unviable 2); the measure test reaches MutantCounts only through a sample's sums of killed+survived and unviable, so a swap of killed and survived passes it. Folding it into that git-repo test would hide which count broke."
     },
     {
       "suite": "rust",
@@ -713,12 +695,6 @@
       "test": "slimfit-service::formats::coverage::t::lcov_strips_path_prefix_from_private_functions",
       "hash": "7c0bf9ccf4524747",
       "reason": "Asserts the reader's whole answer: a path holding a colon, a Rust symbol demangled past its path, a name with :: or an edge colon left whole, and the raw symbol kept beside the name. The other test passes one Swift symbol end to end and asserts only the name a verdict holds."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::t::only_the_picked_mutants_of_the_landing_run",
-      "hash": "f0ba659a8621d9f9",
-      "reason": "asserts what the picks become (refusals, the listing and diff the tool gets, the anchored -F names, each pick's outcome, an untimed run's time not held, a timed run re-run beside kept mutants, a suite below the root); the fresh-run test asserts only that a fresh untimed run drops a stale timed one. Nothing maps, and that one's failing test command and fresh run would break this one's count of test runs"
     }
   ],
   "kept_files": [
@@ -1026,7 +1002,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 68,
-      "test_seconds": 74.396
+      "test_seconds": 99.971
     }
   }
 }
