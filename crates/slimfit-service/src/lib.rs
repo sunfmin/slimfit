@@ -111,6 +111,7 @@ pub fn manual(help: agent_help::Help) -> agent_help::Help {
         .constant("SAMPLE_COST", measure::sample::COST)
         .constant("CANDIDATE", listing::ENTRY_HELP)
         .constant("FUNCTION", listing::FUNCTION_HELP)
+        .constant("LISTING_LEFT_OUT", listing::LEFT_OUT_HELP)
         .constant("BUDGET", listing::BUDGET)
         .constant("EXAMPLES", listing::EXAMPLES)
         .constant("EXPAND", listing::EXPAND)
@@ -245,12 +246,10 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
                 ));
             }
             let (candidates, notes) = measure::candidates(&repo, &s.cfg, &s.tree)?;
-            let listing = listing::of(&candidates, &Default::default(), &function);
-            let next = listing.next();
-            let mut answer = serde_json::to_value(&listing)?;
-            answer["landing"] = serde_json::to_value(landing::hold(&repo, &s.cfg, &s.tree, false)?)?;
-            answer["notes"] = notes.into();
-            answer["next"] = next.into();
+            let mut answer = json!({ "landing": landing::hold(&repo, &s.cfg, &s.tree, false)?, "notes": notes });
+            let listing = listing::of(&candidates, &Default::default(), &function, listing::size(&answer));
+            answer["next"] = listing.next().into();
+            answer.as_object_mut().unwrap().extend(serde_json::to_value(&listing)?.as_object().unwrap().clone());
             Ok(answer)
         }
         Command::Check { mutants, why, fresh, function, target, sample, .. } => {
@@ -1177,6 +1176,7 @@ preserve = "Signed amounts"
             listed["candidates"]["rust"].as_array().unwrap().iter().find(|c| c["name"] == killed).unwrap().clone();
         assert_eq!(listed["removed_tests"]["rust"], json!(["src/lib.rs:33: adds_again"]), "{listed:#}");
         assert_eq!((&pick["removed"], &listed["functions"]), (&json!([0]), &Value::Null), "{listed:#}");
+        assert_eq!(pick.get("added"), None, "no line is added: {pick:#}");
         // One function's listing in full, as a grouped listing says to ask it: its picks run.
         let (one, _) = slimfit_args(repo, &["check", "--mutants", "--function", "src/lib.rs: add"]).unwrap();
         let one = one["candidates"]["rust"].as_array().unwrap();
@@ -2493,11 +2493,12 @@ mod manual_tests {
             named(crate::measure::sample::SAMPLE_HELP)[..4],
             keys(&crate::measure::sample::Sample::default())[..]
         );
-        let candidate = model::Candidate::default();
+        let candidate = model::Candidate { added: true, ..Default::default() };
         let entry = crate::listing::Entry { candidate: &candidate, removed: vec![0] };
         assert_eq!(named(crate::listing::ENTRY_HELP), keys(&entry));
-        let function = crate::listing::Function { file: "", function: "", mutants: 1, removed: vec![0] };
+        let function = crate::listing::Function { file: "", function: "", mutants: 1, added: 1, removed: vec![0] };
         assert_eq!(named(crate::listing::FUNCTION_HELP), keys(&function));
+        assert_eq!(named(crate::listing::LEFT_OUT_HELP), keys(&crate::listing::LeftOut::default()));
         let pick = model::Pick::new("", "");
         assert_eq!(named(model::PICK_HELP)[..3], keys(&pick)[..]);
         let left_out = crate::landing::LeftOut {

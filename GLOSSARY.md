@@ -16,7 +16,7 @@
 
 **Change records**: the mutants record (`slimfit record-mutants`, built by `landing::record_mutants` from the measurement and the landing) and the growth record (`slimfit record-growth`, built by `GrowthArgs::record` from the landing alone) of a change, each a file named by its contents, kept apart from the baseline `slimfit ratchet` writes; a command writes its record only when it is not there yet. _Avoid_: ratchet files.
 
-**Candidate listing**: what `slimfit check --mutants` with no name answers of a change: its candidates per suite, each removed test once in a table they index, grouped per function past the budget, or one function's in full under `--function`, with the `next` step for the picker. `listing::of` is the one place it is built and `Listing::next` the one place its `next` is said; the command only adds the landing. _Avoid_: mutant list, candidates dump.
+**Candidate listing**: what `slimfit check --mutants` with no name answers of a change: its candidates per suite, each removed test once in a table they index, grouped per function past the budget with added lines first, or one function's in full under `--function`, with the `next` step for the picker. `listing::of` is the one place it is built and `Listing::next` the one place its `next` is said; the command only adds the landing. _Avoid_: mutant list, candidates dump.
 
 **Preset** (of a suite): a language's defaults, everything needed to measure a suite of it: its file globs, the commands of its community's tools and the reports they write, the marker file that starts a suite of it. `Preset::suite` (in `preset`) is the one place a preset's suite is built; slimfit.toml (`config`) names a suite's preset and overrides any field of it. _Avoid_: template, language profile.
 

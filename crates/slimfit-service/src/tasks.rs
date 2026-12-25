@@ -204,7 +204,7 @@ fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&crate::lan
             let listed = BTreeMap::from([(suite.clone(), candidates.remove(&suite).unwrap_or_default())]);
             let files: BTreeSet<String> = listed[&suite].iter().map(|c| c.file.clone()).collect();
             let count = listed[&suite].len();
-            let mut evidence = crate::listing::of(&listed, &removed, &[]).of_suite(&suite);
+            let mut evidence = crate::listing::of(&listed, &removed, &[], 0).of_suite(&suite);
             evidence["lines"] = json!(lines);
             let what = match u.tests {
                 0 => format!("adds {lines} source line(s)"),
@@ -220,7 +220,7 @@ fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&crate::lan
                 evidence,
                 steps: "Do not pick yourself: you wrote the change, so you would pick what your tests already hold. \
                      Ask a second agent, giving it only the goal (`slimfit help picker`), the change's diff and \
-                     the listing (`removed_tests`, `candidates` and, grouped past the budget, `functions`: what \
+                     the listing (`removed_tests`, `candidates` and, grouped past the budget, `functions` and `left_out`: what \
                      `slimfit check --mutants` lists); in factorium, as `slimfit help factorium` \
                      says. It answers picks sized to the diff, spread over the files and functions of the change, each with a why, or why none is worth one. Run its picks at \
                      background priority: `factorium worker exclusive --background -- slimfit check --mutants \

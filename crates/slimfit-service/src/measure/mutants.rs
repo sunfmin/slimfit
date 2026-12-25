@@ -227,6 +227,7 @@ pub(super) fn list_suite(
         }
         climbing = Climbing::read(&std::fs::read_to_string(&files)?);
     }
+    let added = lines.clone();
     let patch = if reached.lines.is_empty() {
         let files: Vec<String> = lines.keys().cloned().collect();
         climbing.rename(&git::diff(repo, from, to, &suite.root, &files)?)
@@ -263,7 +264,9 @@ pub(super) fn list_suite(
     let in_proofs = if suite.preset == Preset::Moonbit { drop_in_proofs(&run.root, &mut candidates)? } else { 0 };
     for c in &mut candidates {
         c.file = suite.mutated_file(&c.file);
-        c.removed_tests = reached.tests(&c.file, c.line..=c.end.max(c.line));
+        let span = c.line..=c.end.max(c.line);
+        c.added = added.get(&c.file).is_some_and(|ls| ls.range(span.clone()).next().is_some());
+        c.removed_tests = reached.tests(&c.file, span);
     }
     Ok(Listed { lines, candidates, in_proofs, climbing })
 }

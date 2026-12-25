@@ -136,6 +136,10 @@ pub struct Candidate {
     pub function: String,
     /// The code it puts in place of the original.
     pub replacement: String,
+    /// Whether it changes a line the change adds; else only lines a test
+    /// the change removes ran.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub added: bool,
     /// The tests the change removes that ran its lines (`file:line: name`,
     /// where the change starts): what it checks is whether the tests left
     /// notice it. Empty for a mutant of added lines alone.
