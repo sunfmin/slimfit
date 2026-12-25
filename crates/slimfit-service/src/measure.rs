@@ -26,7 +26,7 @@ pub mod sample;
 mod turtles;
 
 use mutants::{Change, Mutation, Picked};
-pub use mutants::{Mutants, candidates, left_out};
+pub use mutants::{Mutants, candidates};
 
 pub const OUT: &str = ".slimfit/out";
 
@@ -1040,13 +1040,13 @@ pub(crate) mod t {
         git(repo, &["branch", "base"]);
         cfg.check.target = Some("base".into());
         // No source line added: nothing listed, the tool not run.
-        assert_eq!(candidates(repo, &cfg, &tree(repo)).unwrap()["rust"], []);
+        assert_eq!(candidates(repo, &cfg, &tree(repo)).unwrap().0["rust"], []);
         assert!(!repo.join(OUT).join("rust/list-args").exists());
 
         let text = std::fs::read_to_string(repo.join("src/lib.rs")).unwrap();
         std::fs::write(repo.join("src/lib.rs"), text.replacen("    age >= 18\n", "    age >= 18 // x\n", 1)).unwrap();
         std::fs::write(repo.join("src/new.rs"), "pub fn n() -> u8 {\n    1\n}\n").unwrap();
-        let listed = candidates(repo, &cfg, &tree(repo)).unwrap();
+        let (listed, _) = candidates(repo, &cfg, &tree(repo)).unwrap();
         let first = &listed["rust"][0];
         assert_eq!((listed["rust"].len(), first.file.as_str(), first.line), (26, "src/lib.rs", 2));
         assert_eq!((first.function.as_str(), first.replacement.as_str()), ("add", "0"));
@@ -1142,7 +1142,7 @@ pub(crate) mod t {
             Some(crate::config::Report { format: crate::formats::MutantsFormat::CargoMutants, path: glob.into() });
         let (m, _) = run(repo, &cfg, &[KILLED]).unwrap();
         assert_eq!(mutated(&m).picks[0].outcome, Some(MutantStatus::Killed));
-        assert_eq!(candidates(repo, &cfg, &tree(repo)).unwrap()["rust"][0].file, "sub/src/lib.rs");
+        assert_eq!(candidates(repo, &cfg, &tree(repo)).unwrap().0["rust"][0].file, "sub/src/lib.rs");
         let patch = std::fs::read_to_string(repo.join(OUT).join("rust/change.diff")).unwrap();
         assert!(patch.contains("+++ b/src/lib.rs"), "{patch}");
     }

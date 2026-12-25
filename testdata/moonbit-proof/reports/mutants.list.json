@@ -1,0 +1,524 @@
+[
+ {
+  "name": "calc/calc.mbt:9:25: replace < with > in sum_below [m-0fb2806138d418b2]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 9,
+    "column": 25
+   },
+   "end": {
+    "line": 9
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:10:27: replace && with || in sum_below [m-1db47e871e74ec95]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 10,
+    "column": 27
+   },
+   "end": {
+    "line": 10
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "||",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:10:22: replace >= with < in sum_below [m-2f2fb2a932155ed3]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 10,
+    "column": 22
+   },
+   "end": {
+    "line": 10
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "<",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:10:32: replace >= with < in sum_below [m-95028ecc04feca0f]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 10,
+    "column": 32
+   },
+   "end": {
+    "line": 10
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "<",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:11:16: replace + with - in sum_below [m-0f8c9774cab91f0c]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 11,
+    "column": 16
+   },
+   "end": {
+    "line": 11
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "-",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:11:25: replace + with - in sum_below [m-acc111c786f2417e]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 11,
+    "column": 25
+   },
+   "end": {
+    "line": 11
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "-",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:15:29: replace && with || in sum_below [m-ca2f122204483591]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 15,
+    "column": 29
+   },
+   "end": {
+    "line": 15
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "||",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:15:24: replace <= with > in sum_below [m-ba26875d8dae0b2b]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 15,
+    "column": 24
+   },
+   "end": {
+    "line": 15
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:15:34: replace <= with > in sum_below [m-002a919ee5405cd3]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 15,
+    "column": 34
+   },
+   "end": {
+    "line": 15
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:16:31: replace && with || in sum_below [m-e264a0a7a227aa49]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 16,
+    "column": 31
+   },
+   "end": {
+    "line": 16
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "||",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:16:24: replace <= with > in sum_below [m-ed00b7322281ad7b]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 16,
+    "column": 24
+   },
+   "end": {
+    "line": 16
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:16:38: replace <= with > in sum_below [m-391753263b0d29bf]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 16,
+    "column": 38
+   },
+   "end": {
+    "line": 16
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:16:43: replace * with / in sum_below [m-602bafa85718eafb]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 16,
+    "column": 43
+   },
+   "end": {
+    "line": 16
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "/",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:17:28: replace || with && in sum_below [m-7174c817a071a5e1]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 17,
+    "column": 28
+   },
+   "end": {
+    "line": 17
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "&&",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:17:24: replace > with < in sum_below [m-8995d17a90eeb86f]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 17,
+    "column": 24
+   },
+   "end": {
+    "line": 17
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "<",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:17:35: replace == with != in sum_below [m-efb07a4f30080342]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 17,
+    "column": 35
+   },
+   "end": {
+    "line": 17
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "!=",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:18:42: replace && with || in sum_below [m-77bd19cae35efe01]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 18,
+    "column": 42
+   },
+   "end": {
+    "line": 18
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "||",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:18:37: replace <= with > in sum_below [m-7de176f949d6a65f]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 18,
+    "column": 37
+   },
+   "end": {
+    "line": 18
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:18:47: replace < with > in sum_below [m-ab46bff5ddef37c9]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 18,
+    "column": 47
+   },
+   "end": {
+    "line": 18
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:18:55: replace < with > in sum_below [m-8d3ce4631742a369]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 18,
+    "column": 55
+   },
+   "end": {
+    "line": 18
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:6:25: replace && with || in sum_below [m-28379ed409ffe999]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 6,
+    "column": 25
+   },
+   "end": {
+    "line": 6
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "||",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:6:20: replace <= with > in sum_below [m-efa8b618d9e44614]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 6,
+    "column": 20
+   },
+   "end": {
+    "line": 6
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:6:30: replace < with > in sum_below [m-88db1fe275bfe7b7]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 6,
+    "column": 30
+   },
+   "end": {
+    "line": 6
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": ">",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:7:39: replace && with || in sum_below [m-1d1361223fdd3f41]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 7,
+    "column": 39
+   },
+   "end": {
+    "line": 7
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "||",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:7:34: replace >= with < in sum_below [m-9c5a96c1b43ef165]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 7,
+    "column": 34
+   },
+   "end": {
+    "line": 7
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "<",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:7:49: replace || with && in sum_below [m-57ec11099d31d1bd]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 7,
+    "column": 49
+   },
+   "end": {
+    "line": 7
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "&&",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:7:45: replace > with < in sum_below [m-ed8a9ee5039bb14f]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 7,
+    "column": 45
+   },
+   "end": {
+    "line": 7
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "<",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:7:59: replace == with != in sum_below [m-54b18f9a84cb144e]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 7,
+    "column": 59
+   },
+   "end": {
+    "line": 7
+   }
+  },
+  "function": {
+   "function_name": "sum_below"
+  },
+  "replacement": "!=",
+  "genre": "Turtles"
+ },
+ {
+  "name": "calc/calc.mbt:25:7: replace >= with < in is_adult [m-0ba596b4b4b24797]",
+  "file": "calc/calc.mbt",
+  "span": {
+   "start": {
+    "line": 25,
+    "column": 7
+   },
+   "end": {
+    "line": 25
+   }
+  },
+  "function": {
+   "function_name": "is_adult"
+  },
+  "replacement": "<",
+  "genre": "Turtles"
+ }
+]

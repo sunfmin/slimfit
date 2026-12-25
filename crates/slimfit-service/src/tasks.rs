@@ -195,7 +195,7 @@ fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&crate::lan
     if unrecorded.is_empty() {
         return Ok(vec![]);
     }
-    let mut candidates = crate::measure::candidates(repo, cfg, tree)?;
+    let (mut candidates, _) = crate::measure::candidates(repo, cfg, tree)?;
     let removed = held.map(|h| h.removed_tests.clone()).unwrap_or_default();
     Ok(unrecorded
         .into_iter()
@@ -1287,7 +1287,7 @@ mod t {
             let sample = Sample { tip: "t".into(), drawn: [("rust".to_string(), drawn)].into(), ..Default::default() };
             let candidates = [c(name(line), line), c(twin, line), c(other, 5)].map(|c| ("rust".into(), c)).to_vec();
             let equivalent = crate::measure::sample::equivalent(&candidates, kept, |_, c| within(text, &c.name));
-            let s = Sampled { sample, candidates, equivalent, in_doubt: None };
+            let s = Sampled { sample, candidates, equivalent, notes: vec![] };
             let tasks = sampled(&s);
             let survivors: Vec<Value> = tasks
                 .iter()

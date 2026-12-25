@@ -5,7 +5,7 @@
 //! as picks run; `report` sets its survival beside the picks'. No bound
 //! holds it: `check --sample` runs it, `ratchet` records it.
 
-use super::mutants::{Listed, Stop, list_suite, mutate_picks, stops};
+use super::mutants::{Listed, Stop, left_out, list_suite, mutate_picks, stops};
 use super::removed::Moves;
 use super::{OUT, Run, Scratch};
 use crate::config::Config;
@@ -86,13 +86,14 @@ impl Sample {
 }
 
 /// A sample, the candidates of the mutants drawn, and those of them the
-/// baseline keeps as equivalent (suite, name): what the tasks need; and a
-/// note of the mutants it left out in doubt.
+/// baseline keeps as equivalent (suite, name): what the tasks need; and the
+/// notes on the mutants it left out: of suites whose tool cannot run one by
+/// name, inside proof clauses, and in doubt, named.
 pub struct Sampled {
     pub sample: Sample,
     pub candidates: Vec<(String, Candidate)>,
     pub equivalent: BTreeSet<(String, String)>,
-    pub in_doubt: Option<String>,
+    pub notes: Vec<String>,
 }
 
 impl Sampled {
@@ -313,7 +314,9 @@ pub fn sample(
     let candidates: Vec<(String, Candidate)> =
         order.iter().filter(|(s, c)| drawn.contains(&(s.as_str(), c.name.as_str()))).cloned().collect();
     let equivalent = self::kept(repo, tree, cfg, &candidates, kept);
-    Ok(Sampled { sample, candidates, equivalent, in_doubt: out.note() })
+    let mut notes = left_out(cfg, &listed, "sampled");
+    notes.extend(out.note());
+    Ok(Sampled { sample, candidates, equivalent, notes })
 }
 
 /// Those of `candidates` that `verdicts`, the baseline's, keep in `tree`:

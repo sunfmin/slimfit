@@ -20,7 +20,7 @@ gpui-mbt/turtles.mbt#55.
   driven by its moonbit-mutants.py (run with `uv`) as slimfit
   drives cargo-mutants, as Python's driver drives mutmut (ADR 0017).
 - The driver lists through turtles and names each mutant as cargo-mutants
-  does, its turtles id last; a mutant in a test is left out.
+  does, its turtles id last; none in a test or proof clause.
 - turtles runs the picks, by id (`--only`), one at a time (`--jobs 1`),
   each against every test (no `--affected`), under 5× the unmutated run's
   time: it owns the copy of the module, the unmutated run (twice, to find

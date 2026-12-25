@@ -56,13 +56,21 @@ pub(super) fn picked(m: &Measurement) -> BTreeSet<&str> {
     m.suites.iter().filter_map(|s| s.mutated.as_ref()).flat_map(|d| &d.picks).map(|p| p.name.as_str()).collect()
 }
 
-/// A note per suite whose tool cannot list a change's mutants and run them
-/// by name, which no command mutates: its mutants were not `done` (`listed`
-/// by `check --mutants`, `sampled` by `check --sample`).
-pub fn left_out(cfg: &Config, done: &str) -> Vec<String> {
-    (cfg.suites.iter().map(|s| s.resolve()).filter(|s| !s.mutates()))
-        .map(|s| format!("mutants not {done} in suite {}: its mutation tool cannot run a mutant by name", s.name))
-        .collect()
+/// The notes on the mutants not `done` (`listed` by `check --mutants`,
+/// `sampled` by `check --sample`): one per suite whose tool cannot list a
+/// change's mutants and run them by name, which no command mutates, and one
+/// per suite of `listed` with mutants no test can kill.
+pub(super) fn left_out(cfg: &Config, listed: &BTreeMap<String, Listed>, done: &str) -> Vec<String> {
+    let unnamed = (cfg.suites.iter().map(|s| s.resolve()).filter(|s| !s.mutates()))
+        .map(|s| format!("mutants not {done} in suite {}: its mutation tool cannot run a mutant by name", s.name));
+    let proofs = listed.iter().filter(|(_, l)| l.in_proofs > 0).map(|(suite, l)| {
+        format!(
+            "{} mutant(s) not {done} in suite {suite}: each is inside a proof clause, which only `moon prove` reads, \
+             so no test can kill it",
+            l.in_proofs
+        )
+    });
+    unnamed.chain(proofs).collect()
 }
 
 /// The change's mutants in one suite: the source lines it adds and those
@@ -71,6 +79,9 @@ pub fn left_out(cfg: &Config, done: &str) -> Vec<String> {
 pub(super) struct Listed {
     pub(super) lines: landing::Lines,
     pub(super) candidates: Vec<Candidate>,
+    /// How many more its tool lists inside MoonBit's proof clauses, which
+    /// are no candidates: the compiler drops them, so no test can kill one.
+    in_proofs: usize,
     climbing: Climbing,
 }
 
@@ -119,13 +130,35 @@ impl Climbing {
     }
 }
 
+/// The candidates of each suite.
+pub type BySuite = BTreeMap<String, Vec<Candidate>>;
+
 /// The candidates the agent picks from, per suite whose tool can pick:
 /// what `check --mutants` with no names answers, those that run alone
-/// ([`Listed::alone`]). Nothing builds.
-pub fn candidates(repo: &Path, cfg: &Config, tree: &landing::Tree) -> Result<BTreeMap<String, Vec<Candidate>>> {
+/// ([`Listed::alone`]); and the notes on those left out. Nothing builds.
+pub fn candidates(repo: &Path, cfg: &Config, tree: &landing::Tree) -> Result<(BySuite, Vec<String>)> {
     let scratch = Scratch::new(repo, false)?;
     let listed = listed(repo, cfg, tree, &scratch.0)?;
-    Ok(listed.into_iter().map(|(s, l)| (s, l.alone())).collect())
+    let notes = left_out(cfg, &listed, "listed");
+    Ok((listed.into_iter().map(|(s, l)| (s, l.alone())).collect(), notes))
+}
+
+/// Takes the mutants inside a proof clause of MoonBit source, in the
+/// suite's `root`, out of `candidates`, and says how many they were.
+fn drop_in_proofs(root: &Path, candidates: &mut Vec<Candidate>) -> Result<usize> {
+    let mut proofs = BTreeMap::new();
+    for c in candidates.iter() {
+        if !proofs.contains_key(&c.file) {
+            let text = std::fs::read_to_string(root.join(&c.file))?;
+            proofs.insert(c.file.clone(), crate::moonbit_source::proofs(&text));
+        }
+    }
+    let all = candidates.len();
+    candidates.retain(|c| {
+        let at = (c.line, column(&c.name).unwrap_or_default());
+        !proofs[&c.file].iter().any(|p| p.contains(&at))
+    });
+    Ok(all - candidates.len())
 }
 
 /// What each suite whose tool can pick lists of the change (ADR 0008): its
@@ -227,11 +260,12 @@ pub(super) fn list_suite(
     let Some(mut candidates) = read else {
         return Err(failed(&log));
     };
+    let in_proofs = if suite.preset == Preset::Moonbit { drop_in_proofs(&run.root, &mut candidates)? } else { 0 };
     for c in &mut candidates {
         c.file = suite.mutated_file(&c.file);
         c.removed_tests = reached.tests(&c.file, c.line..=c.end.max(c.line));
     }
-    Ok(Listed { lines, candidates, climbing })
+    Ok(Listed { lines, candidates, in_proofs, climbing })
 }
 
 /// The change's picks, per suite: each suite's share, taken as it is measured.
@@ -742,7 +776,7 @@ mod t {
         let listed = Listed {
             lines: [("src/lib.rs".into(), added)].into(),
             candidates: formats::read_mutants_list(&list).unwrap(),
-            climbing: Climbing::default(),
+            ..Listed::default()
         };
         (root, listed)
     }
