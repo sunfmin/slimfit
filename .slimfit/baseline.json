@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10526,
-      "test_lines": 10311,
-      "tests": 225,
+      "prod_lines": 10600,
+      "test_lines": 10409,
+      "tests": 227,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 7052,
+      "covered_lines": 7114,
       "uncovered_lines": 39
     }
   },
@@ -449,12 +449,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::measure::t::only_the_picked_mutants_of_the_landing_run",
-      "hash": "d8a626780fce718f",
-      "reason": "asserts what the picks become (refusals, the listing and diff the tool gets, the anchored -F names, each pick's outcome, an untimed run's time not held, a timed run re-run beside kept mutants, a suite below the root); the fresh-run test asserts only that a fresh untimed run drops a stale timed one. Nothing maps, and that one's failing test command and fresh run would break this one's count of test runs"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::measure::t::resolver_follows_a_link_to_the_repository",
       "hash": "ea31b293d1809086",
       "reason": "the only test of a file named through a link to the repository, and of the repository through a link to it; the other test has no link and asserts no resolved path. 5 ms on a directory of its own"
@@ -719,6 +713,12 @@
       "test": "slimfit-service::formats::coverage::t::lcov_strips_path_prefix_from_private_functions",
       "hash": "7c0bf9ccf4524747",
       "reason": "Asserts the reader's whole answer: a path holding a colon, a Rust symbol demangled past its path, a name with :: or an edge colon left whole, and the raw symbol kept beside the name. The other test passes one Swift symbol end to end and asserts only the name a verdict holds."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::t::only_the_picked_mutants_of_the_landing_run",
+      "hash": "f0ba659a8621d9f9",
+      "reason": "asserts what the picks become (refusals, the listing and diff the tool gets, the anchored -F names, each pick's outcome, an untimed run's time not held, a timed run re-run beside kept mutants, a suite below the root); the fresh-run test asserts only that a fresh untimed run drops a stale timed one. Nothing maps, and that one's failing test command and fresh run would break this one's count of test runs"
     }
   ],
   "kept_files": [
@@ -1025,8 +1025,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 69,
-      "test_seconds": 56.123
+      "uncovered_lines": 68,
+      "test_seconds": 74.396
     }
   }
 }

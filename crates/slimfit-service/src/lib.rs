@@ -244,12 +244,12 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
                     "give each pick's name to `--mutants`, in the order of `--why`",
                 ));
             }
-            let candidates = measure::candidates(&repo, &s.cfg, &s.tree)?;
+            let (candidates, notes) = measure::candidates(&repo, &s.cfg, &s.tree)?;
             let listing = listing::of(&candidates, &Default::default(), &function);
             let next = listing.next();
             let mut answer = serde_json::to_value(&listing)?;
             answer["landing"] = serde_json::to_value(landing::hold(&repo, &s.cfg, &s.tree, false)?)?;
-            answer["notes"] = measure::left_out(&s.cfg, "listed").into();
+            answer["notes"] = notes.into();
             answer["next"] = next.into();
             Ok(answer)
         }
@@ -393,18 +393,15 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
 
 /// The sample of `n` drawn and run over the session's range (`check
 /// --sample`): its record, where `ratchet` writes it, and its survivors as
-/// tasks; with the suites whose tool cannot run a mutant by name, and the
-/// mutants left out in doubt, named.
+/// tasks; with the notes on the mutants left out.
 fn sampled_of(s: &Session, m: &model::Measurement, n: usize) -> Result<serde_json::Value> {
     let sampled = measure::sample::sample(&s.repo, &s.tree, &s.cfg, m, n, &s.base.kept_mutants)?;
-    let mut notes = measure::left_out(&s.cfg, "sampled");
-    notes.extend(sampled.in_doubt.clone());
     Ok(json!({
         "record": sampled.sample,
         "path": sampled.sample.file()?.0,
         "counts": sampled.counts(),
         "tasks": tasks::sampled(&sampled),
-        "notes": notes,
+        "notes": sampled.notes,
     }))
 }
 
@@ -1929,6 +1926,65 @@ preserve = "Signed amounts"
         assert_eq!((drawn.len(), has(&drawn, &pick), has(&drawn, &twin)), (24, false, false), "{drawn:?}");
         let note = notes[0].as_str().unwrap();
         assert!(note.contains(&pick) && note.contains(&twin) && notes.as_array().unwrap().len() == 1, "{notes:#}");
+    }
+
+    /// A MoonBit mutant inside a proof clause (a function's contract, a loop's
+    /// invariants, a `proof_assert`) is neither listed nor drawn, as no test can
+    /// kill it, and the answer says how many were left out; those of the bodies
+    /// beside the clauses are.
+    #[test]
+    fn a_mutant_only_the_prover_reads_is_neither_listed_nor_drawn() {
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/moonbit-proof");
+        let moonbit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/moonbit/reports");
+        let dir = promotion_repo(|cfg| {
+            let suite: crate::config::Config = toml::from_str(&format!(
+                r#"
+                [[suite]]
+                name = "moonbit"
+                preset = "moonbit"
+                build_command = "true"
+                test_command = "cp {r}/moon-test.txt {r}/cobertura.xml \"$SLIMFIT_OUT\""
+                tests_report = {{ format = "moon-test", path = "$SLIMFIT_OUT/moon-test.txt" }}
+                coverage_report = {{ format = "cobertura", path = "$SLIMFIT_OUT/cobertura.xml" }}
+                mutants_command = "f() {{ case \" $* \" in *\" --list \"*) cat {s}/reports/mutants.list.json;; *) echo '{{\"outcomes\": []}}' > \"$SLIMFIT_OUT/turtles.json\";; esac; }}; f"
+                "#,
+                r = moonbit.display(),
+                s = sample.display(),
+            ))
+            .unwrap();
+            cfg.suites = suite.suites;
+        });
+        let repo = dir.path();
+        std::fs::create_dir(repo.join("calc")).unwrap();
+        std::fs::copy(sample.join("calc/calc.mbt"), repo.join("calc/calc.mbt")).unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "a function with a contract"]);
+        let bodies = [
+            "calc/calc.mbt:11:16: replace + with - in sum_below",
+            "calc/calc.mbt:11:25: replace + with - in sum_below",
+            "calc/calc.mbt:25:7: replace >= with < in is_adult",
+            "calc/calc.mbt:9:25: replace < with > in sum_below",
+        ];
+        let names = |of: &serde_json::Value| {
+            let mut names: Vec<String> = (of.as_array().unwrap().iter())
+                .map(|c| crate::model::untagged(c["name"].as_str().unwrap()).to_string())
+                .collect();
+            names.sort();
+            names
+        };
+        let note = |done| {
+            format!(
+                "25 mutant(s) not {done} in suite moonbit: each is inside a proof clause, which only `moon prove` reads, so no test can kill it"
+            )
+        };
+
+        let (listing, _) = slimfit(repo, "check --mutants --target base").unwrap();
+        assert_eq!(names(&listing["candidates"]["moonbit"]), bodies);
+        assert_eq!(listing["notes"], json!([note("listed")]));
+        let (out, _) = slimfit(repo, "check --sample 30 --target base").unwrap();
+        assert_eq!(out["sampled"]["record"]["pool"], json!(4), "{out:#}");
+        assert_eq!(names(&out["sampled"]["record"]["drawn"]["moonbit"]), bodies);
+        assert_eq!(out["sampled"]["notes"], json!([note("sampled")]));
     }
 
     /// Two promotions whose ranges end at one tip each record their sample

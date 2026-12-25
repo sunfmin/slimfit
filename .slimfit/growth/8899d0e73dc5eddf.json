@@ -1,0 +1,9 @@
+{
+  "tree": "1a1b6c08bb219ad692c713eacfc03f94fdc1f7dd+d1fba762150c532c",
+  "lines": 75,
+  "serves": "slimfit#402",
+  "considered": "the turtles fork leaving them out (another repo, a new pin); a second lexer (moonbit_source::code is reused, now keeping columns); the per-command note assembly in lib.rs (deleted)",
+  "reviewer": "agy:97a17004-f7e4-48e5-8a6e-0b66575df485:gemini-4-neon-high",
+  "author": "claude-code:d620a64e-552e-5335-a961-664121ae82d6:opus",
+  "as_is": "The change already reuses moonbit_source::code, mutants::column, mutants::list_suite, and a single mutants::left_out for both listing and sampling (trimming lib.rs), and the remaining lines are the minimal character-column parser for MoonBit where blocks and proof_assert/proof_let statements plus per-file candidate filtering and note reporting."
+}
