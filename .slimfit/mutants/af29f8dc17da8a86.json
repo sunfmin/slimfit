@@ -1,0 +1,30 @@
+{
+  "tree": "1a1b6c08bb219ad692c713eacfc03f94fdc1f7dd+d765a883b4fde9f9",
+  "picker": "agy:f0a5708f-9e0c-45ec-b6fc-7a8e26b5948c:gemini-4-neon-high",
+  "author": "claude-code:d620a64e-552e-5335-a961-664121ae82d6:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/measure/mutants.rs:66:60: replace > with >= in left_out",
+        "why": "The new proof-clause test only checks `in_proofs == 25`, testing whether existing tests catch a spurious zero-count note when `in_proofs == 0`.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/moonbit_source.rs:111:13: replace < with <= in proofs",
+        "why": "At `i == at.len()`, slicing `at[i..]` yields an empty slice so `name` is empty and `i` advances to `at.len() + 1` without changing the result.",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      },
+      {
+        "name": "crates/slimfit-service/src/moonbit_source.rs:145:18: replace match guard block && depth == 0 && !c.is_whitespace() with false in proof_end",
+        "why": "No test has a bare `where` token not followed by `{`, so disabling the guard that rejects non-block `where` clauses is untested.",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 94
+}

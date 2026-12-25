@@ -108,7 +108,7 @@ pub fn proofs(text: &str) -> Vec<Range<(u32, u32)>> {
         .collect();
     let word = |c: char| c.is_alphanumeric() || c == '_';
     let (mut out, mut i) = (Vec::new(), 0);
-    while i < at.len() {
+    while let Some(&(from, _)) = at.get(i) {
         let name: String = at[i..].iter().map(|(_, c)| *c).take_while(|c| word(*c)).collect();
         let after = i + name.chars().count();
         let end = match name.as_str() {
@@ -117,7 +117,7 @@ pub fn proofs(text: &str) -> Vec<Range<(u32, u32)>> {
             _ => None,
         };
         if let Some(end) = end {
-            out.push(at[i].0..at[after + end].0);
+            out.push(from..at[after + end].0);
         }
         i = end.map_or(after.max(i + 1), |end| after + end);
     }
@@ -142,7 +142,6 @@ fn proof_end(code: &[((u32, u32), char)], block: bool) -> Option<usize> {
             '\n' | ';' if !block && depth == 0 && (last.is_alphanumeric() || "_)]}\"'".contains(last)) => {
                 return Some(i);
             }
-            _ if block && depth == 0 && !c.is_whitespace() => return None,
             _ => {}
         }
         if !c.is_whitespace() {

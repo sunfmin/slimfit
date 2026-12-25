@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10526,
-      "test_lines": 10311,
-      "tests": 225,
+      "prod_lines": 10600,
+      "test_lines": 10409,
+      "tests": 227,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 7052,
+      "covered_lines": 7114,
       "uncovered_lines": 39
     }
   },
@@ -446,12 +446,6 @@
       "test": "slimfit-service::ratchet::t::a_growth_violation_names_only_suites_that_grew_net",
       "hash": "1f8b8151dee974dc",
       "reason": "It asserts in milliseconds that growth_violation names only a suite that grew net (one of +1 and -1 is not) and the allowance's edge; growth_is_taken_against_the_proving_tip is a slow git-repo test of which lines a landing is charged and asserts neither"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::measure::t::only_the_picked_mutants_of_the_landing_run",
-      "hash": "d8a626780fce718f",
-      "reason": "asserts what the picks become (refusals, the listing and diff the tool gets, the anchored -F names, each pick's outcome, an untimed run's time not held, a timed run re-run beside kept mutants, a suite below the root); the fresh-run test asserts only that a fresh untimed run drops a stale timed one. Nothing maps, and that one's failing test command and fresh run would break this one's count of test runs"
     },
     {
       "suite": "rust",
@@ -1025,8 +1019,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 69,
-      "test_seconds": 56.123
+      "uncovered_lines": 68,
+      "test_seconds": 74.396
     }
   }
 }
