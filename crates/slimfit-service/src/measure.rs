@@ -1050,6 +1050,9 @@ pub(crate) mod t {
         let first = &listed["rust"][0];
         assert_eq!((listed["rust"].len(), first.file.as_str(), first.line), (26, "src/lib.rs", 2));
         assert_eq!((first.function.as_str(), first.replacement.as_str()), ("add", "0"));
+        let mut added: Vec<u32> = listed["rust"].iter().filter(|c| c.added).map(|c| c.line).collect();
+        added.dedup();
+        assert_eq!(added, [12], "only the mutants of the line the change adds are marked");
         let diff = repo.join(OUT).join("rust/change.diff");
         let list = std::fs::read_to_string(repo.join(OUT).join("rust/list-args")).unwrap();
         assert_eq!(list, format!("--in-diff {} --list --json\n", diff.display()));

@@ -1,0 +1,10 @@
+{
+  "tree": "f88464c52398d51bce9d3e0e1317da9331a55cc1+0fe256d0c9d6004b",
+  "lines": 54,
+  "serves": "slimfit#403",
+  "considered": "the old fill loop of listing::of, which measured the whole listing per candidate and named every function whatever the budget: replaced, not kept beside the new one; Candidate, Entry and Function extended rather than a second listing type",
+  "reviewer": "agy:8a746013-457e-4456-8761-10dc4d3a3e18:gemini-4-neon-high",
+  "author": "claude-code:1d0aa03b-95e5-5f96-a8e2-099230fc4727:opus",
+  "cut": "crates/slimfit-service/src/listing.rs: delete the private Turn enum and impl Turn and use a u8 rank directly in of's queue key; inline the single-use grouped helper into of; derive Serialize with #[serde(untagged)] on Item so used += cost(&item) replaces the match on &item.",
+  "answer": "Turn and its impl are deleted, the order is a key of booleans; Item is untagged and costed directly. grouped stays a function: inlining it moves the same lines into the longest function and saves two."
+}

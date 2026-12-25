@@ -1,0 +1,22 @@
+{
+  "tree": "4c26d4e03472c70a1420aed5d304c6907ebb7ce4+d93c0fc3c03e8e70",
+  "picker": "grok:01a2adf9-cbdd-7040-80fb-940ddb695e1f:grok-4.7-build",
+  "author": "claude-code:1d0aa03b-95e5-5f96-a8e2-099230fc4727:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/listing.rs:71:5: replace is_zero -> bool with false",
+        "why": "Returning false still emits every non-zero added the help-key test builds, and a zero added only adds bytes that cost counts the same way, so the struct checks and the one-byte fill still hold.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/listing.rs:130:28: replace > with >= in of",
+        "why": "Every function then yields to the budget, and each test's first function still fits in the room, so the same functions and candidates are kept and the one-byte cutoff still drops one later function.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 105
+}
