@@ -28,7 +28,7 @@ pub struct Listing<'a> {
     /// name`, where the change starts): what `removed` indexes.
     pub removed_tests: BTreeMap<String, Vec<String>>,
     /// The candidates: all of them, or, grouped, as many as fit the budget,
-    /// in the order of [`Turn`].
+    /// those on added lines first.
     pub candidates: BTreeMap<String, Vec<Entry<'a>>>,
     /// Grouped only: the functions holding candidates, as many as fit.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -115,6 +115,11 @@ pub fn of<'a>(
     if !functions.is_empty() || size(&listing) <= room {
         return listing;
     }
+    // What the budget is spent on, in order, until an item does not fit: each
+    // suite's first function and candidate, listed whatever the budget, so it
+    // always names one to pick; then what is on added lines, before what only
+    // a removed test ran; in each, the functions' names before their
+    // candidates, a round of one per function at a time.
     let mut queue = Vec::new();
     for (at, (suite, entries)) in listing.candidates.iter_mut().enumerate() {
         let groups = grouped(std::mem::take(entries));
@@ -122,25 +127,22 @@ pub fn of<'a>(
         let all = LeftOut { functions: groups.len(), mutants: groups.iter().map(|(f, _)| f.mutants).sum() };
         listing.left_out.insert(suite.clone(), all);
         for (i, (function, entries)) in groups.into_iter().enumerate() {
-            let turn = if i == 0 { Turn::First } else { Turn::name(function.added > 0) };
+            queue.push(((i > 0, function.added == 0, false, i, at, 0), suite.clone(), Item::Function(function)));
             for (round, e) in entries.into_iter().enumerate() {
-                let turn = if (i, round) == (0, 0) { Turn::First } else { Turn::spell(e.candidate.added) };
-                if e.candidate.added || round < EXAMPLES {
-                    queue.push(((turn, round, at, i), suite.clone(), Item::Candidate(e)));
+                let added = e.candidate.added;
+                if added || round < EXAMPLES {
+                    let key = ((i, round) != (0, 0), !added, true, round, at, i);
+                    queue.push((key, suite.clone(), Item::Candidate(e)));
                 }
             }
-            queue.push(((turn, i, at, 0), suite.clone(), Item::Function(function)));
         }
     }
     queue.sort_by_key(|(key, ..)| *key);
     // Each suite's two lists close on a line of their own.
     let mut used = size(&listing) + 2 * "    ".len() * candidates.len();
-    for ((turn, ..), suite, item) in queue {
-        used += match &item {
-            Item::Function(f) => cost(f),
-            Item::Candidate(e) => cost(e),
-        };
-        if used > room && turn != Turn::First {
+    for ((may_wait, ..), suite, item) in queue {
+        used += cost(&item);
+        if used > room && may_wait {
             break;
         }
         match item {
@@ -163,34 +165,11 @@ pub fn of<'a>(
 }
 
 /// What a grouped listing spends its budget on, a function's name or a candidate.
+#[derive(Serialize)]
+#[serde(untagged)]
 enum Item<'a> {
     Function(Function<'a>),
     Candidate(Entry<'a>),
-}
-
-/// The order it spends it in, until an item does not fit: the change's own
-/// lines before those only a removed test ran, and in each the names of the
-/// functions before their candidates, spelled out a round of one per
-/// function at a time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Turn {
-    /// A suite's first function and candidate, listed whatever the budget,
-    /// so a grouped listing always names a candidate to pick.
-    First,
-    NameAdded,
-    SpellAdded,
-    NameRemoved,
-    SpellRemoved,
-}
-
-impl Turn {
-    fn name(added: bool) -> Self {
-        if added { Turn::NameAdded } else { Turn::NameRemoved }
-    }
-
-    fn spell(added: bool) -> Self {
-        if added { Turn::SpellAdded } else { Turn::SpellRemoved }
-    }
 }
 
 /// `entries` by function, those on added lines first, among the functions
@@ -366,6 +345,7 @@ mod tests {
         let deep = BTreeMap::from([("rust".to_string(), deep)]);
         let listing = of(&deep, &BTreeMap::new(), &[], 0);
         assert_eq!((listing.functions["rust"].len(), listing.candidates["rust"].len()), (3, 3 * EXAMPLES));
+        assert!(listing.left_out.is_empty(), "every function is named");
         let then = listing.next();
         assert!(then.starts_with(&format!("the listing passes {BUDGET} bytes, so it is grouped")), "{then}");
         assert!(then.contains(EXPAND) && then.contains("Then ask a second agent to pick"), "{then}");
@@ -377,7 +357,7 @@ mod tests {
         // Grouped past the budget with the functions alone: named as they fit, in turn over the
         // suites, the rest counted, and each suite still spells out its first.
         let mut wide: Vec<Candidate> = Vec::new();
-        for f in 0..3_000 {
+        for f in 0..2_200 {
             wide.extend(many(&format!("src/w{f}.rs"), "f", 2, &[]));
         }
         let wide = BTreeMap::from([("go".to_string(), wide.clone()), ("rust".to_string(), wide)]);
@@ -387,9 +367,14 @@ mod tests {
             assert_eq!(spelled, [wide[suite][0].name.as_str()]);
             let (named, left) = (listing.functions[suite].len(), &listing.left_out[suite]);
             assert!(named > 500 && named.abs_diff(listing.functions["go"].len()) <= 1, "{suite}: {named}");
-            assert_eq!((named + left.functions, left.mutants), (3_000, 2 * left.functions));
+            assert_eq!((named + left.functions, left.mutants), (2_200, 2 * left.functions));
         }
-        assert!((BUDGET - NEXT - 500..=BUDGET - NEXT).contains(&size(&listing)), "{}", size(&listing));
+        // An answer that fills the room to the byte fits; with one byte less, one function fewer is named.
+        let named = |less: usize| -> usize {
+            let beside = BUDGET - NEXT - size(&listing) + less;
+            of(&wide, &BTreeMap::new(), &[], beside).functions.values().map(Vec::len).sum()
+        };
+        assert_eq!((named(0), named(1)), (listing.functions.values().map(Vec::len).sum(), named(0) - 1));
         // One function's whole listing, as `--function` asks it: every candidate, in full, past the budget too.
         let full = of(&candidates, &BTreeMap::new(), &["src/big.rs: big".to_string()], 0);
         assert_eq!((full.candidates["rust"].len(), full.functions.is_empty()), (2_000, true));
@@ -437,6 +422,14 @@ mod tests {
         let whole = size(&listing) + beside + listing.next().len();
         assert!((BUDGET - NEXT..=BUDGET).contains(&whole), "{whole}");
         assert_eq!(listing.of_suite("rust")["left_out"]["functions"], unnamed);
+        // More on added lines than fits: every function is named, and the candidates fill what is left in turn.
+        let mut edited: Vec<Candidate> = (0..3).flat_map(|f| many(&format!("src/e{f}.rs"), "f", 2_000, &[])).collect();
+        edited.iter_mut().for_each(|c| c.added = true);
+        let edited = BTreeMap::from([("rust".to_string(), edited)]);
+        let listing = of(&edited, &BTreeMap::new(), &[], 0);
+        let of_file = |f: &Function| listing.candidates["rust"].iter().filter(|e| e.candidate.file == f.file).count();
+        let per: Vec<usize> = listing.functions["rust"].iter().map(of_file).collect();
+        assert!(per.len() == 3 && per[2] > EXAMPLES && per[0] - per[2] <= 1, "{per:?}");
     }
 
     /// A listing within the budget is answered whole, each candidate with
