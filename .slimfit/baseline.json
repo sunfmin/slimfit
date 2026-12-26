@@ -961,6 +961,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deep enough: read(format, reports) and list(text) answer five tools' reports in one shape, each reader private and the only place that knows its tool's words for an outcome; Unloaded is the one failure the caller words itself, from the mutant's log. Its churn is what cargo-mutants' shape carries (a column, a time limit, who killed), each landing in that one reader. A shared table of status words would save a few lines and part each tool's words from its reader."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/moonbit_source.rs",
+      "prod_lines": 132,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: the one reader of MoonBit syntax, as CLAUDE.md holds, and each of its functions answers one question (test blocks, an item's text, a function's name, the code alone, proof clauses, a call) with moon fmt's layout, strings, comments and clause ends behind it. Every caller is another module's own need: loc, measure, the mutants listing and rethink. Its churn is those needs arriving with MoonBit's mutants and scenarios, not callers reaching in."
     }
   ],
   "kept_spans": [
