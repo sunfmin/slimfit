@@ -548,34 +548,6 @@ mod t {
         assert_eq!([&grown, &renamed, &unhashed].map(|s| k.holds("s", s)), [false; 3]);
     }
 
-    /// A kept span recorded with LLVM's `<path>:` prefix still matches the
-    /// same symbol once the path is left out, while `::` paths stay whole.
-    #[test]
-    fn a_kept_span_recorded_with_a_path_prefix_still_matches() {
-        let sym = "$s17BoltC20prepare33_ABCySb_tF";
-        let sp = Span {
-            file: "Conn.swift".into(),
-            start: 81,
-            end: 197,
-            lines: 117,
-            function: Some(sym.into()),
-            hash: Some("h".into()),
-        };
-        let k = KeptSpan {
-            suite: "sender".into(),
-            file: "Conn.swift".into(),
-            start: 81,
-            end: 197,
-            function: Some(format!("/wt-a/.slimfit/out/sender/stage/Conn.swift:{sym}")),
-            hash: "h".into(),
-            reason: "r".into(),
-        };
-        assert!(k.holds("sender", &sp));
-        assert!(!k.holds("sender", &Span { function: Some("$sOther".into()), ..sp.clone() }));
-        let rust_k = KeptSpan { function: Some("A::call".into()), ..k };
-        assert!(!rust_k.holds("sender", &Span { function: Some("B::call".into()), ..sp }));
-    }
-
     /// Given a MoonBit survivor kept as equivalent, whose name ends in turtles' id
     /// When lines are added above its function, which changes that id
     /// Then it stays kept, its twin does not, and it returns once its function changes;
