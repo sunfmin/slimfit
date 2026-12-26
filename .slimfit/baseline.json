@@ -953,6 +953,14 @@
       "commits_90d": 12,
       "commits_total": 12,
       "reason": "Still deep: lib.rs asks next, TaskList::answer, trends and sampled, keep asks what level, size and churn a verdict is taken at, and ranking, overlap, grouping, trends and churn stay private. Of the 12 commits, one moved the file here and 10 of the other 11 changed at most 8 lines, mostly a task's step text or a caller's new field. Giving trends a module of its own would move about 220 lines and as many exits, and hide nothing more; the step texts' one home is beside the finder that proposes them."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/formats/mutants.rs",
+      "prod_lines": 237,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: read(format, reports) and list(text) answer five tools' reports in one shape, each reader private and the only place that knows its tool's words for an outcome; Unloaded is the one failure the caller words itself, from the mutant's log. Its churn is what cargo-mutants' shape carries (a column, a time limit, who killed), each landing in that one reader. A shared table of status words would save a few lines and part each tool's words from its reader."
     }
   ],
   "kept_spans": [
