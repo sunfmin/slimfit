@@ -701,6 +701,12 @@
       "test": "slimfit-service::measure::t::only_the_picked_mutants_of_the_landing_run",
       "hash": "192b8be76c3b5b86",
       "reason": "It asserts what --mutants lists and refuses, that the tool runs the picks alone by anchored name, their outcomes, and when an untimed run's tests are reused or timed again, counting each run. The other asserts one thing none of these do: a fresh untimed run drops an earlier timed one whose tests all failed. Its setup needs that failing timed run first, where this one needs no run cached and an exact count of runs, so folding them changes what each checks."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::listing::tests::a_large_change_names_each_removed_test_once_and_groups_past_the_budget",
+      "hash": "a9aca4a5e9645369",
+      "reason": "It holds a listing with no added line: each removed test named once, namesakes kept apart, rounds spent until the next example would not fit, the budget shared by two suites to the byte, the least listed with no room, and --function in full. The other asserts only the order added lines bring, which needs added candidates in its setup; adding them here changes every order and count this one pins."
     }
   ],
   "kept_files": [
