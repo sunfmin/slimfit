@@ -1,0 +1,66 @@
+{
+  "after": ".slimfit/rethink/74d375ab964ee423.json",
+  "reviewer": "claude-code:1e2972a2-8f5b-4ed4-b7e9-69de34a26f83:opus",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "`slimfit check`, `check --growth` and `next`: `landing::hold` builds `Held` with `growth::grown`. `Held::growth_due` calls `slimfit_core::growth_due`, used by `ratchet::growth_violation` (check, check --growth) and `tasks::justify_growth` (next). `Held::missing_growth` supplies the reason to both.",
+      "cost": "Following the rule means reading core, growth.rs, landing.rs, ratchet.rs and tasks.rs. `Held` carries five growth fields beside the mutants fields, and `check --growth` runs all of `hold`, including the mutants work.",
+      "value": "One pure decision serves every caller, so next and check cannot disagree on whether a review is due. Growth is net source lines outside tests, so deletions pay for additions. Above the allowance a complete review lets any size land. Deleting the feature would lose the only step here that makes someone other than the author question size. The 29 committed records hold 22 `cut` and 7 `as_is` verdicts, so reviewers often named something to cut.",
+      "alternative": "The blind design reached the same core: an allowance, an independent acceptance, and measure then decide. It proposed raw net lines in tracked text files, which is worse: it would charge for tests, comments and docs. Its separate `check` and `accept` map to `check --growth` and `record-growth`. Grouping the growth fields in one struct might read better, but I found no caller that needs it.",
+      "impact": "None if kept. Removal would be a user-visible loss of a command, a task kind and a bound, and would need the user's decision.",
+      "verify": "Search for `growth_due` and `growth_violation` callers. Run the tests `growth_past_the_allowance_passes_only_with_a_reviewed_record` and `only_a_held_unreviewed_landing_past_its_allowance_owes_a_record`. Count the `as_is` and `cut` keys in .slimfit/growth/*.json.",
+      "counterexample": "I looked for a caller with its own threshold and found none: next, check and check --growth all pass through `Held::growth_due`. Against the metric: a costly dependency added in a few lines owes no review, and neither does a change split under the allowance. ADR 0012 accepts splitting. A `cut` verdict shows a challenge was recorded, not that the code shrank."
+    },
+    {
+      "verdict": "keep",
+      "reference": "`slimfit record-growth`: `Command::RecordGrowth` in crates/slimfit-service/src/lib.rs calls `growth::Record::of`, `landing::file_in` and `records::save`. `growth::Records` reads the files for `slimfit report`.",
+      "cost": "One JSON file per reviewed change accumulates in the repository, and the author must commit it. The author, not the reviewer, normally runs the command, so both ids are the caller's word.",
+      "value": "Files named by their contents let branches add records without sharing a file. `records::save` publishes by an atomic rename without replacement, accepts an identical retry and refuses a different file. `Record::checked` is the one validator for writing, gating and reporting. The verdict, reason and answer stay readable offline and in history.",
+      "alternative": "The blind design stored acceptance as an empty commit by the reviewer and warned that a squash would lose it unless its text was copied. A committed file avoids that weakness, and it works for agents that share a git identity. The existing form is better.",
+      "impact": "Keeping it needs no migration. Moving to commits would break the existing records, the report's history and the factorium workflow described in src/help/factorium.md.",
+      "verify": "Read `publish` and `compare` in crates/slimfit-service/src/records.rs and run that module's tests. Run the same record-growth command twice on an unchanged tree: the second answer should have `changed: false`.",
+      "counterexample": "An empty commit would tie the reviewer to a git author instead of a typed string. That is still forgeable, and it would require reviewers to commit to the branch. ADR 0009 and ADR 0012 already accept unverified ids. I also tried partial writes, racing writers and symlinks: the tests in records.rs cover each."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Edits after review: `landing::hold` sets `growth_reviewed` when any added record passes `growth::Record::read`. The record's `tree` and `lines` are stored but never compared with the current change.",
+      "cost": "A review of 60 added lines still clears the gate if the same change later grows to 600. A reader may assume the stored tree and line count bind the verdict.",
+      "value": "The author can make the cuts the reviewer named, fix a test or merge the target without buying another review. The stored tree and lines still let a person audit what was reviewed.",
+      "alternative": "The blind design voided acceptance on any edit to the patch. That fits this workflow badly: acting on a `cut` verdict is itself an edit after review, so exact matching could demand a second review for following the first.",
+      "impact": "None if kept. Any binding rule would be a user-visible tightening that reverses part of ADR 0012, so it would be the user's decision.",
+      "verify": "In a sample repo, record a review just past the allowance, add several hundred source lines and run `slimfit check --growth`: `owed` should be false. To look for real abuse, compare each committed record's `lines` with the net growth of the landing that added it.",
+      "counterexample": "The 60 to 600 case is a real hole. A middle rule, a new review once growth exceeds the recorded `lines` by more than the allowance, would be objective and offline. I do not recommend it now: ADR 0012 explicitly says later edits may change the tree and line count without invalidating the review, and I found no evidence in the code or that ADR of the hole being used."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The source of `[check] growth_allowance`: `Session::open` loads slimfit.toml from the working copy with `config::load(&head.top)`. `ratchet::check`, `tasks::justify_growth` and `Command::Check { growth: true }` then use that value.",
+      "cost": "The change being judged can set its own threshold. Raising `growth_allowance` in the same change clears `unrecorded_growth` with no reviewer and no reason, although the help says the bound is never loosened.",
+      "value": "One setting in one file is easy to find, and each repository can choose its own allowance. `check --growth` prints the allowance, and the config edit is visible in the diff.",
+      "alternative": "The blind design read the allowance from the base so a change could not loosen its own gate. Here that would mean judging with the value in slimfit.toml at `landing.from`, which `git::files_at` can already read offline. A new value would then apply from the next change.",
+      "impact": "User-visible and the user's decision: a change that raises its own allowance and passes today would start to fail. The config format and existing records need no migration.",
+      "verify": "In a sample repo past the allowance with no record, run `slimfit check --growth` and see `owed: true`. Raise `growth_allowance` above the growth in the working copy, run it again and see `owed: false`.",
+      "counterexample": "A maintainer who raises the allowance for good reason would have to land that edit first or record a review once. With no slimfit.toml at the start, the current value or the default would have to apply. The test in tests/standins.rs that rewrites the allowance to 20 may rely on the working value. ADR 0012 does not say which revision supplies the allowance, and ADR 0009 accepts trust in the caller, so the owner may judge the visible diff enough."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "What counts as a record the change adds: `added_in` inside `landing::hold` selects paths from `Landing::added`, which `landing::added_lines` fills with every file that gains a line, not only new files.",
+      "cost": "Editing one line of an old, complete growth record makes that file count as this change's review. A large change that also corrects a typo in an earlier record can pass without its own review, contrary to the documented rule that the change must add a record.",
+      "value": "The current check reuses the diff already read for the landing, needs no extra lookup and ignores records that the change leaves alone.",
+      "alternative": "The blind design tied acceptance to the exact change, which would exclude old evidence but is too strict here. A smaller rule is enough: count a growth record only if its path does not exist at `landing.from`. That matches the immutable, content-named files `record-growth` writes.",
+      "impact": "User-visible and the user's decision: `landing.growth_records` would omit edited old records, and a change relying on one would fail until it records its own review. Files written by `record-growth` keep working. The mutants records share `added_in`, so the user should decide whether the same rule applies there.",
+      "verify": "Commit a complete record on the target branch. On a new branch, exceed the allowance and change only the text of that record's `serves` line, then run `slimfit check --growth`. The present code should answer `owed: false` and list the old path in `landing.growth_records`.",
+      "counterexample": "This does not stop someone copying an old record to a new name, and ids are unverified anyway, so it prevents accidents rather than fraud. A branch that repairs its own invalid record still passes, because that path is absent at the start. Repairing an invalid record that had already landed would no longer count, so a new one would be needed. I inferred the hole from the code and did not run it."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "The instructions for a due review: `growth::JUSTIFY_GROWTH`, src/help/reviewer.md, the `RecordGrowth` help in src/cli.rs, src/help/factorium.md and the `TaskKind::JustifyGrowth` doc comment in crates/slimfit-core/src/request.rs.",
+      "cost": "The procedure is written in several places and one has drifted. The `JustifyGrowth` comment ends with `ratchet with its verdict`, but the verdict is written by `record-growth`, and the ratchet help says the flags of a change's record are refused there. An agent following that text runs the wrong command.",
+      "value": "The fix carried by `check` and the steps carried by `next` share `JUSTIFY_GROWTH` and give a complete command where the agent needs it. reviewer.md is the one home of the reviewer's goal, as ADR 0012 says. Both are worth keeping.",
+      "alternative": "The blind design had the check's output explain the remaining action and kept each fact in one place. Applied here: correct the comment to name `slimfit record-growth`, or shorten it to say when the task appears and link to the reviewer page. No new abstraction is needed.",
+      "impact": "A user-visible help text change, so the user's decision. There is no change to behaviour, data or compatibility. The neighbouring `PickMutants` comment says `ratchet with who picked` and appears stale in the same way, since `record-mutants` takes the picker.",
+      "verify": "Search request.rs for `ratchet with`, then compare it with `Command::RecordGrowth` in crates/slimfit-service/src/lib.rs and the ratchet refusals in src/cli.rs. The comment is on an enum deriving `agent_help::Help`, so I infer it is printed: look for the sentence in `slimfit next --help`.",
+      "counterexample": "The harm is limited because `next` and `check` print the correct command from `JUSTIFY_GROWTH`. Some repetition is also useful: factorium.md describes a different route through `factorium worker review-growth`. That argues for fixing the stale sentence, not for merging every page."
+    }
+  ]
+}

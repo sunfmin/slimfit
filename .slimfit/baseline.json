@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10695,
-      "test_lines": 10709,
+      "prod_lines": 10692,
+      "test_lines": 10696,
       "tests": 228,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 7172,
+      "covered_lines": 7173,
       "uncovered_lines": 39
     }
   },
@@ -695,6 +695,30 @@
       "test": "slimfit-service::formats::coverage::t::lcov_strips_path_prefix_from_private_functions",
       "hash": "7c0bf9ccf4524747",
       "reason": "Asserts the reader's whole answer: a path holding a colon, a Rust symbol demangled past its path, a name with :: or an edge colon left whole, and the raw symbol kept beside the name. The other test passes one Swift symbol end to end and asserts only the name a verdict holds."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::measure::t::only_the_picked_mutants_of_the_landing_run",
+      "hash": "192b8be76c3b5b86",
+      "reason": "It asserts what --mutants lists and refuses, that the tool runs the picks alone by anchored name, their outcomes, and when an untimed run's tests are reused or timed again, counting each run. The other asserts one thing none of these do: a fresh untimed run drops an earlier timed one whose tests all failed. Its setup needs that failing timed run first, where this one needs no run cached and an exact count of runs, so folding them changes what each checks."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::listing::tests::a_large_change_names_each_removed_test_once_and_groups_past_the_budget",
+      "hash": "a9aca4a5e9645369",
+      "reason": "It holds a listing with no added line: each removed test named once, namesakes kept apart, rounds spent until the next example would not fit, the budget shared by two suites to the byte, the least listed with no room, and --function in full. The other asserts only the order added lines bring, which needs added candidates in its setup; adding them here changes every order and count this one pins."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::formats::tests::t::junit_reads_outcomes_and_skips",
+      "hash": "480d48cb62c27b3f",
+      "reason": "It pins, on inline XML, each case's seconds, an id with its class, a failure's message joined to its text, and a skipped case left out. a_nextest_failure_is_said_once reads nextest's real report for one failing test's id and that its words are said once; it asserts no time and no skip, and a real report is not edited to hold them."
+    },
+    {
+      "suite": "rust",
+      "test": "slimfit-service::landing::t::a_pick_whose_code_is_deleted_is_recorded_gone_by_its_first_run",
+      "hash": "eb2ca9e9f0c21092",
+      "reason": "It asserts which picks are left out while still listed, none for a run on a commit HEAD no longer holds, that a gone pick keeps its why, that nothing is recorded gone while both are listed, and that first outcomes kept before the why are read. The other asserts none of these: its names end in moon's tag, and it checks a pick is matched past it. Folded together, a failure would not say whether the tag or the gone rule broke."
     }
   ],
   "kept_files": [
@@ -761,14 +785,6 @@
       "commits_90d": 43,
       "commits_total": 43,
       "reason": "A suite's overridable fields are now one list. What is left is slimfit.toml's shape, its defaults and its faults, behind load, parse, detect and resolve; its churn is settings added."
-    },
-    {
-      "suite": "rust",
-      "file": "crates/slimfit-service/src/tasks.rs",
-      "prod_lines": 770,
-      "commits_90d": 5,
-      "commits_total": 5,
-      "reason": "Already deep: callers learn next, TaskList::answer, of_measurement, trends and sampled; behind them sits ranking every task kind, redundant-test grouping, trends over landings and churn. Its constants are help's, by design. 5 commits in 90 days, none spreading to callers"
     },
     {
       "suite": "rust",
@@ -929,6 +945,30 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deep enough: each function answers one question and hides git's flags, NUL-separated output, unborn HEAD, the private index and the single cat-file process that saves a spawn per file (ADR 0010). Deleting it would repeat those in landing, growth, sample, tasks and removed. run stays public for one-off logs whose format only their one caller reads; a function each would be pass-through."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/tasks.rs",
+      "prod_lines": 770,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "Still deep: lib.rs asks next, TaskList::answer, trends and sampled, keep asks what level, size and churn a verdict is taken at, and ranking, overlap, grouping, trends and churn stay private. Of the 12 commits, one moved the file here and 10 of the other 11 changed at most 8 lines, mostly a task's step text or a caller's new field. Giving trends a module of its own would move about 220 lines and as many exits, and hide nothing more; the step texts' one home is beside the finder that proposes them."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/formats/mutants.rs",
+      "prod_lines": 237,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: read(format, reports) and list(text) answer five tools' reports in one shape, each reader private and the only place that knows its tool's words for an outcome; Unloaded is the one failure the caller words itself, from the mutant's log. Its churn is what cargo-mutants' shape carries (a column, a time limit, who killed), each landing in that one reader. A shared table of status words would save a few lines and part each tool's words from its reader."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/moonbit_source.rs",
+      "prod_lines": 132,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: the one reader of MoonBit syntax, as CLAUDE.md holds, and each of its functions answers one question (test blocks, an item's text, a function's name, the code alone, proof clauses, a call) with moon fmt's layout, strings, comments and clause ends behind it. Every caller is another module's own need: loc, measure, the mutants listing and rethink. Its churn is those needs arriving with MoonBit's mutants and scenarios, not callers reaching in."
     }
   ],
   "kept_spans": [
@@ -1002,7 +1042,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 68,
-      "test_seconds": 99.971
+      "test_seconds": 86.629
     }
   }
 }

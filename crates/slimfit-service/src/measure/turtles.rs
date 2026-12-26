@@ -6,42 +6,25 @@
 use crate::preset::Preset;
 use std::os::unix::fs::MetadataExt;
 
-/// Removes what ended turtles left, as it is made and as it is dropped,
-/// around a command of a MoonBit suite that runs turtles; around any other
-/// suite's, nothing.
-pub(super) struct Swept(Preset);
-
-impl Swept {
-    pub(super) fn around(preset: Preset) -> Self {
-        let swept = Self(preset);
-        swept.sweep();
-        swept
+/// Removes what ended turtles left, around a command of a MoonBit suite that
+/// runs turtles; for any other suite's, nothing.
+pub(super) fn sweep(preset: Preset) {
+    if preset != Preset::Moonbit {
+        return;
     }
-
-    fn sweep(&self) {
-        if self.0 != Preset::Moonbit {
-            return;
+    // SAFETY: reads this process's user.
+    let user = unsafe { libc::geteuid() };
+    for entry in std::fs::read_dir("/tmp").into_iter().flatten().flatten() {
+        // Its name first: /tmp may hold tens of thousands of others' entries, and each stat costs.
+        let left = entry.file_name().to_str().and_then(maker).is_some_and(ended);
+        if !left || !entry.metadata().is_ok_and(|m| m.uid() == user) {
+            continue;
         }
-        // SAFETY: reads this process's user.
-        let user = unsafe { libc::geteuid() };
-        for entry in std::fs::read_dir("/tmp").into_iter().flatten().flatten() {
-            // Its name first: /tmp may hold tens of thousands of others' entries, and each stat costs.
-            let left = entry.file_name().to_str().and_then(maker).is_some_and(ended);
-            if !left || !entry.metadata().is_ok_and(|m| m.uid() == user) {
-                continue;
-            }
-            let path = entry.path();
-            match std::fs::remove_dir_all(&path) {
-                Ok(()) => eprintln!("slimfit: removed {}, left by a turtles that was killed", path.display()),
-                Err(e) => eprintln!("slimfit: {}, left by a turtles that was killed, stays: {e}", path.display()),
-            }
+        let path = entry.path();
+        match std::fs::remove_dir_all(&path) {
+            Ok(()) => eprintln!("slimfit: removed {}, left by a turtles that was killed", path.display()),
+            Err(e) => eprintln!("slimfit: {}, left by a turtles that was killed, stays: {e}", path.display()),
         }
-    }
-}
-
-impl Drop for Swept {
-    fn drop(&mut self) {
-        self.sweep();
     }
 }
 
@@ -67,9 +50,9 @@ mod t {
     use super::*;
     use std::path::Path;
 
-    /// A directory of a turtles that has ended is gone once a mutants
-    /// command has run, whether it was there before or the command's own,
-    /// killed, left it; one whose maker runs (another checkout's run) is
+    /// A directory of a turtles that has ended is gone when a mutants
+    /// command starts, for the room it takes, and one the command's own,
+    /// killed, left is gone once it ends; one whose maker runs (another checkout's run) is
     /// kept, as is what is not named as turtles names its own.
     #[test]
     fn what_a_killed_turtles_left_is_removed_and_a_running_ones_kept() {
@@ -88,13 +71,16 @@ mod t {
         ];
         let suite = Preset::Moonbit.suite();
         let run = Run::new(d.path(), &suite, d.path().into());
-        let killed = "sh -c 'd=/tmp/turtles.$$.5f; mkdir -p $d/worker-0; echo $d; kill -9 $$'";
-        let (log, ok) = run.shell(killed, "mutants", &[]).unwrap();
+        let there = before.path().display();
+        let killed = format!(
+            "sh -c 'd=/tmp/turtles.$$.5f; mkdir -p $d/worker-0; echo $d; ! [ -e {there} ] || echo there; kill -9 $$'"
+        );
+        let (log, ok) = run.shell(&killed, "mutants", &[]).unwrap();
         let said = std::fs::read_to_string(log).unwrap();
         let during = Path::new(said.lines().next().unwrap());
         assert!(!ok && during.starts_with("/tmp"), "{said}");
         assert!(!during.exists(), "left by the command: {said}");
-        assert!(!before.path().exists(), "left before it");
+        assert!(!said.contains("there"), "left before it: {said}");
         assert!(kept.iter().all(|k| k.path().exists()), "{kept:?}");
     }
 }

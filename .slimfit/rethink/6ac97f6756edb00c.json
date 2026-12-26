@@ -1,0 +1,66 @@
+{
+  "after": ".slimfit/rethink/cd138846bedba2c5.json",
+  "reviewer": "claude-code:f30bb654-c618-4abb-97d6-d6d9c9f6aa7c:opus",
+  "findings": [
+    {
+      "verdict": "keep",
+      "reference": "crates/slimfit-service/src/ratchet.rs:70 Baseline::next. Two production callers: lib.rs:198 (`init`) and ratchet.rs:593 (`ratchet`). `ratchet` is called by lib.rs:302 (the command) and by landing.rs:225 record_mutants, which discards the baseline and uses the call only as a refusal check.",
+      "cost": "A reader must learn that `next` takes already-computed bounds, while `ratchet` decides which bounds improve. Each new Baseline field needs an explicit carry-over decision in the struct literal. The cost is small, because the compiler rejects a forgotten field.",
+      "value": "One pure function builds one baseline from another, so `init` and `ratchet` cannot disagree on which verdicts survive. Matching rules stay behind Kept::holds and KeptSpan::holds in keep.rs. Deleting `next` would duplicate carry-over in two callers, or lose reasons and `mutants_from` when `init` runs again.",
+      "alternative": "The blind design's pure `adopt(decisions, report)` merge is essentially `ratchet` plus `next`. The existing split is better, because `init` deliberately starts bounds over, worse ones included, while keeping verdicts (documented at src/cli.rs:91-95). A single adopt function would need a mode for that. Keep the interface.",
+      "impact": "None for users, file format or migration if kept.",
+      "verify": "Grep `Baseline::next` and `ratchet::ratchet` in crates/. Read lib.rs:189-199 and ratchet.rs:567-595, then the test next_carries_the_verdicts_over_and_takes_the_measurements_trends at ratchet.rs:654.",
+      "counterexample": "I looked for a caller that makes the split needless. If `init` only ever ran on an empty baseline, `next` could be folded into `ratchet`. But lib.rs:195-198 opens the existing baseline and passes it as `old`, and the help documents running `init` again."
+    },
+    {
+      "verdict": "keep",
+      "reference": "Absent suites: ratchet.rs:76 and ratchet.rs:88 keep the verdicts of a suite the measurement lacks. `ratchet` (ratchet.rs:569-592) and Measured::of (ratchet.rs:124) build bounds and trends only from `m.suites`. measure.rs:108 current and measure.rs:86 cached decide which suites a measurement holds.",
+      "cost": "The rule is asymmetric and easy to misread: an absent suite keeps its verdicts but loses its `suites` bounds and `measured` entry. If the suite returns, `ratchet` treats it as new and records current values. Verdicts of a permanently removed suite stay until someone edits the file.",
+      "value": "Human reasons cannot be measured again, so keeping them is the safe default. Measured numbers can be taken again. The baseline's bounds therefore describe the suites measured now.",
+      "alternative": "The blind design kept everything for an absent suite and added an incomplete-suite state. That state is unnecessary here: `current` measures every configured suite and returns an error if any fails, and `cached` requires the same suite list. Within these commands, absence means the suite left slimfit.toml or was renamed. Keep the present rule rather than add completeness flags.",
+      "impact": "No change if kept. Retaining absent bounds would leave retired suites in the `baseline` answers of `ratchet` and `report`, a user-visible change.",
+      "verify": "Read measure.rs:88 and measure.rs:141-155. In the `next` test, `gone` disappears from `suites` and `measured`, while the verdicts on `unseen` remain (ratchet.rs:686-736).",
+      "counterexample": "Temporarily removing a suite, ratcheting and restoring it loses its best `uncovered_lines` and `test_seconds`, so a later higher value becomes the new reference. The harm is limited: both are trends that fail nothing (ADR 0001 for coverage, Bound::limit for both), and `failures` is held to zero whatever the baseline says. Git still holds a committed older baseline."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "keep.rs:359 KeptSpan::holds requires equal `start` and `end` as well as function and text hash. ratchet.rs:84-89 then deletes a span verdict that no longer matches. Scenario: insert one line above a kept uncovered span, then run `slimfit ratchet`.",
+      "cost": "An edit elsewhere in the file brings the task back, and `ratchet` removes the verdict and its reason although the span's text is unchanged. The maintainer must judge and record it again. This repository's baseline holds five such verdicts, each with a written reason.",
+      "value": "Exact positions are simple and avoid applying one verdict to another identical span. Comparing the text hash correctly reopens the question when the code changes.",
+      "alternative": "The blind design treats position as a locator, not identity. KeptMutant already follows that idea: its place is relative to its function, so edits above it do not matter. Proposal: match a span by suite, file, function and text hash when exactly one current span fits, refresh its stored lines, and otherwise fall back to the exact position.",
+      "impact": "User decision: this changes when `uncovered` tasks return and when verdicts are dropped, and the `keep` help must change with it. Existing entries already hold the needed fields, so the file format need not change. Verdicts already dropped are not restored.",
+      "verify": "Extend a_kept_span_returns_once_a_line_of_it_changes (lib.rs:1566): keep src/lib.rs:5-9, insert a comment above it, run `next` and `ratchet`, and inspect `kept_spans`. By reading the code, the task returns and the verdict is removed. I did not run it.",
+      "counterexample": "This is documented behaviour, not an accident: src/cli.rs:434 and src/cli.rs:467 say a moved span returns. Relaxed matching is also unsafe when identical spans share a function, or when no function is known, as for later pieces split by measure.rs:896 cut. The uniqueness condition is therefore essential, and ambiguous cases would still be dropped."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "Baseline::next drops stale test and span verdicts (ratchet.rs:72-89) and returns only the new Baseline. The `ratchet` answer at lib.rs:316-322 holds `changed`, `baseline`, `loosened`, `sample` and `next`. The `init` answer at lib.rs:200-205 names no dropped verdicts either.",
+      "cost": "A maintainer told `changed: true` cannot see from the answer that a decision and its reason were removed. They must read the diff of .slimfit/baseline.json, or the whole new file text that `--dry-run` returns.",
+      "value": "Dropping stale verdicts automatically keeps `ratchet` to one step. Git already provides history and recovery for committed verdicts, as ADR 0026 decides, so no undo or confirmation is needed.",
+      "alternative": "The blind design prints every dropped decision. Proposal: compare the old and new verdict lists in the command layer and answer a `dropped` list with suite, name and reason. `next` can stay a pure function returning a Baseline.",
+      "impact": "User decision: this adds a user-visible field to the `ratchet` answer, and to `init` if wanted. It is additive JSON with no baseline migration. The typed answers in slimfit-core and the help page would need checking and updating.",
+      "verify": "Read lib.rs:295-323 and the `What it answers` section at src/cli.rs:274-281. Then ratchet after editing a test kept as redundant, and compare the answer with the baseline diff.",
+      "counterexample": "The baseline is committed and reviewed, so the diff may be enough, and every extra answer field costs readers attention. A verdict made and dropped before any commit weakens that case, because git then has no copy to show."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "ratchet.rs:77 returns true for every kept test when `s.reach` is None. keep.rs:174-192 allows a `slow-test` verdict in exactly such a suite, finding the test through `s.tests`. src/cli.rs:433 says `slimfit ratchet` drops a verdict whose test is gone.",
+      "cost": "In a suite without per-test coverage, a slow-test verdict outlives its deleted or renamed test. The stale entry stays in the baseline and in the `kept` count of `report`. It could also suppress a slow-test task for a later test of the same name, if its time share fits.",
+      "value": "Keeping redundant-test verdicts when `reach` is missing is right: without test text the run cannot show whether they are stale. That matters because measure.rs:471 returns None with only a warning when a configured reach report was not written.",
+      "alternative": "The blind rule drops an item missing from a completely measured suite. Here `s.tests` already supplies that evidence for slow-test verdicts, which depend on name and time rather than text. Proposal: check slow-test verdicts against `s.tests` ids, and redundant-test verdicts against `reach`, still keeping the latter when `reach` is None.",
+      "impact": "User decision: some stale slow-test verdicts would disappear at the next `ratchet` or `init`. The file format does not change. The alternative, correcting only the help, changes no behaviour.",
+      "verify": "Add a unit case to the `next` test: a suite with `reach: None`, a slow-test verdict on a test absent from `tests`, and one on a test present. By reading the code, both survive today. The existing test covers only a suite with `reach` and an unseen suite.",
+      "counterexample": "A narrower test command or filter could omit a test that still exists, and the proposed rule would then drop its verdict. Suites with `reach` already carry that risk. If maintainers often run partial test commands, retention is safer and the help text should be corrected instead."
+    },
+    {
+      "verdict": "ask-user",
+      "reference": "ratchet.rs:94-97 copies `kept_files`, `kept_mutants` and `kept_levels` unchanged. .slimfit/baseline.json has two `kept_files` entries each for crates/slimfit-service/src/ratchet.rs, landing.rs and measure.rs, and two `kept_levels` for rust `test_seconds` (67.745 and 34.23). It also keeps src/tasks.rs and src/ratchet.rs, which no longer exist.",
+      "cost": "One decision has several records. KeptLevel::of (keep.rs:450) uses the first match, so list order decides the accepted level. For files, tasks.rs:920 accepts any entry that holds, so an older verdict can still suppress a task. Readers must also sift entries for paths that are gone.",
+      "value": "Carrying these verdicts is deliberate: files are judged by size and churn, levels by trend noise, and mutants by function text when read. `next` lacks the git history to judge most of them. The help says `ratchet` keeps every mutant verdict.",
+      "alternative": "The blind design gives each fact one home and refuses duplicate identities. `keep` already replaces an earlier verdict on the same file or level, so I infer the duplicates came from merging branches or editing by hand. Proposal: have load or `doctor` report duplicate file and level keys with a fix. Treat removing verdicts on missing files as a separate, optional choice.",
+      "impact": "User decision: a `doctor` finding would be user-visible, and refusing at load would block existing baselines, this repository's included, until cleaned. Running `slimfit keep` again on a duplicated file or level already collapses its entries. Removing entries for missing files deletes recorded reasons.",
+      "verify": "Search .slimfit/baseline.json for the paths under `kept_files` (lines 724-972) and the two `test_seconds` levels (lines 1028-1039). List src/*.rs: only cli.rs, lib.rs, main.rs and version.rs exist. Read keep.rs:170, keep.rs:239 and keep.rs:450.",
+      "counterexample": "Automatic deduplication could discard the wrong reason, since entries carry no date and neither the highest level nor the last entry is certainly the newest. Here the higher level comes first, so the current result may be the intended one. Reporting is therefore safer than choosing silently, and `doctor` is gentler than a load failure."
+    }
+  ]
+}

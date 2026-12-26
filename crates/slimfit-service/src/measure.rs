@@ -364,7 +364,13 @@ impl<'a> Run<'a> {
             }
         };
         #[cfg(unix)]
-        let _swept = label.starts_with("mutants").then(|| turtles::Swept::around(self.suite.preset));
+        let sweep = || {
+            if label.starts_with("mutants") {
+                turtles::sweep(self.suite.preset);
+            }
+        };
+        #[cfg(unix)]
+        sweep();
         let log = self.out.join(format!("{label}.log"));
         let file = std::fs::File::create(&log)?;
         let mut shell = Command::new("sh");
@@ -387,7 +393,12 @@ impl<'a> Run<'a> {
         let (status, cpu) = {
             let start = children_cpu();
             let status = shell.status().with_context(|| format!("running {label} command: {command}"))?;
-            (status, children_cpu() - start)
+            let cpu = children_cpu() - start;
+            // A turtles that ends by itself leaves nothing, and a read of a crowded /tmp takes 0.3 s.
+            if !status.success() {
+                sweep();
+            }
+            (status, cpu)
         };
         #[cfg(windows)]
         let (status, cpu) =
@@ -1230,6 +1241,17 @@ pub(crate) mod t {
         std::fs::write(tool.path().join("outcomes.json"), report.to_string()).unwrap();
         let (m, _) = run(repo, &cfg, &[&name]).unwrap();
         assert_eq!(mutated(&m).picks[0].outcome, Some(Survived));
+    }
+
+    /// A command's CPU time is its own, without that of the commands before it.
+    #[test]
+    fn a_commands_cpu_time_leaves_out_the_ones_before_it() {
+        let d = tempfile::tempdir().unwrap();
+        let suite = Preset::Rust.suite();
+        let run = Run::new(d.path(), &suite, d.path().into());
+        let cpu = |command| run.timed_shell(command, "test", &[]).unwrap().2;
+        let busy = cpu("i=0; while [ $i -lt 20000 ]; do i=$((i+1)); done");
+        assert!(cpu(":") < busy);
     }
 
     /// A `--fresh` run inside `--mutants` (untimed) does not replace the

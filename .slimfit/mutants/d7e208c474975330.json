@@ -1,0 +1,39 @@
+{
+  "tree": "1a314adaaf2c18fd231fa99e95d6932bed962a7f+d1fba762150c532c",
+  "picker": "codex:01a2b3d3-5b77-7202-b516-5e35ac3f93f6:default",
+  "author": "claude-code:dc179c23-fbdc-54f9-a81b-2d771b9c431c:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/measure.rs:396:38: replace - with + in Run<'a>::timed_shell",
+        "why": "Adding cumulative child CPU time still yields a plausible positive duration unless tests isolate the cost of earlier commands.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure.rs:398:16: delete ! in Run<'a>::timed_shell",
+        "why": "Reversing the new status guard checks whether cleanup after failure is distinguished from cleanup after success.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/turtles.rs:12:15: replace != with == in sweep",
+        "why": "The preset guard determines whether unrelated suites can remove MoonBit leftovers.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/keep.rs:362:13: replace && with || in KeptSpan::holds",
+        "why": "The removed test explicitly rejected a different symbol despite matching file and hash, a distinction relaxed conjunction could lose.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/keep.rs:554: a_kept_span_recorded_with_a_path_prefix_still_matches"
+    ]
+  },
+  "added_lines": 24
+}
