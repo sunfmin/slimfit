@@ -364,7 +364,13 @@ impl<'a> Run<'a> {
             }
         };
         #[cfg(unix)]
-        let _swept = label.starts_with("mutants").then(|| turtles::Swept::around(self.suite.preset));
+        let sweep = || {
+            if label.starts_with("mutants") {
+                turtles::sweep(self.suite.preset);
+            }
+        };
+        #[cfg(unix)]
+        sweep();
         let log = self.out.join(format!("{label}.log"));
         let file = std::fs::File::create(&log)?;
         let mut shell = Command::new("sh");
@@ -387,7 +393,12 @@ impl<'a> Run<'a> {
         let (status, cpu) = {
             let start = children_cpu();
             let status = shell.status().with_context(|| format!("running {label} command: {command}"))?;
-            (status, children_cpu() - start)
+            let cpu = children_cpu() - start;
+            // A turtles that ends by itself leaves nothing, and a read of a crowded /tmp takes 0.3 s.
+            if !status.success() {
+                sweep();
+            }
+            (status, cpu)
         };
         #[cfg(windows)]
         let (status, cpu) =
