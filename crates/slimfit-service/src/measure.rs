@@ -1243,6 +1243,17 @@ pub(crate) mod t {
         assert_eq!(mutated(&m).picks[0].outcome, Some(Survived));
     }
 
+    /// A command's CPU time is its own, without that of the commands before it.
+    #[test]
+    fn a_commands_cpu_time_leaves_out_the_ones_before_it() {
+        let d = tempfile::tempdir().unwrap();
+        let suite = Preset::Rust.suite();
+        let run = Run::new(d.path(), &suite, d.path().into());
+        let cpu = |command| run.timed_shell(command, "test", &[]).unwrap().2;
+        let busy = cpu("i=0; while [ $i -lt 20000 ]; do i=$((i+1)); done");
+        assert!(cpu(":") < busy);
+    }
+
     /// A `--fresh` run inside `--mutants` (untimed) does not replace the
     /// timed run of the same contents: it drops it, so neither the earlier
     /// run's failures nor its time stand in for its own.
