@@ -788,14 +788,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/tasks.rs",
-      "prod_lines": 770,
-      "commits_90d": 5,
-      "commits_total": 5,
-      "reason": "Already deep: callers learn next, TaskList::answer, of_measurement, trends and sampled; behind them sits ranking every task kind, redundant-test grouping, trends over landings and churn. Its constants are help's, by design. 5 commits in 90 days, none spreading to callers"
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/measure.rs",
       "prod_lines": 693,
       "commits_90d": 17,
@@ -953,6 +945,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deep enough: each function answers one question and hides git's flags, NUL-separated output, unborn HEAD, the private index and the single cat-file process that saves a spawn per file (ADR 0010). Deleting it would repeat those in landing, growth, sample, tasks and removed. run stays public for one-off logs whose format only their one caller reads; a function each would be pass-through."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/slimfit-service/src/tasks.rs",
+      "prod_lines": 770,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "Still deep: lib.rs asks next, TaskList::answer, trends and sampled, keep asks what level, size and churn a verdict is taken at, and ranking, overlap, grouping, trends and churn stay private. Of the 12 commits, one moved the file here and 10 of the other 11 changed at most 8 lines, mostly a task's step text or a caller's new field. Giving trends a module of its own would move about 220 lines and as many exits, and hide nothing more; the step texts' one home is beside the finder that proposes them."
     }
   ],
   "kept_spans": [
