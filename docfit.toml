@@ -30,3 +30,4 @@ ignore = ["src/help/**"]
 "docs/adr/0026-a-write-answers-no-undo-git-holds-what-it-replaced.md" = "adr"
 "skills/slimfit/SKILL.md" = "skill"
 "docs/adr/0027-rethink.md" = "adr"
+"docs/adr/0028-sendoff-releases-slimfit.md" = "adr"

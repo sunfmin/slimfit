@@ -23,7 +23,7 @@ scoop install sunfmin/slimfit
 
 Use Git Bash with `sh` on PATH for suite commands. Windows symlink creation for linked workspaces requires Developer Mode or suitable permissions.
 
-The macOS binary is universal (Apple silicon and Intel), Developer ID signed and notarized (ADR 0013). Or build it:
+The macOS binary is universal (Apple silicon and Intel), Developer ID signed and notarized (ADR 0028). Or build it:
 
 ```sh
 cargo install --locked --git https://github.com/sunfmin/slimfit
@@ -46,7 +46,8 @@ Each language is a preset (`crates/slimfit-service/src/preset.rs`): the tools it
 ## Develop
 
 - The director runs `./gate.sh` once and pushes the default branch when it passes. Its tests run every preset end to end against stand-ins for the tools (`tests/standins.rs`, `examples/standin/`), so they need no toolchain but Rust.
-- Only when the owner requests a release, run `packaging/release.sh cut vX.Y.Z`. It builds the universal macOS package and dispatches the `sunfmin/homebrew-tap` workflow for publication alongside the Linux and Windows jobs (ADR 0013, 0022). The gate runs its `check`, `cargo check -p slimfit --all-features --locked` for each macOS target, its `dry` build, and `packaging/release-test.sh`.
+- The gate runs `packaging/release.sh check` for both macOS targets and `dry` for the development build. `sendoff check` checks the release build and formula offline.
+- Only when the owner asks for a release, run `sendoff plan slimfit`. Review the version, commits and any refusals, then run `sendoff run <plan id>` (ADR 0028).
 - `./verify.sh`: Flux checks every function of the pure crates under `crates/` (`[package.metadata.flux]`), as the gate does with `--gate`; it needs Homebrew's `sunfmin/tap/flux-toolchain`.
 - `./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...`: the real toolchains end to end, in no gate; `E2E_MUTANTS=1` adds Rust's mutants.
 

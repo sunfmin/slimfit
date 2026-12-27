@@ -1,5 +1,7 @@
 # 13. Releases are signed and notarized by the tap's workflow
 
+Superseded by `0028-sendoff-releases-slimfit.md`. The tap still signs and notarizes the macOS binary.
+
 ## Context
 
 A cut built and published on the cutting host, for aarch64 only and ad hoc signed: Intel Macs could not run it, and Gatekeeper rejected a copy downloaded in a browser (`spctl`: "rejected").

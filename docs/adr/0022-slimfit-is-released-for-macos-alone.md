@@ -1,5 +1,7 @@
 # 22. slimfit is released for macOS alone
 
+Superseded by `0028-sendoff-releases-slimfit.md`. The tap also builds Linux and Windows archives.
+
 ## Context
 
 `agent-cli help release` has a released tool built for five platforms:

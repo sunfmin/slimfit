@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Only when the owner asks for a release, run `sendoff plan slimfit`. Review the commits, version and any refusals, then run `sendoff run <plan id>`. Resume an interrupted release with the same id.",
+  "source": "docs/adr/0028-sendoff-releases-slimfit.md:14",
+  "why": "An instruction to the person or agent requesting a release. slimfit cannot tell who asked."
+}

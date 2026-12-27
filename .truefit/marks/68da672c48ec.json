@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A run that failed because GitHub never gave one of its jobs a runner, with no job that ran failing, is dispatched again within that bound; any other failed run fails the cut.",
+  "source": "docs/adr/0013-releases-are-signed-and-notarized-by-the-taps-workflow.md:17",
+  "why": "ADR 0028 supersedes this rule for the old cut. sendoff now decides and tests when to retry a workflow."
+}

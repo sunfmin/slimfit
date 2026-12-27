@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Only when the owner asks for a release, run `sendoff plan slimfit`. Review the plan, then run `sendoff run <plan id>` (ADR 0028).",
+  "source": "CLAUDE.md:13",
+  "why": "An instruction to the person or agent requesting a release. slimfit cannot tell who asked."
+}

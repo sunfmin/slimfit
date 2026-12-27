@@ -9,7 +9,8 @@ A CLI that keeps a codebase small and its tests few, fast and strong, used by AI
 - `Baseline::next` is the one place a baseline is built from the one before it.
 - A preset change updates `examples/standin/` in the same commit.
 - A new report format or preset change needs real output from the real tool in `testdata/<language>/reports/`, never a hand-written one, with absolute paths as `/REPO`.
-- Cargo.toml's version is not edited: a release build takes it from the tag (ADR 0013).
+- Leave `Cargo.toml`'s version alone. Release builds use the tag.
+- Only when the owner asks for a release, run `sendoff plan slimfit`. Review the plan, then run `sendoff run <plan id>` (ADR 0028).
 - `examples/treecount/` is a measurement, not part of slimfit.
 
 ## Checks
