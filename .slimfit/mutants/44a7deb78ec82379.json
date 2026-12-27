@@ -1,0 +1,65 @@
+{
+  "tree": "5cb22b61db3226daf2f8eacf866ddff937f68da2+d1fba762150c532c",
+  "picker": "claude-code:aacfad9b60577335f:claude-opus-5-6",
+  "author": "codex:ringmaster-13:gpt-6.3-astra",
+  "picks": {
+    "rust": [
+      {
+        "name": "src/lib.rs:23:57: replace && with || in main",
+        "why": "A refused `next` without `--plan` would send its JSON fault to stderr and leave stdout empty; the new test only checks refusals that carry `--plan`.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "slimfit::standins::every_preset_through_its_standins"
+        ]
+      },
+      {
+        "name": "crates/slimfit-service/src/doctor.rs:393:9: replace && with || in gates",
+        "why": "A gate.sh already named in the command list would be examined twice, and a missing one examined at all; the new test only has gate.sh present with no list.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "slimfit-service::doctor::tests::a_gate_building_tests_beside_check_runs_them_once",
+          "slimfit-service::doctor::tests::a_gate_running_only_the_excluded_binary_runs_tests_apart",
+          "slimfit-service::doctor::tests::a_gate_running_tests_and_check_runs_them_twice"
+        ]
+      },
+      {
+        "name": "crates/slimfit-service/src/doctor.rs:393:102: replace == with != in gates",
+        "why": "The check that a listed command already runs gate.sh is inverted; the new test has no listed commands, so `any` is false either way.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "slimfit-service::doctor::tests::a_gate_building_tests_beside_check_runs_them_once",
+          "slimfit-service::doctor::tests::a_gate_running_only_the_excluded_binary_runs_tests_apart"
+        ]
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/sample.rs:163:5: replace check_target -> Result<()> with Ok(())",
+        "why": "The renamed guard would accept --sample with no mutants_target or no --target; its messages were rewritten and no test in the diff changed with them.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "slimfit-service::answer_tests::a_sample_runs_only_at_a_promotion_and_skips_suites_that_cannot_pick"
+        ]
+      },
+      {
+        "name": "crates/slimfit-service/src/git.rs:169:5: replace is_ancestor -> bool with true",
+        "why": "fork no longer calls it and the removed proving test ran it; the tests left must still notice a --target that is not behind mutants_target being taken as the exempt range.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "slimfit-service::answer_tests::a_range_is_not_held_by_the_record_of_the_range_before",
+          "slimfit-service::answer_tests::a_sample_runs_only_at_a_promotion_and_skips_suites_that_cannot_pick",
+          "slimfit-service::answer_tests::code_from_before_the_rule_is_not_charged"
+        ]
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/slimfit-service/src/lib.rs:1368: growth_is_taken_against_the_proving_tip"
+    ]
+  },
+  "added_lines": 126
+}
