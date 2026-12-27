@@ -1608,7 +1608,9 @@ mod faults {
         let (m, said) = measure("PATH=\"$PWD/toolchain:$PATH\"");
         m.unwrap();
         let lines: Vec<&str> = said.lines().collect();
-        let real = bin.canonicalize().unwrap().join("cargo-nextest");
+        // The shell may resolve /var to /private/var. Both expected paths
+        // use the original repo prefix that `canon` restores below.
+        let real = bin.join("cargo-nextest");
         let shims = repo.join(OUT).join("rust").join(mutants::SHIMS).join("cargo-nextest");
         // The change's files and mutants are listed first; only the run of
         // the picks has the shim.
