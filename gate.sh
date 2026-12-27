@@ -17,15 +17,16 @@ mkdir -p .slimfit/out
 ./target/release/slimfit check --fresh > .slimfit/out/gate.json || { cat .slimfit/out/gate.json; exit 1; }
 # The documents: each in its one home, within its budget, citing no local tracker (`docfit --help`).
 docfit check > .slimfit/out/docfit.json || { cat .slimfit/out/docfit.json; exit 1; }
-# Every tie truefit judges without the real systems, in one run (`truefit check --help`): each
-# stand-in declared and answering its cases, each promise kept by its test. An older truefit fails
-# it less plainly, so the version is checked first, as agent-cli's `help gate` writes it.
-truefit_said=$(truefit --version 2>&1) || truefit_said="no truefit: $truefit_said"
-truefit_has=$(printf '%s\n' "$truefit_said" | sed -n 's/^truefit \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
-if [ "$(printf '%s\n' 0.1.44 "$truefit_has" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" != 0.1.44 ]; then
-    echo "gate: \`truefit check\` needs truefit 0.1.44 or newer, and this is: $truefit_said. Upgrade it: brew upgrade sunfmin/tap/truefit (or brew install sunfmin/tap/truefit); a CI that installs it from a pinned tap commit (TAP_REV in .github/workflows/gate.yml) moves that commit to one that has it." >&2
-    exit 1
-fi
+require_version() {
+    said=$("$1" --version 2>&1) || said="no $1: $said"
+    has=$(printf '%s\n' "$said" | sed -nE "s/^$1 ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p")
+    if [ "$(printf '%s\n' "$2" "$has" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" != "$2" ]; then
+        echo "gate: \`$1 check\` needs $1 $2 or newer, got '$said'. Run brew upgrade sunfmin/tap/$1 (or brew install sunfmin/tap/$1)." >&2
+        exit 1
+    fi
+}
+# Each stand-in answers its cases and each promise has its test.
+require_version truefit 0.1.44
 truefit check > .slimfit/out/truefit.json || { cat .slimfit/out/truefit.json; exit 1; }
 # The release script, as far as it goes without publishing.
 sh -n packaging/release.sh
@@ -36,6 +37,8 @@ for bad in "" v1 v1.2 1.2.3 v1.2.3.4 v1..3 v1.2.x "v1.2.3;x"; do
 done
 sh packaging/release-test.sh
 DIST=.slimfit/out/dist packaging/release.sh dry
+require_version sendoff 0.1.0
+sendoff check --json > .slimfit/out/sendoff.json || { cat .slimfit/out/sendoff.json; exit 1; }
 # Without tags, a build still stamps the
 # development form: Cargo.toml's version + the commit count + the hash.
 tagless=$PWD/.slimfit/out/tagless
