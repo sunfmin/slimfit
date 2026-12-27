@@ -1,93 +1,18 @@
 #!/bin/sh
-# Only at the owner's request, run packaging/release.sh cut <vX.Y.Z>.
-# This repo builds slimfit. The release workflow in sunfmin/homebrew-tap
-# signs, notarizes and publishes it (ADR 0013).
-#
-#   release.sh build <vX.Y.Z> <outdir>
-#                             build aarch64 and x86_64 with the tag's version
-#                             stamped (build.rs, SLIMFIT_RELEASE; Cargo.toml is
-#                             not edited), check `slimfit --version` says it,
-#                             `lipo -create` them: <outdir> holds the universal
-#                             `slimfit` and the formula `slimfit.rb`, its url
-#                             and sha256 left as @URL@ and @SHA256@ for the tap
-#                             to fill in. Signs nothing, needs no secret.
-#   release.sh prepare <vX.Y.Z>
-#                             the cut's part that uses the host: build into
-#                             $DIST, and leave there what publish reads. Tags
-#                             and dispatches nothing. Refuses first a host that
-#                             lacks a tool the cut needs
-#   release.sh publish <vX.Y.Z>
-#                             the cut's part that waits, after prepare in the
-#                             same tree at the same commit: push the tag to
-#                             origin, run the tap's release.yml on it and wait
-#                             for that run, bounded (RELEASE_WAIT_LIMIT seconds
-#                             from publish's start, default 2400);
-#                             a failing `gh run list` / `gh run view` is asked
-#                             again until then, a run that failed as GitHub
-#                             never gave a job of it a runner, none that ran
-#                             having failed, is dispatched again until then,
-#                             and a run still unfinished when the cut fails is
-#                             cancelled.
-#                             Any other red run fails the cut. Exit 75 means
-#                             the limit is up and all it lacked was a runner.
-#                             The last run either failed for lack of a runner,
-#                             is waiting for one with all finished jobs green,
-#                             or is still running without failures or cancellations
-#                             after an earlier run lacked a runner. Then check
-#                             the version in the published formula, the archive
-#                             against its sha256, and the binary with `signed`.
-#                             On TERM keep the tag for an active or successful
-#                             run. Otherwise remove the temporary tag.
-#                             Publishes nothing from this host
-#   release.sh cut <vX.Y.Z>   prepare, then publish, the limit counted from the
-#                             cut's start: a release by hand
-#   release.sh signed <file>  exit 0 if the file is universal and its signature
-#                             verifies and is Developer ID Application's
-#   release.sh check          what the gate runs: the all-in-one build checked
-#                             (`cargo check -p slimfit --all-features --locked`,
-#                             no link) for each target the release builds, on
-#                             the pinned toolchain. Those are macOS's alone
-#                             (ADR 0022), which `dry` builds too: no other
-#                             platform's check stands between a change and a cut
-#   release.sh check-tag <vX.Y.Z>  exit 0 if cut would take the version, 2 if not
-#   release.sh dry            what the gate runs: build at the development form
-#                             X.Y.Z+<commits>.g<commit>[.dirty], check the
-#                             formula, publish nothing
-#
-# The formula's desc is Cargo.toml's description, its one home; build (so dry
-# and cut) refuses one that is empty, over 80 characters, starts with the
-# tool's name, says `binary` or `parses a command`, or ends with a period. The
-# formula's first lines in its class are `# audience: agent`, then
-# `# agent-when: <the skill's description>`, exactly when
-# skills/slimfit/SKILL.md is here: the owner's global CLAUDE.md lists the tool.
-# A skill description must begin with `Use when` and fit in 150 characters.
-#
-# DIST names another directory than dist/.
+# sendoff and the tap call build with a version tag and an output directory.
+# The gate also checks both macOS targets and builds the development version
+# with dry in ${DIST:-dist}. The tap fills the formula and signs the binary.
 set -eu
 cd "$(dirname "$0")/.."
 PATH="$PATH:$HOME/.cargo/bin"
 export PATH
 
 REPO=https://github.com/sunfmin/slimfit
-TAP=sunfmin/homebrew-tap
 TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
-DIST=${DIST:-dist}
-# EX_TEMPFAIL indicates that GitHub had no runner before the deadline.
-NO_ROOM=75
 
 usage() {
-    echo "usage: release.sh build <vX.Y.Z> <outdir> | prepare <vX.Y.Z> | publish <vX.Y.Z> | cut <vX.Y.Z> | signed <file> | check | dry | check-tag <vX.Y.Z>" >&2
+    echo "usage: release.sh build <vX.Y.Z> <outdir> | check | dry" >&2
     exit 2
-}
-
-# check_tag <tag>: a version tag vX.Y.Z, or usage.
-check_tag() {
-    case "$1" in
-    v*[!0-9.]* | v*..* | v.* | v*.) usage ;;
-    v[0-9]*.[0-9]*.[0-9]*) ;;
-    *) usage ;;
-    esac
-    case "$1" in v*.*.*.*) usage ;; esac
 }
 
 # desc: Cargo.toml's description, refused unless it is a desc the tap takes.
@@ -162,7 +87,6 @@ build() {
         cargo build --release --locked --quiet -p slimfit --target "$target"
         slices="$slices target/$target/release/slimfit"
     done
-    rm -rf "$2"
     mkdir -p "$2"
     # shellcheck disable=SC2086 # the slices are paths without spaces
     lipo -create -output "$2/slimfit" $slices
@@ -210,271 +134,6 @@ FORMULA
     ruby -c "$2/slimfit.rb" >/dev/null
 }
 
-# tools: refuses a host that lacks a tool the cut needs and macOS does not
-# bring, naming the line that installs each.
-tools() {
-    lacks=
-    while read -r tool install; do
-        command -v "$tool" >/dev/null && continue
-        printf 'release: %s is not installed:\n    %s\n' "$tool" "$install" >&2
-        lacks=yes
-    done <<'TOOLS'
-cargo curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-lipo xcode-select --install
-gh brew install gh
-TOOLS
-    [ -z "$lacks" ] || exit 1
-}
-
-# signed <file>: fails, saying why, unless the file is universal, its signature
-# verifies, and codesign names Developer ID Application as its signer.
-signed() {
-    archs=$(lipo -archs "$1" 2>&1) || true
-    said=$(codesign -dv --verbose=4 "$1" 2>&1) || true
-    if [ "$archs" = "x86_64 arm64" ] && codesign --verify --strict "$1" 2>/dev/null &&
-        echo "$said" | grep -q '^Authority=Developer ID Application: '; then
-        return 0
-    fi
-    echo "release: $1 is not a universal binary signed with Developer ID Application: lipo -archs says '$archs', codesign says:" >&2
-    echo "$said" >&2
-    return 1
-}
-
-# published: what Homebrew installs now is $version: the tap's formula says it,
-# and the archive it names is at its sha256 and holds a binary `signed` takes.
-published() {
-    out=$DIST/published
-    mkdir -p "$out"
-    gh api "repos/$TAP/contents/Formula/slimfit.rb" -H 'Accept: application/vnd.github.raw' >"$out/slimfit.rb"
-    grep -qF "version \"$version\"" "$out/slimfit.rb" || {
-        echo "release: $TAP's Formula/slimfit.rb is not slimfit $version" >&2
-        exit 1
-    }
-    # The signed macOS archive is first. Linux follows in its own block.
-    url=$(sed -n 's/^ *url "\(.*\)"$/\1/p' "$out/slimfit.rb" | head -n1)
-    want=$(sed -n 's/^ *sha256 "\(.*\)"$/\1/p' "$out/slimfit.rb" | head -n1)
-    curl -fsSL --retry 3 -o "$out/slimfit.tar.gz" "$url"
-    [ "$(shasum -a 256 "$out/slimfit.tar.gz" | cut -d' ' -f1)" = "$want" ] || {
-        echo "release: $url is not the sha256 $want the formula names" >&2
-        exit 1
-    }
-    tar -xzf "$out/slimfit.tar.gz" -C "$out" slimfit
-    signed "$out/slimfit" || exit 1
-}
-
-# finish: what the cut leaves when it ends, but on a TERM that leaves its run
-# (stopped). A run it asked for and did not see finish is cancelled first, so it
-# does not go on to fail on a tag taken away, and is looked for first where
-# dispatch did not find it; then a tag this cut pushed is taken away.
-finish() {
-    trap '' TERM
-    case "$state_of_run" in
-    asked | going)
-        [ -n "$run" ] || run=$(latest_run "$tag") || run=
-        if [ -n "$run" ] && [ "$run" != "$before" ]; then
-            echo "release: cancelling run $run" >&2
-            gh run cancel "$run" -R "$TAP" >&2 || true
-        fi
-        ;;
-    esac
-    [ -z "$pushed" ] || git push --quiet origin ":refs/tags/$tag"
-}
-
-# On TERM, leave an active or successful run with its tag. Otherwise
-# finish removes the tag we pushed, even if dispatch has yet to answer.
-stopped() {
-    trap '' TERM
-    case "$state_of_run" in
-    going | green)
-        trap - EXIT
-        echo "release: stopped: slimfit $tag is left to its run, with its tag: https://github.com/$TAP/actions${run:+/runs/$run}" >&2
-        ;;
-    *) state_of_run='' ;;
-    esac
-    exit 143
-}
-
-# Ensure the tag on origin names HEAD. Only the temporary tag we push
-# is removed by finish. Set $pushed before pushing as TERM may arrive
-# just as the push ends.
-push_tag() {
-    head=$(git rev-parse HEAD)
-    # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
-    there=$(git ls-remote origin "refs/tags/$1" "refs/tags/$1^{}" | tail -n1 | cut -f1)
-    if [ -z "$there" ]; then
-        pushed=yes
-        git push --quiet origin "$head:refs/tags/$1" || {
-            pushed=
-            exit 1
-        }
-    elif [ "$there" != "$head" ]; then
-        echo "release: origin's $1 is on $there, not HEAD ($head)" >&2
-        exit 1
-    fi
-}
-
-# latest_run <tag>: the id of the newest run of the tap's release.yml on
-# slimfit <tag>, or nothing.
-latest_run() {
-    gh run list -R "$TAP" --workflow release.yml --event workflow_dispatch --limit 50 \
-        --json databaseId,displayTitle \
-        --jq "[.[] | select(.displayTitle == \"slimfit $1\") | .databaseId] | max // empty"
-}
-
-# run_jobs <run>: the run's jobs, a line each: its id and how it went: `skipped`,
-# `unstarted` (GitHub gave it no runner, and it ran no step), else the
-# conclusion of a job that ran, `null` while it goes on. Nothing when they
-# cannot be read in 5 tries: a read that fails prints the error's body on
-# stdout, --jq not applied, so only one that succeeded is printed.
-run_jobs() {
-    for _ in 1 2 3 4 5; do
-        jobs=$(gh api "repos/$TAP/actions/runs/$1/jobs" \
-            --jq '.jobs[] | "\(.id) \(if .conclusion != "skipped" and (.runner_id // 0) == 0 and .steps == []
-                then "unstarted" else .conclusion end)"') && echo "$jobs" && return
-        sleep 5
-    done
-}
-
-# annotations <jobs>: what GitHub says of each job, a line each: the only
-# reason there is for a job that never ran, which has no log.
-annotations() {
-    echo "$1" | while read -r job _; do
-        [ -z "$job" ] || gh api "repos/$TAP/check-runs/$job/annotations" \
-            --jq '.[] | "release: " + .annotation_level + ": " + .message' </dev/null || true
-    done
-}
-
-# lacked_runner <jobs>: exit 0 if a job was never given a runner and none that
-# ran failed: one that ran is green, or was cancelled with its run's others.
-lacked_runner() {
-    echo "$1" | grep -q ' unstarted$' &&
-        ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|cancelled)$'
-}
-
-# awaits_runner <jobs>: exit 0 if a job waits for a runner and each that had one
-# is green.
-awaits_runner() {
-    echo "$1" | grep -q ' unstarted$' &&
-        ! echo "$1" | grep -Eqv ' (unstarted|skipped|success)$'
-}
-
-# none_failed <jobs>: exit 0 if each job is green, goes on or waits for a runner.
-none_failed() {
-    ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|null)$'
-}
-
-# in_time: the limit is not up.
-in_time() {
-    [ $(($(date +%s) - started)) -lt "$limit" ]
-}
-
-# dispatch: runs the tap's release.yml on $tag; $run is its run, the newest
-# that is not $before. A call that fails may have made the run all the same,
-# so it is asked before the call, and finish looks for it.
-dispatch() {
-    state_of_run=asked run=
-    gh workflow run release.yml -R "$TAP" -f repo=slimfit -f "tag=$tag"
-    state_of_run=going
-    while :; do
-        # A failing gh (seen: HTTP 500) is asked again, within the limit.
-        found=$(latest_run "$tag") || found=
-        [ -n "$found" ] && [ "$found" != "$before" ] && break
-        in_time || {
-            echo "release: no release.yml run of slimfit $tag in $TAP after ${limit}s$lost" >&2
-            exit 1
-        }
-        sleep 5
-    done
-    run=$found
-    echo "release: waiting for https://github.com/$TAP/actions/runs/$run"
-}
-
-# prepare: $tag built here, as the tap's runner will: a tag goes out only on a
-# commit that builds at its version. $DIST/prepared says which tag and commit.
-prepare() {
-    tools
-    build "${tag#v}" "$DIST"
-    echo "$tag $(git rev-parse HEAD)" >"$DIST/prepared"
-    echo "release: slimfit $tag is prepared: packaging/release.sh publish $tag tags and publishes it"
-}
-
-# Publish and check what the tap released. Reserve NO_ROOM for a timeout
-# due solely to runner availability.
-publish() {
-    [ "$(cat "$DIST/prepared" 2>/dev/null)" = "$tag $(git rev-parse HEAD)" ] || {
-        echo "release: slimfit $tag is not prepared at this commit: packaging/release.sh prepare $tag" >&2
-        exit 1
-    }
-    version=${tag#v}
-    # What finish and stopped undo or leave. state_of_run: how the run last
-    # dispatched stands: asked of GitHub, going, green or red, or empty with
-    # none dispatched.
-    pushed='' state_of_run='' run=''
-    # What a cut that fails adds to its reason: the runs with a job never
-    # given a runner.
-    lost=
-    before=$(latest_run "$tag")
-    trap finish EXIT
-    trap stopped TERM
-    push_tag "$tag"
-    dispatch
-    while :; do
-        state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') ||
-            state="unknown (gh run view failed)"
-        case "$state" in
-        "completed success")
-            state_of_run=green
-            break
-            ;;
-        completed*)
-            state_of_run=red
-            code=1
-            jobs=$(run_jobs "$run")
-            annotations "$jobs" >&2
-            # A run that lacked a runner ends in failure; one cancelled in the
-            # queue was stopped by someone, and is not run again.
-            if [ "$state" = "completed failure" ] && lacked_runner "$jobs"; then
-                lost="${lost:-; GitHub gave no runner to run} $run"
-                if in_time; then
-                    echo "release: run $run of slimfit $tag had a job never given a runner: running it again" >&2
-                    sleep 15
-                    before=$run
-                    dispatch
-                    continue
-                fi
-                code=$NO_ROOM
-            fi
-            echo "release: run $run of slimfit $tag ended '$state'$lost" >&2
-            gh run view "$run" -R "$TAP" --log-failed >&2 || true
-            exit "$code"
-            ;;
-        esac
-        in_time || {
-            echo "release: run $run of slimfit $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
-            # Only `queued` and `in_progress` wait for a runner: `waiting` is for
-            # someone's approval, `pending` for another run.
-            case "$state" in
-            queued* | in_progress*)
-                jobs=$(run_jobs "$run")
-                if awaits_runner "$jobs"; then
-                    echo "release: GitHub gave a job of run $run no runner" >&2
-                    exit "$NO_ROOM"
-                fi
-                # The runs lost before it took the time it needed.
-                if [ -n "$lost" ] && none_failed "$jobs"; then
-                    echo "release: run $run had too little of the limit left after the runs GitHub gave no runner" >&2
-                    exit "$NO_ROOM"
-                fi
-                ;;
-            esac
-            exit 1
-        }
-        sleep 15
-    done
-    published
-    echo "release: slimfit $tag is published ($(($(date +%s) - started))s)"
-}
-
 case "${1:-}" in
 check)
     [ $# -eq 1 ] || usage
@@ -483,28 +142,20 @@ check)
         cargo check -p slimfit --all-features --locked --quiet --target "$target"
     done
     echo "release: slimfit compiles for $TARGETS"
-    exit 0
-    ;;
-check-tag)
-    [ $# -eq 2 ] || usage
-    check_tag "$2"
-    exit 0
     ;;
 build)
     [ $# -eq 3 ] || usage
-    check_tag "$2"
+    case "$2" in
+    v*[!0-9.]* | v*.*.*.*) usage ;;
+    v[0-9]*.[0-9]*.[0-9]*) ;;
+    *) usage ;;
+    esac
     build "${2#v}" "$3"
     echo "release: built slimfit $version, universal, in $3"
-    exit 0
-    ;;
-signed)
-    [ $# -eq 2 ] || usage
-    signed "$2" || exit 1
-    echo "release: $2 is universal and signed with Developer ID Application"
-    exit 0
     ;;
 dry)
     [ $# -eq 1 ] || usage
+    DIST=${DIST:-dist}
     build "" "$DIST"
     case "$version" in
     *[!0-9a-z.+]* | *+*+*) dev=no ;;
@@ -516,23 +167,6 @@ dry)
         exit 1
     }
     echo "release: dry ok (slimfit $version, universal, $DIST)"
-    exit 0
     ;;
-prepare | publish | cut) [ $# -eq 2 ] || usage ;;
 *) usage ;;
-esac
-check_tag "$2"
-tag=$2
-# The limit's start: publish's own, or the whole cut's.
-started=$(date +%s)
-# Room for two runs that lack a runner (about 900s each, when it gives up)
-# and a green one (about 200s), and in `cut` the build (up to about 200s).
-limit=${RELEASE_WAIT_LIMIT:-2400}
-case "$1" in
-prepare) prepare ;;
-publish) publish ;;
-cut)
-    prepare
-    publish
-    ;;
 esac

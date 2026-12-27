@@ -17,14 +17,6 @@ fast_limit = 600
 # that conflicts only there takes proving's copy and lands as its gate left it.
 regenerated = [".docfit/baseline.json", ".slimfit/baseline.json"]
 
-[cut]
-steps = ["packaging/release.sh prepare $FACTORIUM_VERSION"]
-wait = "packaging/release.sh publish $FACTORIUM_VERSION"
-formula = "sunfmin/tap/slimfit"
-# Bounds the host's build and the wait for the tap's run each from its own
-# start; the wait, off the heavy queue, gives up by itself at 2400s.
-limit = 2700
-
 # slimfit's, truefit's, docfit's and agent-cli's own tasks, filed as issues
 # while the host is idle. No steps: no check of slimfit's is too slow for its
 # gates. Measured cold, at load 18-25: `slimfit next --all` 113s wall.
