@@ -380,7 +380,8 @@ fn cargo_build_flags(args: &[String]) -> Vec<String> {
 /// nextest run --no-run`, then, if that built, `cargo nextest run`, each
 /// with `build_flags`, and the run with `test_args` (its
 /// `--cargo-test-arg`s); the
-/// outcomes that are theirs are written to `kept.phases`. Only
+/// outcomes that are theirs are written to `kept.phases`, and what a mutant's
+/// phases print to its log, where the real report names it. Only
 /// when there is a `cargo-nextest` to run.
 fn test_mutants(
     reports: &Path,
@@ -399,7 +400,11 @@ fn test_mutants(
     let listed: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(reports.join("mutants.list.json")).unwrap()).unwrap();
     let build = out.join("standin-build");
+    let outcomes = std::fs::read_to_string(reports.join("outcomes.json")).unwrap_or("{}".into());
+    let outcomes: serde_json::Value = serde_json::from_str(&outcomes).unwrap();
+    let log = out.join("standin.log");
     let nextest = |phase: &[&str]| {
+        let to = std::fs::OpenOptions::new().append(true).create(true).open(&log).unwrap();
         let status = std::process::Command::new("cargo")
             .args(["nextest", "run"])
             .args(phase)
@@ -407,6 +412,8 @@ fn test_mutants(
             .args(build_flags)
             .args(if phase.is_empty() { test_args } else { &[] })
             .current_dir(&build)
+            .stdout(to.try_clone().unwrap())
+            .stderr(to)
             .status()
             .unwrap();
         status.code().expect("cargo nextest run was killed") == 0
@@ -431,14 +438,28 @@ fn test_mutants(
         let file = m["file"].as_str().unwrap();
         let text = std::fs::read_to_string(dir.join(file)).unwrap();
         let mut lines: Vec<String> = text.lines().map(String::from).collect();
-        let (at, out, put) = changed(m["diff"].as_str().unwrap());
-        lines.splice(at - 1..at - 1 + out, put);
+        let (at, taken, put) = changed(m["diff"].as_str().unwrap());
+        lines.splice(at - 1..at - 1 + taken, put);
         std::fs::write(build.join(file), lines.join("\n") + "\n").unwrap();
         let summary = match test() {
             (false, _) => Some("Unviable"),
             (_, caught) => kept.own_outcomes.then_some(if caught { "CaughtMutant" } else { "MissedMutant" }),
         };
         phases.extend(summary.map(|s| format!("{s} {}\n", m["name"].as_str().unwrap())));
+        print!("{}", std::fs::read_to_string(&log).unwrap());
+        let named = outcomes["outcomes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|o| o["scenario"]["Mutant"]["name"] == m["name"]);
+        match named.and_then(|o| o["log_path"].as_str()) {
+            Some(at) => {
+                let at = out.join(CARGO_MUTANTS_OUTCOMES).with_file_name(at);
+                std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+                std::fs::rename(&log, at).unwrap();
+            }
+            None => std::fs::remove_file(&log).unwrap(),
+        }
         copy(file);
     }
     if let Some(p) = &kept.phases {
@@ -548,7 +569,7 @@ fn nextest(
     let listed = tests.len();
     let (no_run, archive) = (args.iter().any(|a| a == "--no-run"), value(args, "--archive-file"));
     let code = std::fs::read_to_string(dir.join("src/lib.rs")).unwrap_or_default();
-    let in_copy = |n: &str| archive.is_none() && copy_fails.get(n).is_some_and(|text| code.contains(text.as_str()));
+    let in_copy = |n: &str| archive.is_none() && State::fails(copy_fails, n, &code);
     let mut fails: Vec<bool> =
         tests.iter().enumerate().map(|(i, (_, n))| !no_run && (first_fails && i == 0 || in_copy(n))).collect();
     let failed = fails.iter().position(|f| *f);
@@ -873,7 +894,7 @@ fn go_failures(
         if asked.as_ref().is_some_and(|a| !a.contains(&test)) || skipped.contains(&test) {
             continue;
         }
-        let fails = copy_fails.get(&test).is_some_and(|text| code.contains(text.as_str()));
+        let fails = State::fails(copy_fails, &test, &code);
         for action in ["run", if fails { "fail" } else { "pass" }] {
             println!("{}", serde_json::json!({"Action": action, "Package": package, "Test": test}));
         }
@@ -1403,8 +1424,8 @@ fn moon_failures(args: &[String], dir: &Path, copy_fails: &BTreeMap<String, Stri
     }
     let code = std::fs::read_to_string(dir.join("calc/calc.mbt")).map_err(|e| format!("calc/calc.mbt: {e}"))?;
     let failed: Vec<_> =
-        copy_fails.iter().filter(|(_, text)| dir.ends_with(TURTLES_WORKER) && code.contains(text.as_str())).collect();
-    for (i, (test, _)) in failed.iter().enumerate() {
+        copy_fails.keys().filter(|t| dir.ends_with(TURTLES_WORKER) && State::fails(copy_fails, t, &code)).collect();
+    for (i, test) in failed.iter().enumerate() {
         let (file, name) = test.split_once("::").ok_or(format!("{test} is not <file>::<name>"))?;
         let index = i.to_string();
         println!(

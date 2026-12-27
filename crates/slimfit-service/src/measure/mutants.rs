@@ -413,8 +413,10 @@ pub(super) fn mutate_picks(
     for t in &failing_unmutated {
         eprintln!("slimfit: {}: fails where the mutants run with no mutant, so it killed none: {t}", suite.name);
     }
-    let failed_once: Vec<String> =
-        mutants.iter().flat_map(|m| m.failed_once.iter().cloned()).collect::<BTreeSet<_>>().into_iter().collect();
+    // As the shim found them, or as the tool's report names them.
+    let failed_once = mutants.iter().flat_map(|m| m.failed_once.iter().cloned());
+    let failed_once: BTreeSet<_> = failed_once.chain(crate::select::failed_once(&run.out.join(SHIMS))).collect();
+    let failed_once = Vec::from_iter(failed_once);
     for t in &failed_once {
         eprintln!("slimfit: {}: failed once on a mutant and passed when run again, so it killed none: {t}", suite.name);
     }
@@ -656,6 +658,10 @@ fn mutate(run: &Run, resolver: &Resolver, command: &str, env: &[(String, std::ff
     }
     for m in &mut mutants {
         m.file = resolver.resolve(&m.file).unwrap_or_else(|| m.file.clone());
+        // cargo-mutants names no test: the shim does, in the mutant's log.
+        if let Some(log) = m.log.take() {
+            m.killed_by = crate::select::killed_by(&std::fs::read_to_string(at.join(log)).unwrap_or_default());
+        }
     }
     Ok(mutants)
 }

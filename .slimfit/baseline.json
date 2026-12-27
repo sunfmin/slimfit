@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 10692,
-      "test_lines": 10696,
-      "tests": 228,
+      "prod_lines": 10738,
+      "test_lines": 10816,
+      "tests": 231,
       "failures": 0,
       "test_seconds": 8.816,
-      "covered_lines": 7173,
+      "covered_lines": 7206,
       "uncovered_lines": 39
     }
   },
@@ -257,12 +257,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::select::moon::tests::a_moon_test_that_fails_unmutated_kills_no_mutant",
-      "hash": "270f2db1b4cbda48",
-      "reason": "It checks a test failing unmutated kills nothing, is asked once alone, and sets the limits; the_cheapest_failed_test_is_asked_first only checks which of several failed tests is asked first and the doc test, so none of these assertions map, and a merge would hide which behaviour failed"
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::select::moon::tests::every_other_moon_is_the_real_one",
       "hash": "22f46f6ea2bb6da1",
       "reason": "It asserts runs_tests' verdict on each argument list and without_shims' PATH; every_preset_through_its_standins runs neither decision with these arguments, so its assertions map to none there; it is a pure millisecond test"
@@ -347,24 +341,6 @@
     },
     {
       "suite": "rust",
-      "test": "slimfit-service::select::unmutated::tests::a_name_that_no_run_leaves_out_ends_the_rounds",
-      "hash": "0f5c5c8c4dc45ea0",
-      "reason": "Pins that judge stops after 4 rounds when the tool names a failed test that is none of the suite's; the moon test drives moon's driver through crashes and hangs and never names a ghost test."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::select::unmutated::tests::a_test_that_fails_unmutated_kills_no_mutant",
-      "hash": "a742f9a1b12d089d",
-      "reason": "Pins judge's exact sequence of mutated and unmutated runs over a mock suite (which tests each run asks, Known carried across mutants, a catch behind a test that fails anyway); the moon test asserts moon's command lines, a different setup."
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::select::unmutated::tests::a_run_that_names_no_failed_test_is_compared_unmutated",
-      "hash": "86e8b9a1495f566f",
-      "reason": "Pins that a run failing with no test named kills only when it does not fail so unmutated, and is then named as the test run itself; tests_barred_unmutated_judge_nothing checks a barred run, a separate rule a merged test would hide."
-    },
-    {
-      "suite": "rust",
       "test": "slimfit-service::rust_source::t::a_test_fn_is_one_under_a_test_attribute",
       "hash": "592840ec75fd34c3",
       "reason": "Pins which attributes make a test fn (tokio::test through comments and #[ignore], rstest, not #[testing] nor a fn after a struct); the other test only runs test_fns on an ordinary sample and asserts none of these cases"
@@ -398,12 +374,6 @@
       "test": "slimfit-service::keep::t::a_slow_test_verdict_holds_to_its_share_and_a_redundant_one_to_its_text",
       "hash": "28fc009bab74d3b0",
       "reason": "Pins Kept::holds and keeps on another test's name, another suite, an unhashed verdict and an untexted test, and the redundant verdict against an edit; the tasks test reads only the task kinds of_measurement proposes, none of these cases"
-    },
-    {
-      "suite": "rust",
-      "test": "slimfit-service::select::go::tests::a_test_that_ends_the_program_unmutated_hides_no_other",
-      "hash": "1ded4da5c319458c",
-      "reason": "Asserts the each-alone loop goes on past a failing test and one that ends the program, naming both; the other test's alone runs end after one test, and folding this case in would fail one test for two behaviours"
     },
     {
       "suite": "rust",
@@ -983,30 +953,12 @@
     },
     {
       "suite": "rust",
-      "file": "crates/slimfit-service/src/select.rs",
-      "start": 367,
-      "end": 368,
-      "function": "shim (closure)",
-      "hash": "12415ae18d5d0f30",
-      "reason": "the nextest shim's build branch (nextest --no-run): it runs only inside the separate shim process cargo starts during a mutants run, and ends in process::exit, so no in-process test can reach it; only the real tool run (e2e) does"
-    },
-    {
-      "suite": "rust",
       "file": "crates/slimfit-service/src/measure/moon.rs",
       "start": 94,
       "end": 95,
       "function": "scenarios",
       "hash": "2fe854ef81bb19be",
       "reason": "The skip of a MoonBit scenario whose isolated rerun did not pass with coverage runs only after a real moon test process exits: isolated() spawns the suite's test command, so no fast in-process test reaches it, and only the real-moon fixture (tests/moonbit_rethink.py under e2e.sh) can assert the reason it records"
-    },
-    {
-      "suite": "rust",
-      "file": "crates/slimfit-service/src/select.rs",
-      "start": 560,
-      "end": 562,
-      "function": "stand_in (closure)",
-      "hash": "fd688799d5e08501",
-      "reason": "The shim's last word when the real go or moon cannot be started at all: it prints why and ends the process with 101, inside a function that never returns. It runs only in the shim's own process, so an in-process test cannot assert it, and a test that spawns the shim is no fast one."
     },
     {
       "suite": "rust",
@@ -1041,8 +993,8 @@
   "mutants_from": "5cb0e9930d771d9148e5ee0092dcfb45543afa8f",
   "measured": {
     "rust": {
-      "uncovered_lines": 68,
-      "test_seconds": 86.629
+      "uncovered_lines": 67,
+      "test_seconds": 91.145
     }
   }
 }

@@ -22,14 +22,14 @@ verdicts took 69s.
   the user's own runs (a device pool, a real account) must not run a
   mutated binary. slimfit sets `SLIMFIT_MUTANT` for the mutants run alone;
   `test_args` or the test itself reads it. Not a setting holding a nextest
-  filterset: only the Rust preset could read it, and `test_args`, expanded
-  for each run, already hold one. A mutant left with no test is missed.
+  filterset: only the Rust preset could read it, and `test_args` already
+  hold one. A mutant left with no test is missed.
 - **A test kills a mutant only if it passes without it, in the same copy.**
   The test run was green in the tree; the copy has no git, nor always the
   gate's environment. Only tests that failed on a mutant run there
-  unmutated, each once per run. If none can (a setup script fails), the
-  check fails. Not taken: the test run's archived binaries, built in the
-  tree: they may start the mutated program.
+  unmutated, each once per run. They must fail on it again first: chance
+  kills none. If none can (a setup script fails), the check fails. Not
+  the test run's own binaries: they may start the mutated program.
 - **Each test under its own timeout**, a floor plus a factor of its own
   duration: a hanging mutant costs one test's timeout, and the margin
   keeps a test that is only slowed alive.

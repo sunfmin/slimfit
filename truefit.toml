@@ -55,6 +55,12 @@ source = "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:29"
 check = ["test a_test_that_fails_unmutated_kills_no_mutant"]
 
 [[promise]]
+name = "a-kill-is-seen-twice"
+says = "They must fail on it again first"
+source = "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:30"
+check = ["test a_test_that_fails_once_on_a_mutant_does_not_kill_it, a_go_test_that_fails_once_on_a_mutant_does_not_kill_it, a_moon_test_that_fails_once_on_a_mutant_does_not_kill_it"]
+
+[[promise]]
 name = "each-test-under-its-own-timeout"
 says = "Each test under its own timeout"
 source = "docs/adr/0007-each-mutant-runs-the-tests-of-its-function.md:33"

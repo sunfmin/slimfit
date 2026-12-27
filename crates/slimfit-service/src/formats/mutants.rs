@@ -136,6 +136,7 @@ fn cargo_mutants(text: &str, run: &mut Vec<Mutant>) -> Result<()> {
             status,
             killed_by: strings(&o["killed_by"]),
             failed_once: strings(&o["failed_once"]),
+            log: o["log_path"].as_str().map(String::from),
         });
     }
     Ok(())

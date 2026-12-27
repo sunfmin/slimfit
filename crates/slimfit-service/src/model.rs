@@ -65,13 +65,16 @@ pub struct Mutant {
     pub column: Option<u32>,
     pub description: String,
     pub status: MutantStatus,
-    /// The tests that killed this mutant, when the mutation tool names them.
+    /// The tests that killed this mutant, when the mutation tool or the shim names them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub killed_by: Vec<String>,
     /// Tests that failed once on this mutant and passed when run again: they
     /// did not kill it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failed_once: Vec<String>,
+    /// Its log, relative to the report's directory, until the run is read.
+    #[serde(skip)]
+    pub log: Option<String>,
 }
 
 /// The numbers `check` compares against the baseline.
@@ -220,7 +223,7 @@ impl Pick {
 
 /// What a [`Pick`] prints, as the command pages name it.
 pub const PICK_HELP: &str = "each with `name`, `why` (the reason it was picked) and `outcome` (`killed`, \
-     `survived` or `unviable`; `null` when the run reported none), and when the mutation tool names them `killed_by` \
+     `survived` or `unviable`; `null` when the run reported none), and in a Rust, Swift or Xcode suite `killed_by` \
      (the tests that killed it), and in a record `first_outcome` (its outcome on the first run of the change, before a survivor was answered; absent in records from before it was kept) and `gone: true` when its code was deleted since that first run (then `outcome` is `null`)";
 
 /// The picked mutants a run of the change ran, and what they came to.

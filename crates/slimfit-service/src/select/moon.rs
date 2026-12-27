@@ -113,7 +113,7 @@ fn tested(
     let limit = longest.map_or(TIMEOUT_UNKNOWN as f64, |s| (TIMEOUT_FACTOR * s).max(LIMIT_FLOOR));
     let ends = path.with_file_name(ENDS);
     let mut said = String::new();
-    let (exit, known) = judged_in_copy(path, dir, &mutant, |code, tests| {
+    let (verdict, known) = judged_in_copy(path, dir, &mutant, |code, tests| {
         let mut args = args.to_vec();
         match tests {
             // moon stops at no failure: the run that named one ran them all.
@@ -121,12 +121,13 @@ fn tested(
             // Every mutant runs every test: they were seen to end by themselves.
             Tests::But(_) if code == Code::Unmutated && ends.exists() => return Ok(Ran::default()),
             Tests::But(_) => {}
-            // One that passes is enough, and one alone costs least, in the
-            // mutant's own package least of all. Else their packages: moon
-            // takes one name at a time.
+            // Unmutated, one that passes is enough, and one alone costs
+            // least, in the mutant's own package least of all. Else their
+            // packages: moon takes one name at a time.
             Tests::Only(these) => {
                 let own = Path::new(mutant.file).parent().unwrap_or(Path::new(""));
-                if let Some(t) = these.iter().min_by_key(|t| !Path::new(&t.binary).ends_with(own)) {
+                let first = these.iter().min_by_key(|t| !Path::new(&t.binary).ends_with(own));
+                if let Some(t) = first.filter(|_| code == Code::Unmutated || these.len() == 1) {
                     let name = t.name.split_once("::").map_or("", |(_, n)| n);
                     let one = ["-p", &t.binary, "-f", name].map(OsString::from);
                     let ran = moon(&[&args[..], &one].concat(), Some(limit))?;
@@ -145,7 +146,7 @@ fn tested(
         let ran = moon(&args, Some(limit))?;
         let named: BTreeSet<Test> =
             if ran.exit == TESTS_FAILED { ran.output.lines().filter_map(failure).collect() } else { BTreeSet::new() };
-        if code == Code::Mutated {
+        if code == Code::Mutated && matches!(tests, Tests::But(_)) {
             said = ran.output;
         } else if matches!(tests, Tests::But(_)) && (ran.exit == 0 || !named.is_empty()) {
             std::fs::write(&ends, "")?;
@@ -161,8 +162,9 @@ fn tested(
             _ => Ran { exit: ran.exit, ..Ran::default() },
         })
     })?;
-    let caught = said.lines().filter(|l| failure(l).is_none_or(|t| !known.failing.contains(&t)));
-    Ok((exit, caught.map(|l| format!("{l}\n")).collect()))
+    let caught = |t: Test| !known.failing.contains(&t) && !verdict.failed_once.contains(&t);
+    let caught = said.lines().filter(|l| failure(l).is_none_or(caught));
+    Ok((verdict.exit, caught.map(|l| format!("{l}\n")).collect()))
 }
 
 /// The failed test a line of `--test-failure-json` names, if it names one:
@@ -270,18 +272,41 @@ mod tests {
         let fails =
             |code: &str| (2, if code == "a - b" { vec!["calc bound", "calc sums"] } else { vec!["calc bound"] });
         assert_eq!(ran(&t, OWN, |_| (0, vec![])), (0, "a + b -".into()));
-        assert_eq!(ran(&t, "a * b\n", fails), (0, "a * b 20, a + b 20 -p calc -f bound".into()));
+        assert_eq!(
+            ran(&t, "a * b\n", fails),
+            (0, "a * b 20, a * b 20 -p calc -f bound, a + b 20 -p calc -f bound".into())
+        );
         assert_eq!(t.failing(), [BOUND]);
         assert_eq!(ran(&t, "a / b\n", fails), (0, "a / b 20".into()));
         let (exit, runs, output) = t.test("a - b\n", fails);
-        assert_eq!((exit, runs.as_str()), (2, "a - b 20, a + b 20 -p calc -f sums"));
+        assert_eq!((exit, runs.as_str()), (2, "a - b 20, a - b 20 -p calc -f sums, a + b 20 -p calc -f sums"));
         assert_eq!(output.lines().filter_map(failure).map(|t| t.name).collect::<Vec<_>>(), ["calc_test.mbt::sums"]);
-        assert_eq!(ran(&t, "a - b\n", fails), (2, "a - b 20".into()));
+        assert_eq!(ran(&t, "a - b\n", fails), (2, "a - b 20, a - b 20 -p calc -f sums".into()));
         // Met first on the mutant a good test catches, it hides nothing.
         let t = Turtles::new();
-        let asked = "a - b 300, a + b 300 -p calc -f bound, a + b 300 -p calc";
+        let asked = "a - b 300, a - b 300 -p calc, a + b 300 -p calc -f bound, a + b 300 -p calc";
         assert_eq!(ran(&t, "a - b\n", fails), (2, asked.into()));
         assert_eq!(t.failing(), [BOUND]);
+    }
+
+    /// A test that fails once on a mutant, then passes on it, kills none:
+    /// turtles reads only the one that failed again, or none, and not one
+    /// that fails only beside it the second time.
+    #[test]
+    fn a_moon_test_that_fails_once_on_a_mutant_does_not_kill_it() {
+        for (again, exit, caught) in
+            [(vec!["calc sums", "calc late"], 2, vec!["calc_test.mbt::sums"]), (vec![], 0, vec![])]
+        {
+            let (t, first) = (Turtles::new(), std::cell::Cell::new(true));
+            let (killed, _, output) = t.test("a - b\n", |code| match code {
+                "a + b" => (0, vec![]),
+                _ if first.replace(false) => (2, vec!["calc bound", "calc sums"]),
+                _ => (2, again.clone()),
+            });
+            assert_eq!(killed, exit);
+            assert_eq!(output.lines().filter_map(failure).map(|t| t.name).collect::<Vec<_>>(), caught);
+            assert_eq!(super::super::failed_once(t.plans.path())[0], BOUND);
+        }
     }
 
     /// The test asked alone is one of the mutant's own package, if one
@@ -295,8 +320,12 @@ mod tests {
             assert_eq!((exit, t.failing().len()), (2, 0));
             runs
         };
-        assert_eq!(runs(vec!["app slow", "calc sums"]), "a - b 300, a + b 300 -p calc -f sums");
-        assert_eq!(runs(vec!["calc "]), "a - b 300, a + b 300 -p calc -f #0, a + b 300 -p calc");
+        assert_eq!(
+            runs(vec!["app slow", "calc sums"]),
+            "a - b 300, a - b 300 -p app -p calc, a + b 300 -p calc -f sums"
+        );
+        let doc = "a - b 300, a - b 300 -p calc -f #0, a - b 300 -p calc, a + b 300 -p calc -f #0, a + b 300 -p calc";
+        assert_eq!(runs(vec!["calc "]), doc);
     }
 
     /// A crash or a hang names no test: it kills unless the tests end so

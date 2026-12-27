@@ -78,7 +78,7 @@ fn tested(path: &Path, args: &[OsString], mut go: impl FnMut(&[OsString]) -> Res
                 without(&mut args, "-failfast", 1);
                 left
             }
-            // Each alone, until one passes: one that ends the test program hides no other.
+            // Each alone, unmutated until one passes: one that ends the test program hides no other.
             Tests::Only(these) => {
                 without(&mut args, "-run", 2);
                 let mut alone = Ran::default();
@@ -86,9 +86,12 @@ fn tested(path: &Path, args: &[OsString], mut go: impl FnMut(&[OsString]) -> Res
                     alone.exit = run(&args, &only("-run", &[t]))?.exit;
                     if alone.exit == 0 {
                         alone.passed.insert(t.clone());
-                        break;
+                        if code == Code::Unmutated {
+                            break;
+                        }
+                    } else {
+                        alone.failed.insert(t.clone());
                     }
-                    alone.failed.insert(t.clone());
                 }
                 return Ok(alone);
             }
@@ -96,7 +99,7 @@ fn tested(path: &Path, args: &[OsString], mut go: impl FnMut(&[OsString]) -> Res
         let here: Vec<&Test> = left.iter().filter(|t| packages.contains(t.binary.as_str())).collect();
         run(&args, &if here.is_empty() { vec![] } else { only("-skip", &here) })
     });
-    Ok(judged?.0)
+    Ok(judged?.0.exit)
 }
 
 /// Takes `flag` out of `args`, `len` arguments long with its value.
@@ -203,15 +206,18 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let runs = [
                 (FIRST, 1, bad),
+                ("-run ^(A)$ -overlay o -failfast", 1, bad),
                 ("-run ^(A)$ -failfast", 1, bad),
                 ("-skip ^(A)$ -overlay o -run ^(A|B|C)$", 1, "pass:B fail:C"),
+                ("-run ^(C)$ -overlay o -failfast", 1, "fail:C"),
                 ("-run ^(C)$ -failfast", 0, "pass:C"),
             ];
             assert_eq!(test(dir.path(), "a", &runs), 1);
             let skips = "-skip ^(A)$ -overlay o -failfast -run ^(A|B|C)$";
             assert_eq!(test(dir.path(), "a", &[(skips, 0, "pass:B pass:C")]), 0);
             assert_eq!(failing_unmutated(dir.path()), ["m/a::A"]);
-            assert_eq!(test(dir.path(), "b", &[(FIRST, 1, bad), ("-run ^(A)$ -failfast", 0, "pass:A")]), 1);
+            let again = ("-run ^(A)$ -overlay o -failfast", 1, bad);
+            assert_eq!(test(dir.path(), "b", &[(FIRST, 1, bad), again, ("-run ^(A)$ -failfast", 0, "pass:A")]), 1);
             let args = ["test", OVERLAY, "o", "-failfast", "./..."].map(OsString::from);
             let mut made = vec![];
             let exit = tested(&dir.path().join("plan.json"), &args, |args| {
@@ -227,12 +233,31 @@ mod tests {
         }
     }
 
+    /// Of tests that fail together, each is run again alone on the mutant,
+    /// and one that then passes kills none.
+    #[test]
+    fn a_go_test_that_fails_once_on_a_mutant_does_not_kill_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let runs = [
+            (FIRST, 1, "fail:A fail:B"),
+            ("-run ^(A)$ -overlay o -failfast", 0, "pass:A"),
+            ("-run ^(B)$ -overlay o -failfast", 0, "pass:B"),
+            ("-skip ^(A|B)$ -overlay o -run ^(A|B|C)$", 0, "pass:C"),
+        ];
+        assert_eq!(test(dir.path(), "a", &runs), 0);
+        assert_eq!(super::super::failed_once(dir.path()), ["m/a::A", "m/a::B"]);
+        assert_eq!(failing_unmutated(dir.path()), [""; 0]);
+    }
+
     /// Of tests that fail together, each is asked alone until one passes.
     #[test]
     fn a_test_that_ends_the_program_unmutated_hides_no_other() {
         let dir = tempfile::tempdir().unwrap();
         let runs = [
             (FIRST, 1, "fail:A fail:B fail:C"),
+            ("-run ^(A)$ -overlay o -failfast", 1, "fail:A"),
+            ("-run ^(B)$ -overlay o -failfast", 1, "run:B"),
+            ("-run ^(C)$ -overlay o -failfast", 1, "fail:C"),
             ("-run ^(A)$ -failfast", 1, "fail:A"),
             ("-run ^(B)$ -failfast", 1, "run:B"),
             ("-run ^(C)$ -failfast", 0, "pass:C"),

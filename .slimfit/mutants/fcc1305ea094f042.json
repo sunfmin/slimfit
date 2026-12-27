@@ -1,0 +1,34 @@
+{
+  "tree": "d9fa3d2e13bacd2423c34edc0fd8493dad2a520d+d1fba762150c532c",
+  "picker": "codex:01a2b517-b3fd-77a3-b36b-44e99083a904:default",
+  "author": "claude-code:1b4940ef-a1cb-5d24-bde0-996dbf968764:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/select/moon.rs:149:34: replace && with || in tested",
+        "why": "A package rerun could overwrite the original mutant output while leaving the asserted failure names unchanged.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/select/unmutated.rs:139:37: replace & with | in judge",
+        "why": "Previously cached passing tests could be credited for a later mutant they never failed on, even when its exit remains correct.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/select/unmutated.rs:125:44: replace & with ^ in judge",
+        "why": "A package rerun that also passes unrelated tests could corrupt failed_once attribution beyond the original failures.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/slimfit-service/src/select/go.rs:89:33: replace == with != in tested",
+        "why": "Stopping at the first passing mutant rerun could hide a later repeatable failure when flaky and genuine failures occur together.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 74
+}
