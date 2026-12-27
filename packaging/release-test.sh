@@ -13,7 +13,7 @@
 # description, and one the tap does not take is refused before anything is
 # built; the formula says `# audience: agent` and `# agent-when:` the skill's
 # description exactly when the skill is here, and refuses a description that
-# does not begin with `Use when`.
+# does not begin with `Use when` or is longer than 150 characters.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../run-tmp.sh"
@@ -169,6 +169,15 @@ cp skills/slimfit/SKILL.md "$t/SKILL.good"
 printf -- '---\nname: slimfit\ndescription: Keeps a codebase small\n---\n' >skills/slimfit/SKILL.md
 if run_build; then fail "build takes a skill whose description does not begin with 'Use when'"; fi
 grep -q 'does not begin with `Use when`' "$t/out" || fail "build does not say the skill's description lacks 'Use when'"
+# Count the folded description as it appears in the formula, including the space.
+tail_text=$(printf '%0141d' 0)
+printf -- '---\nname: slimfit\ndescription: >\n  Use when\n  %s\n---\n' "$tail_text" >skills/slimfit/SKILL.md
+run_build || fail "build refuses a 150-character skill description"
+[ "$(sed -n 3p "$t/built/slimfit.rb")" = "  # agent-when: Use when $tail_text" ] || fail "the formula lost the folded description"
+printf -- '---\nname: slimfit\ndescription: "Use when %sx"\n---\n' "$tail_text" >skills/slimfit/SKILL.md
+if CARGO_CALLS="$t/skill.calls" run_build; then fail "build takes a 151-character skill description"; fi
+grep -q '151 characters, over 150' "$t/out" || fail "build does not name the description limit"
+[ ! -s "$t/skill.calls" ] || fail "build ran cargo before refusing a long skill description"
 cp "$t/SKILL.good" skills/slimfit/SKILL.md
 mv skills skills.away
 run_build || fail "build fails without the skill"

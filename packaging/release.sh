@@ -65,7 +65,7 @@
 # formula's first lines in its class are `# audience: agent`, then
 # `# agent-when: <the skill's description>`, exactly when
 # skills/slimfit/SKILL.md is here: the owner's global CLAUDE.md lists the tool.
-# Build refuses a skill whose description does not begin with `Use when`.
+# A skill description must begin with `Use when` and fit in 150 characters.
 #
 # DIST names another directory than dist/.
 set -eu
@@ -141,6 +141,11 @@ when() {
         exit 1
         ;;
     esac
+    chars=$(printf '%s' "$when" | wc -m | tr -d ' ')
+    [ "$chars" -le 150 ] || {
+        echo "release: $SKILL's description is $chars characters, over 150" >&2
+        exit 1
+    }
 }
 
 # build <release or empty> <outdir>: the universal binary and the formula in
