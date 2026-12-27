@@ -659,7 +659,7 @@ fn mutate(run: &Run, resolver: &Resolver, command: &str, env: &[(String, std::ff
     for m in &mut mutants {
         m.file = resolver.resolve(&m.file).unwrap_or_else(|| m.file.clone());
         // cargo-mutants names no test: the shim does, in the mutant's log.
-        if let Some(log) = m.log.take().filter(|_| m.status == MutantStatus::Killed && m.killed_by.is_empty()) {
+        if let Some(log) = m.log.take() {
             m.killed_by = crate::select::killed_by(&std::fs::read_to_string(at.join(log)).unwrap_or_default());
         }
     }

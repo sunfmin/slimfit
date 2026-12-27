@@ -27,8 +27,8 @@ verdicts took 69s.
 - **A test kills a mutant only if it passes without it, in the same copy.**
   The test run was green in the tree; the copy has no git, nor always the
   gate's environment. Only tests that failed on a mutant run there
-  unmutated, each once per run, after failing on it again: chance kills
-  none. If none can (a setup script fails), the check fails. Not taken:
+  unmutated, each once per run. They must fail on it again first: chance
+  kills none. If none can (a setup script fails), the check fails. Not
   the test run's own binaries: they may start the mutated program.
 - **Each test under its own timeout**, a floor plus a factor of its own
   duration: a hanging mutant costs one test's timeout, and the margin

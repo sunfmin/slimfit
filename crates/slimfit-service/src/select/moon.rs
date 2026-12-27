@@ -290,10 +290,13 @@ mod tests {
     }
 
     /// A test that fails once on a mutant, then passes on it, kills none:
-    /// turtles reads only the one that failed again, or none.
+    /// turtles reads only the one that failed again, or none, and not one
+    /// that fails only beside it the second time.
     #[test]
     fn a_moon_test_that_fails_once_on_a_mutant_does_not_kill_it() {
-        for (again, exit, caught) in [(vec!["calc sums"], 2, vec!["calc_test.mbt::sums"]), (vec![], 0, vec![])] {
+        for (again, exit, caught) in
+            [(vec!["calc sums", "calc late"], 2, vec!["calc_test.mbt::sums"]), (vec![], 0, vec![])]
+        {
             let (t, first) = (Turtles::new(), std::cell::Cell::new(true));
             let (killed, _, output) = t.test("a - b\n", |code| match code {
                 "a + b" => (0, vec![]),

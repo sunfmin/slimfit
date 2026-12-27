@@ -205,6 +205,9 @@ mod tests {
         let (v, runs) = verdict(&mut known, &[], &["b", "d"], &["a", "c"]);
         assert_eq!(runs.join(", "), "Mutated a, Mutated a, Mutated bcd, Mutated bcd, Unmutated bd");
         assert_eq!(v, Verdict { exit: 100, killed_by: set(&["b", "d"]), failed_once: set(&["a", "c"]) });
+        // Known to pass, `b` is not named by a mutant it does not fail on.
+        let (v, _) = verdict(&mut known, &[], &["d"], &[]);
+        assert_eq!(v, Verdict { exit: 100, killed_by: set(&["d"]), failed_once: set(&[]) });
         assert_eq!((known.failed_once, known.failing), (set(&["a", "b", "c"]), set(&[])));
     }
 
