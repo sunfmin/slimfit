@@ -133,20 +133,68 @@ pub fn next(
 }
 
 impl TaskList {
-    /// Notes that `--sample` drew nothing: the sample runs at promotion now.
+    /// Note that `next --sample` drew nothing.
     pub fn sample_moved(&mut self) {
         self.notes.push(SAMPLE_MOVED.into());
     }
 
-    /// Its JSON: every listed task (`all`), or the first and what remains.
-    pub fn answer(self, all: bool) -> Value {
-        let TaskList { tasks, counts, candidates, notes, next } = self;
-        if all {
+    /// Both formats use the same capped list and the same first task.
+    pub fn answer(self, all: bool, plan: bool) -> Value {
+        let TaskList { mut tasks, counts, candidates, notes, next } = self;
+        if !all {
+            tasks.truncate(1);
+        }
+        if plan {
+            Value::String(ringmaster_plan(&tasks))
+        } else if all {
             json!({ "tasks": tasks, "counts": counts, "candidates": candidates, "notes": notes, "next": next })
         } else {
             json!({ "task": tasks.first(), "remaining": counts, "candidates": candidates, "notes": notes, "next": next })
         }
     }
+}
+
+/// Only the director queues the plan. Failures come first in the list, so
+/// later tasks can wait for their fixes without serialising independent work.
+fn ringmaster_plan(tasks: &[Task]) -> String {
+    use std::fmt::Write;
+    let mut plan = String::new();
+    let mut failures = Vec::new();
+    for (i, task) in tasks.iter().enumerate() {
+        let kind = json!(task.kind);
+        let kind = kind.as_str().expect("a task kind is a word");
+        let name = format!("slimfit-{kind}-{}", i + 1);
+        if i > 0 {
+            plan.push('\n');
+        }
+        writeln!(plan, "=== {name}").unwrap();
+        // Header lists cannot quote a comma or line break. Keep such paths
+        // in the body as JSON so no file name can introduce another task.
+        let header = task.files.iter().all(|f| !f.is_empty() && f.trim() == f && !f.contains([',', '\n', '\r']));
+        if header && !task.files.is_empty() {
+            writeln!(plan, "files: {}", task.files.join(", ")).unwrap();
+        }
+        if task.kind == TaskKind::FailingTest {
+            failures.push(name);
+        } else if !failures.is_empty() {
+            writeln!(plan, "after: {}", failures.join(", ")).unwrap();
+        }
+        writeln!(plan, "kind: {kind}\n").unwrap();
+        writeln!(plan, "Read `slimfit next --help` and `slimfit help gate` first.").unwrap();
+        writeln!(plan, "Suite {}. {}", json!(task.suite), task.summary.replace(['\n', '\r'], " ")).unwrap();
+        if !header {
+            writeln!(plan, "Files {}", json!(task.files)).unwrap();
+        }
+        writeln!(plan, "Evidence {}", task.evidence).unwrap();
+        writeln!(plan, "{}", task.steps.replace(['\n', '\r'], " ")).unwrap();
+        writeln!(
+            plan,
+            "Run the tests for your edits. Report the result with `ringmaster done`. The director runs `{}` in the gate.",
+            task.accept
+        )
+        .unwrap();
+    }
+    plan
 }
 
 fn all(repo: &Path, tree: &Tree, cfg: &Config, m: &Measurement, base: &Baseline) -> Result<Vec<Task>> {
@@ -218,13 +266,10 @@ fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&crate::lan
                 suite,
                 files: files.into_iter().collect(),
                 evidence,
-                steps: "Do not pick yourself: you wrote the change, so you would pick what your tests already hold. \
-                     Ask a second agent, giving it only the goal (`slimfit help picker`), the change's diff and \
-                     the listing (`removed_tests`, `candidates` and, grouped past the budget, `functions` and `left_out`: what \
-                     `slimfit check --mutants` lists); in factorium, as `slimfit help factorium` \
-                     says. It answers picks sized to the diff, spread over the files and functions of the change, each with a why, or why none is worth one. Run its picks at \
-                     background priority: `factorium worker exclusive --background -- slimfit check --mutants \
-                     <name>... --why <why>...` (outside factorium, `nice -n 19 slimfit check ...`). A survivor: assert \
+                steps: "Have the director use `ringmaster start` for a second agent to pick. Give it only the goal (`slimfit help picker`), \
+                     the diff and the listing from `slimfit check --mutants` (`removed_tests`, `candidates` and, when grouped, \
+                     `functions` and `left_out`). It sizes the picks to the diff and explains each, or why none is worth running. \
+                     Run its picks with `nice -n 19 slimfit check --mutants <name>... --why <why>...`. For a survivor, assert \
                      what it changes with a fast test through the interface, or simplify the code; if it changes \
                      nothing observable, `slimfit ratchet --loosen survived_mutants --reason \"<why>\"`; one on a removed \
                      test's line (`removed`, indexes into `removed_tests`) is a test removed too many: put it back, or assert what it \
@@ -264,10 +309,7 @@ fn justify_growth(h: &crate::landing::Held, allowance: u64) -> Option<Task> {
             "from": h.from,
             "grown": files.iter().map(|(f, n)| json!({ "file": f, "lines": n })).collect::<Vec<_>>(),
         }),
-        steps: format!(
-            "Do not judge it yourself: you wrote the change, so you would find it all needed. So {}.",
-            crate::growth::JUSTIFY_GROWTH
-        ),
+        steps: crate::growth::JUSTIFY_GROWTH.into(),
         accept: TaskKind::JustifyGrowth.accept().into(),
     })
 }
@@ -460,13 +502,13 @@ fn redundant(s: &SuiteMeasurement, kept: &[Kept]) -> Vec<Task> {
                         so `test` is not proposed again until its text changes. \
                         Decide every candidate first, then record every KEEP of the file in one call, before changing a test: \
                         `slimfit keep <test>... --reason \"<why>\"...` (one `--reason` per test, in order). The tree is the one this task was measured on, \
-                        so it reads the cached measurement and runs no test: run it directly, not through `factorium worker exclusive` (only a tree changed \
-                        since the measurement makes it measure, and its answer's `measurement` says which it did). \
+                        so it reads the cached measurement and runs no test. On a changed tree it measures again. \
+                        Its `measurement` field tells you which it did. \
                         Then, in this order, measuring the whole suite only where it says: change the tests; run the changed file's \
                         tests with the project's own test command (plain and fast, not slimfit); a delete or a merge removes a test, \
                         so the change owes picks over the lines it ran, run against the tests left (a `pick-mutants` task): a survivor \
-                        is a test removed too many: put it back, or assert what it changes in the merged test; `slimfit ratchet`; \
-                        commit; the gate. The gate's `slimfit check` verdict is the accept: no test fails, no `new_spans` (a line the \
+                        is a test removed too many: put it back, or assert what it changes in the merged test. Run `slimfit ratchet` \
+                        and `slimfit record-mutants`, then commit before the gate. The gate's `slimfit check` verdict is the accept: no test fails, no `new_spans` (a line the \
                         change left uncovered), and after a merge `test_seconds` falls. Do not run a separate `slimfit check` before \
                         the gate: the gate repeats it. The ratchet comes before the gate, so the gate's tree is the one that lands. \
                         Where no gate runs `slimfit check`, run it once yourself, after the commit."
@@ -874,10 +916,9 @@ pub fn sampled(s: &crate::measure::sample::Sampled) -> Vec<Task> {
     out
 }
 
-/// What `next --sample` notes: it draws nothing, the sample runs at promotion.
-pub const SAMPLE_MOVED: &str = "`--sample` draws nothing here: the sample runs at promotion, over its range \
-     (`slimfit check --sample <N> --target <mutants_target>`), and a repo without `[check] mutants_target` has none \
-     (see `slimfit help sample`)";
+/// What `next --sample` notes about sampling.
+pub const SAMPLE_MOVED: &str = "`--sample` draws nothing here. With `[check] mutants_target` set, use \
+     `slimfit check --sample <N> --target <mutants_target>` (see `slimfit help sample`).";
 
 /// The suite that counts `path` (relative to the repo) as an existing
 /// source file, the first of several, with its prod lines.
@@ -946,6 +987,28 @@ fn deepen(repo: &Path, st: &SuiteTree, kept: &[KeptFile]) -> Vec<Task> {
 mod t {
     use super::*;
     use crate::model::{Metrics, TestCase};
+
+    #[test]
+    fn a_plan_keeps_names_and_headers_separate_from_the_evidence() {
+        let failure = Task {
+            suite: "rust\n=== extra".into(),
+            summary: "bad\n=== extra".into(),
+            evidence: json!({"test": "fails\n=== extra"}),
+            ..Task::example()
+        };
+        let task = Task {
+            kind: TaskKind::Uncovered,
+            files: vec!["a,b.rs".into(), "c\n=== extra".into()],
+            steps: "check\n=== extra".into(),
+            ..Task::example()
+        };
+        let plan = ringmaster_plan(&[failure.clone(), failure, task]);
+        let names: Vec<_> = plan.lines().filter_map(|l| l.strip_prefix("=== ")).collect();
+        assert_eq!(names, ["slimfit-failing-test-1", "slimfit-failing-test-2", "slimfit-uncovered-3"]);
+        assert_eq!(plan.matches("after: ").count(), 1);
+        assert!(plan.contains("after: slimfit-failing-test-1, slimfit-failing-test-2\nkind: uncovered\n\n"));
+        assert!(!plan.contains("files: ") && plan.contains(r#"Files ["a,b.rs","c\n=== extra"]"#), "{plan}");
+    }
 
     #[test]
     fn cap_keeps_the_first_few_of_each_kind_in_each_suite() {
@@ -1336,7 +1399,7 @@ mod t {
     /// A task is a test file with every candidate in it, slowest first, and
     /// the files whose candidates would save most come first: three in one
     /// file and one in another make two tasks, the first holding three.
-    /// The steps and `slimfit help factorium` give one order:
+    /// The steps and `slimfit help gate` give one order:
     /// the tests, the file's own run, `slimfit ratchet`, the commit, then the
     /// gate, whose `slimfit check` verdict is the accept, with no
     /// separate `slimfit check` before it.
@@ -1347,11 +1410,18 @@ mod t {
                 .map(|(n, secs, ls)| (n, secs, ls.collect())),
         );
         let steps = redundant(&s, &[])[0].steps.clone();
-        let help = include_str!("../../../src/help/factorium.md");
+        let help = include_str!("../../../src/help/gate.md");
         let help = &help[help.find("`redundant-test` task").unwrap()..];
         for text in [steps.as_str(), help] {
             let at = |p: &str| text.find(p).unwrap_or_else(|| panic!("no {p:?} in {text}"));
-            let order = ["change the tests", "changed file's tests", "`slimfit ratchet`", "commit", "gate"];
+            let order = [
+                "change the tests",
+                "changed file's tests",
+                "`slimfit ratchet`",
+                "`slimfit record-mutants`",
+                "commit",
+                "gate",
+            ];
             // Each after the one before it.
             order.iter().fold(0, |from, p| {
                 from + text[from..].find(p).unwrap_or_else(|| panic!("no {p:?} after {:?} in {text}", &text[..from]))
@@ -1633,7 +1703,7 @@ mod t {
         let cfg = Config::default();
         let next = |with_mutants| {
             let m = Measurement { tree: String::new(), with_mutants, suites: vec![] };
-            let a = super::next(repo, &tree, &cfg, &m, &Baseline::default(), None).unwrap().answer(false);
+            let a = super::next(repo, &tree, &cfg, &m, &Baseline::default(), None).unwrap().answer(false, false);
             assert!(a["task"].is_null(), "{a:#}");
             a["next"].as_str().unwrap().to_string()
         };

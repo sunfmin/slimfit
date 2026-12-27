@@ -131,7 +131,7 @@ pub fn grown(repo: &Path, cfg: &Config, tree: &Tree, l: &Landing) -> Result<BTre
 }
 
 /// What clears `unrecorded_growth`: the rule of every change past the allowance.
-pub const JUSTIFY_GROWTH: &str = "first cut what you can yourself; then ask a second agent, never yourself, \
+pub const JUSTIFY_GROWTH: &str = "Cut what you can. Have the director use `ringmaster start` for a second agent, \
      giving it only the goal (`slimfit help reviewer`) and the change's diff (`git diff <landing.from>`); when it \
      answers as-is, `slimfit record-growth --serves \"<the issue>\" --considered \"<the code you weighed reusing or \
      deleting>\" --as-is \"<its why>\" --reviewer <its id> --author <yours>`; when it names cuts, make them (if the \

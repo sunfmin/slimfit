@@ -4,7 +4,7 @@ Keep a codebase small and its tests few, fast and strong.
 
 slimfit is made for AI coding agents: the agent changes code, slimfit measures each change and only lets the numbers get better.
 
-The manual is `slimfit --help`, and it is the only copy: read it before adopting slimfit on a repo. It says how mutants are picked and recorded, and how growth is held.
+The manual is `slimfit --help`, and it is the only copy: read it before adopting slimfit on a repo. It says how mutants are picked and recorded, and how growth is held. See `slimfit help gate` for setup and `slimfit next --help` for handing tasks to a ringmaster crew.
 
 ## Install
 
@@ -45,8 +45,8 @@ Each language is a preset (`crates/slimfit-service/src/preset.rs`): the tools it
 
 ## Develop
 
-- `./gate.sh`: the fast gate. Its tests run every preset end to end against stand-ins for the tools (`tests/standins.rs`, `examples/standin/`), so they need no toolchain but Rust.
-- `packaging/release.sh`: builds the universal macOS package alongside the tap’s Linux and Windows jobs (ADR 0013, 0022). The gate runs its `check`, `cargo check -p slimfit --all-features --locked` for each macOS target, its `dry` build, and `packaging/release-test.sh`.
+- The director runs `./gate.sh` once and pushes the default branch when it passes. Its tests run every preset end to end against stand-ins for the tools (`tests/standins.rs`, `examples/standin/`), so they need no toolchain but Rust.
+- Only when the owner requests a release, run `packaging/release.sh cut vX.Y.Z`. It builds the universal macOS package and dispatches the `sunfmin/homebrew-tap` workflow for publication alongside the Linux and Windows jobs (ADR 0013, 0022). The gate runs its `check`, `cargo check -p slimfit --all-features --locked` for each macOS target, its `dry` build, and `packaging/release-test.sh`.
 - `./verify.sh`: Flux checks every function of the pure crates under `crates/` (`[package.metadata.flux]`), as the gate does with `--gate`; it needs Homebrew's `sunfmin/tap/flux-toolchain`.
 - `./e2e.sh [rust|go|typescript|kotlin|swift|python|moonbit]...`: the real toolchains end to end, in no gate; `E2E_MUTANTS=1` adds Rust's mutants.
 

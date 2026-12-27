@@ -1,6 +1,6 @@
-//! An unbiased sample of the mutants of a promotion's range, out of the
-//! loop (ADR 0011): the agent that makes a change picks its mutants, so the
-//! picks may lean toward what its tests already hold. The sample is drawn at
+//! An unbiased sample of the mutants in a range of commits, out of the
+//! loop (ADR 0011). The picker's choices may lean toward what the tests
+//! already hold. The sample is drawn at
 //! random from the same changes, seeded by the tip it is drawn at, and run
 //! as picks run; `report` sets its survival beside the picks'. No bound
 //! holds it: `check --sample` runs it, `ratchet` records it.
@@ -157,21 +157,18 @@ fn draw(pool: &[(String, Candidate)], out: &Excluded, tip: &str) -> Vec<(String,
     order
 }
 
-/// Refuses a sample drawn over anything but a promotion's range: a repo
-/// without `[check] mutants_target` has none, and it is taken against it,
-/// or against its base once the promotion has moved `mutants_target` past
-/// it: any `--target` HEAD holds, as the picks take it.
-pub fn refuse_outside_promotion(repo: &Path, check: &crate::config::CheckConfig, target: Option<&str>) -> Result<()> {
+/// A sample requires a configured base branch. If the branch has moved
+/// past the range's base, the caller can name a commit HEAD already holds.
+pub fn check_target(repo: &Path, check: &crate::config::CheckConfig, target: Option<&str>) -> Result<()> {
     let Some(base) = &check.mutants_target else {
         return Err(crate::fault::fault(
             "--sample in a repo without [check] mutants_target",
-            "the sample runs at a promotion, over its range: a repo that wants it sets `mutants_target` under [check] \
-             in slimfit.toml (in factorium, `origin/main`); otherwise run `slimfit check` without `--sample`",
+            "set `mutants_target` under [check] in slimfit.toml to sample a range (see `slimfit help sample`), \
+             or run `slimfit check` without `--sample`",
         ));
     };
     let fix = format!(
-        "draw it over the promotion's range: `slimfit check --sample <N> --target {base}`, or `--target <its base>` \
-         once the promotion has moved {base} past it"
+        "use `slimfit check --sample <N> --target {base}`, or `--target <base commit>` if {base} has moved past it"
     );
     match target {
         None => Err(crate::fault::fault(format!("--sample without `--target {base}`"), fix)),
@@ -263,8 +260,8 @@ pub fn cached(repo: &Path, tree: &landing::Tree, cfg: &Config) -> Result<Option<
     Ok(Some(s).filter(|s| s.from == l.from))
 }
 
-/// Draws `n` viable mutants of the change `tree` is taken against (a
-/// promotion's range, `--target`), none that [`Excluded`] holds, and runs
+/// Draws `n` viable mutants of the range named by `--target`,
+/// none that [`Excluded`] holds, and runs
 /// them as picks run, each with its function's tests, on `m`, this tree's
 /// test run. A drawn mutant that does not build
 /// is replaced by the next in the draw, among `n` × [`DRAWN`] run at once.

@@ -212,14 +212,14 @@ impl Listing<'_> {
         let then = if none && self.named {
             "no candidate in those functions: name each as a grouped listing's `functions` does, `<file>: <function>`"
         } else if none {
-            "no mutant of the change to pick: when `landing` names source lines or removed tests, a second agent \
-             still says why none is worth one: `slimfit record-mutants --no-mutants \"<its why>\" --picker <its id> --author <yours>`, then \
+            "no mutant of the change to pick: when `landing` names source lines or removed tests, use `ringmaster start` \
+             for a second agent to say why. Run `slimfit record-mutants --no-mutants \"<its why>\" --picker <its id> --author <yours>`, then \
              commit .slimfit/"
         } else {
-            "ask a second agent to pick, never yourself: give it the goal (`slimfit help picker`), the change's diff and \
-             this listing (`removed_tests`, `candidates`), nothing else; run its picks at background priority: `factorium worker exclusive \
-             --background -- slimfit check --mutants <name>... --why <why>...` (outside factorium, `nice -n 19 \
-             slimfit check ...`), then `slimfit record-mutants --picker <its id> --author <yours>`; or, when it finds \
+            "ask a second agent to pick with `ringmaster start`. Give it only the goal (`slimfit help picker`), the diff \
+             and this listing (`removed_tests`, `candidates`). Run its picks outside the gate with \
+             `nice -n 19 slimfit check --mutants <name>... --why <why>...`, then \
+             `slimfit record-mutants --picker <its id> --author <yours>`. When it finds \
              none worth running, `slimfit record-mutants --no-mutants \"<its why>\" --picker <its id> --author <yours>`"
         };
         match self.functions.is_empty() {
@@ -448,7 +448,8 @@ mod tests {
         let candidates = BTreeMap::from([("rust".to_string(), listed)]);
         let listing = of(&candidates, &BTreeMap::from([("rust".to_string(), tests.clone())]), &[], 0);
         assert!(listing.functions.is_empty());
-        assert!(listing.next().starts_with("ask a second agent to pick"));
+        assert!(listing.next().starts_with("ask a second agent to pick with `ringmaster start`"));
+        assert!(listing.next().contains("nice -n 19 slimfit check --mutants <name>... --why <why>..."));
         let none = |functions: &[String]| of(&candidates, &BTreeMap::new(), functions, 0).next();
         assert!(none(&["src/c.rs: h".to_string()]).starts_with("no candidate in those functions"));
         let empty = BTreeMap::from([("rust".to_string(), vec![])]);

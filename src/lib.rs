@@ -8,6 +8,7 @@ mod version;
 
 pub use cli::{help, read};
 
+use slimfit_core::Answer;
 use std::io::Write;
 use std::process::ExitCode;
 
@@ -18,9 +19,14 @@ agent_help::binary!("slimfit");
 pub fn main(args: impl IntoIterator<Item = std::ffi::OsString>) -> ExitCode {
     let args: Vec<_> = args.into_iter().collect();
     slimfit_service::shim(&args);
+    // Keep faults out of a plan pipe, including when parsing itself fails.
+    let plan = args.get(1).is_some_and(|a| a == "next") && args.iter().any(|a| a == "--plan");
     let answer = read(args).map_or_else(|refused| refused, slimfit_service::handle);
-    let json = serde_json::to_value(&answer).expect("json");
     // A reader that closed early is a quiet end.
-    let _ = writeln!(std::io::stdout().lock(), "{json:#}");
+    let _ = match &answer {
+        Answer::Plan(text) => write!(std::io::stdout().lock(), "{text}"),
+        Answer::Refused { .. } if plan => writeln!(std::io::stderr().lock(), "{:#}", serde_json::json!(answer)),
+        _ => writeln!(std::io::stdout().lock(), "{:#}", serde_json::json!(answer)),
+    };
     answer.exit().into()
 }

@@ -1,10 +1,7 @@
 #!/bin/sh
-# One version of slimfit (ADR 0013): this repo builds it; sunfmin/homebrew-tap's
-# release workflow signs, notarizes and publishes it. factorium.toml's [cut]
-# runs `packaging/release.sh prepare $FACTORIUM_VERSION` as its step and
-# `publish` as its wait, off the host's heavy queue, in one worktree at the
-# base's tip, then factorium tags what they left at HEAD and `brew upgrade`s
-# the formula.
+# Only at the owner's request, run packaging/release.sh cut <vX.Y.Z>.
+# This repo builds slimfit. The release workflow in sunfmin/homebrew-tap
+# signs, notarizes and publishes it (ADR 0013).
 #
 #   release.sh build <vX.Y.Z> <outdir>
 #                             build aarch64 and x86_64 with the tag's version
@@ -31,18 +28,16 @@
 #                             having failed, is dispatched again until then,
 #                             and a run still unfinished when the cut fails is
 #                             cancelled.
-#                             Any other red run fails the cut. It exits 75, for
-#                             factorium to cut again by itself, when the limit
-#                             is up and all it lacked was a runner: the last run
-#                             failed so, or still waits for one with every job
-#                             that had one green, or goes on with no job failed
-#                             or cancelled after a run that lacked one; no
-#                             other failure exits so. Then what the tap
-#                             published is checked: its formula says the
-#                             version, the archive it names is at its sha256,
-#                             and `signed` takes the binary in it. On TERM it
-#                             leaves the tag and the run both while that run
-#                             goes on or is green, else takes the tag away.
+#                             Any other red run fails the cut. Exit 75 means
+#                             the limit is up and all it lacked was a runner.
+#                             The last run either failed for lack of a runner,
+#                             is waiting for one with all finished jobs green,
+#                             or is still running without failures or cancellations
+#                             after an earlier run lacked a runner. Then check
+#                             the version in the published formula, the archive
+#                             against its sha256, and the binary with `signed`.
+#                             On TERM keep the tag for an active or successful
+#                             run. Otherwise remove the temporary tag.
 #                             Publishes nothing from this host
 #   release.sh cut <vX.Y.Z>   prepare, then publish, the limit counted from the
 #                             cut's start: a release by hand
@@ -77,8 +72,7 @@ REPO=https://github.com/sunfmin/slimfit
 TAP=sunfmin/homebrew-tap
 TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 DIST=${DIST:-dist}
-# EX_TEMPFAIL, how a cut tells factorium its release host had no room
-# (`factorium help factorium-toml`, [cut]).
+# EX_TEMPFAIL indicates that GitHub had no runner before the deadline.
 NO_ROOM=75
 
 usage() {
@@ -286,12 +280,8 @@ finish() {
     [ -z "$pushed" ] || git push --quiet origin ":refs/tags/$tag"
 }
 
-# stopped, on TERM, which factorium sends as the wait's limit is up or its
-# daemon stops, KILL 2s later: too short to cancel a run and take its tag away.
-# So a run that goes on, or is green, is left with its tag, and factorium waits
-# for the version the tag names. With no such run, or one asked for that GitHub
-# has not answered, which 2s cannot look for, the tag alone is taken away
-# (finish).
+# On TERM, leave an active or successful run with its tag. Otherwise
+# finish removes the tag we pushed, even if dispatch has yet to answer.
 stopped() {
     trap '' TERM
     case "$state_of_run" in
@@ -304,10 +294,9 @@ stopped() {
     exit 143
 }
 
-# push_tag <tag>: origin has <tag> on HEAD. factorium's own tag step tags
-# HEAD after the cut and fails on a tag origin already holds, so a tag this
-# cut pushed is taken away again when the cut ends (finish). $pushed is set
-# before the push, as TERM may come as it ends.
+# Ensure the tag on origin names HEAD. Only the temporary tag we push
+# is removed by finish. Set $pushed before pushing as TERM may arrive
+# just as the push ends.
 push_tag() {
     head=$(git rev-parse HEAD)
     # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
@@ -409,10 +398,8 @@ prepare() {
     echo "release: slimfit $tag is prepared: packaging/release.sh publish $tag tags and publishes it"
 }
 
-# publish: the tag, the tap's run on it, and what that published. It exits
-# NO_ROOM when the limit is up and all that was missing is a runner: factorium
-# then cuts again by itself and tells nobody until its `cut_room_bound`. So
-# nothing that someone must mend, or that someone did, may exit so.
+# Publish and check what the tap released. Reserve NO_ROOM for a timeout
+# due solely to runner availability.
 publish() {
     [ "$(cat "$DIST/prepared" 2>/dev/null)" = "$tag $(git rev-parse HEAD)" ] || {
         echo "release: slimfit $tag is not prepared at this commit: packaging/release.sh prepare $tag" >&2

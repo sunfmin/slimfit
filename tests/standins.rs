@@ -302,9 +302,8 @@ impl Sample {
         self.slimfit_with(args, &[])
     }
 
-    /// [`Sample::slimfit`], with `env` set too.
-    fn slimfit_with(&self, args: &[&str], env: &[(&str, &str)]) -> (i32, Value, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_slimfit"))
+    fn output(&self, args: &[&str], env: &[(&str, &str)]) -> std::process::Output {
+        Command::new(env!("CARGO_BIN_EXE_slimfit"))
             .args(args)
             .current_dir(&self.repo)
             .env("PATH", &self.bin)
@@ -320,7 +319,12 @@ impl Sample {
             .env("SLIMFIT_MUTANT", "1")
             .envs(env.iter().copied())
             .output()
-            .unwrap();
+            .unwrap()
+    }
+
+    /// [`Sample::slimfit`], with `env` set too.
+    fn slimfit_with(&self, args: &[&str], env: &[(&str, &str)]) -> (i32, Value, String) {
+        let out = self.output(args, env);
         let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
         let json = serde_json::from_slice(&out.stdout)
             .unwrap_or_else(|e| panic!("slimfit {args:?}: {e}; stdout {:?}; stderr {stderr}", out.stdout));
@@ -404,6 +408,50 @@ impl Sample {
     }
 }
 
+/// Check the plan as text. Consuming it with ringmaster would start workers.
+#[test]
+fn next_plan_prints_the_selected_tasks_and_nothing_else() {
+    let s = Sample::new(&RUST);
+    let plan = |args: &[&str]| {
+        let out = s.output(&[&["next", "--plan"][..], args].concat(), &[]);
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    for args in [&["next", "--plan"][..], &["next", "--plan", "--kind", "unknown"]] {
+        let out = s.output(args, &[]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty() && String::from_utf8_lossy(&out.stderr).contains("\"error\""), "{out:?}");
+    }
+    s.ok(&["init"]);
+    s.take();
+    let next = s.ok(&["next", "--all"]);
+    let tasks = next["tasks"].as_array().unwrap();
+    assert!(tasks.len() > 1, "{next:#}");
+    let all = plan(&["--all"]);
+    let blocks: Vec<_> = all.strip_prefix("=== ").unwrap().split("\n\n=== ").collect();
+    assert_eq!(blocks.len(), tasks.len(), "{all}");
+    for (i, (block, task)) in blocks.iter().zip(tasks).enumerate() {
+        let (header, body) = block.split_once("\n\n").unwrap();
+        let kind = task["kind"].as_str().unwrap();
+        let mut expected = format!("slimfit-{kind}-{}", i + 1);
+        let files: Vec<_> = task["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap()).collect();
+        if !files.is_empty() {
+            expected += &format!("\nfiles: {}", files.join(", "));
+        }
+        assert_eq!(header, format!("{expected}\nkind: {kind}"));
+        assert!(body.starts_with("Read `slimfit next --help`"));
+        for key in ["suite", "summary", "steps", "accept"] {
+            assert!(body.contains(task[key].as_str().unwrap()), "{key} missing in {body}");
+        }
+        assert!(body.contains(&task["evidence"].to_string()), "{body}");
+    }
+    assert_eq!(plan(&[]), format!("=== {}\n", blocks[0]));
+    let filtered = plan(&["--kind", "redundant-test"]);
+    assert!(filtered.starts_with("=== slimfit-redundant-test-1\n"), "{filtered}");
+    assert!(plan(&["--all", "--kind", "failing-test"]).is_empty());
+    assert!(s.take().is_empty(), "formatting a plan reuses the measurement");
+}
+
 /// Every sample in turn, in one test: one process. A freshly built binary's
 /// first run waits while macOS checks it (0.17-0.34s at load ~20), and every
 /// process that runs it meanwhile waits too; a test per sample, all started
@@ -442,7 +490,6 @@ fn every_preset_through_its_standins() {
         faults_reach_the_agent(&s, lang);
     }
     a_suite_that_cannot_pick_is_left_out();
-    a_stacked_landing_holds_its_own_change();
     moonbit_kills_no_mutant_by_a_test_that_fails_unmutated();
     go_kills_no_mutant_by_a_test_that_fails_unmutated();
     moonbit_test_args();
@@ -594,10 +641,9 @@ fn a_suite_that_cannot_pick_is_left_out() {
     assert!(!steps.iter().any(|t| t == TYPESCRIPT.mutants_step), "{steps:?}");
 }
 
-/// Two landings merged one on the other over proving, as factorium gates
-/// them at once: the lower adds 33 source lines and carries its records, the
-/// upper adds 26. Told the lower merge, `check` holds the upper to its own
-/// lines and records; a target named wins, and a commit not there is refused.
+/// Two changes add 33 and 26 lines. Only an explicit target of the
+/// first merge should exclude the lower change and its records.
+#[test]
 fn a_stacked_landing_holds_its_own_change() {
     const ONTO: &str = "FACTORIUM_MERGED_ONTO";
     let s = Sample::new(&GO);
@@ -608,17 +654,15 @@ fn a_stacked_landing_holds_its_own_change() {
     std::fs::write(s.repo.join("slimfit.toml"), &toml).unwrap();
     git(&s.repo, &["add", "-A"]);
     git(&s.repo, &["commit", "-qm", "adopt"]);
-    for r in ["main", "proving"] {
-        git(&s.repo, &["update-ref", &format!("refs/remotes/origin/{r}"), "HEAD"]);
-    }
+    git(&s.repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     let write = |path: &str, text: &str| {
         let path = s.repo.join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     };
-    git(&s.repo, &["tag", "tip"]);
+    git(&s.repo, &["update-ref", "refs/remotes/origin/tip", "HEAD"]);
     for (name, lines) in [("lower", 33), ("upper", 26)] {
-        git(&s.repo, &["checkout", "-qb", name, "origin/proving"]);
+        git(&s.repo, &["checkout", "-qb", name, "origin/main"]);
         let vars: String = (1..lines).map(|i| format!("var {name}{i} = {i}\n")).collect();
         write(&format!("{name}.go"), &format!("package calc\n{vars}"));
         if name == "lower" {
@@ -628,38 +672,40 @@ fn a_stacked_landing_holds_its_own_change() {
         }
         git(&s.repo, &["add", "-A"]);
         git(&s.repo, &["commit", "-qm", name]);
-        git(&s.repo, &["checkout", "-q", "--detach", "tip"]);
+        git(&s.repo, &["checkout", "-q", "--detach", "origin/tip"]);
         git(&s.repo, &["merge", "-q", "--no-ff", "--no-edit", name]);
-        git(&s.repo, &["tag", "-f", "tip"]);
+        git(&s.repo, &["update-ref", "refs/remotes/origin/tip", "HEAD"]);
     }
     // What the upper was merged onto: the lower's merge.
     let onto = std::fs::read_to_string(s.repo.join(".git/ORIG_HEAD")).unwrap();
-    let onto = [(ONTO, onto.trim())];
-    let none = [(ONTO, "0123456789012345678901234567890123456789")];
+    let target = ["--target", onto.trim()];
+    let stale = [(ONTO, onto.trim())];
+    let missing = "0123456789012345678901234567890123456789";
     let growth = |args: &[&str], env: &[(&str, &str)]| {
         let (code, json, stderr) = s.slimfit_with(&[&["check", "--growth"], args].concat(), env);
         assert_eq!(code, 0, "{json:#}\n{stderr}");
         (json["growth"].as_i64().unwrap(), json["owed"].as_bool().unwrap(), json["landing"].clone())
     };
-    let (lines, owed, l) = growth(&[], &onto);
+    let (lines, owed, l) = growth(&target, &[]);
     assert_eq!((lines, owed), (26, false), "{l:#}");
-    assert_eq!((&l["target"], &l["from"]), (&json!("origin/proving"), &json!(onto[0].1)));
+    assert_eq!((&l["target"], &l["from"]), (&json!(target[1]), &json!(target[1])));
     assert_eq!((&l["records"], &l["growth_records"]), (&json!([]), &json!([])));
     assert_eq!(growth(&[], &[]).0, 59);
-    assert_eq!(growth(&["--target", "origin/main"], &none).0, 59, "a target named wins");
+    assert_eq!(growth(&[], &stale).0, 59, "an old environment variable cannot narrow the check");
+    assert_eq!(growth(&["--target", "origin/main"], &[(ONTO, missing)]).0, 59);
 
     // Past its allowance, the upper owes both records: the lower's are not its.
     write("slimfit.toml", &toml.replace("growth_allowance = 50", "growth_allowance = 20"));
-    let owes = |env: &[(&str, &str)]| -> Vec<String> {
-        let (_, json, stderr) = s.slimfit_with(&["check"], env);
+    let owes = |args: &[&str]| -> Vec<String> {
+        let (_, json, stderr) = s.slimfit_with(&[&["check"], args].concat(), &stale);
         let found = json["verdict"]["violations"].as_array().unwrap_or_else(|| panic!("{json:#}\n{stderr}"));
         found.iter().map(|v| v["metric"].as_str().unwrap().to_string()).collect()
     };
-    assert_eq!(owes(&onto), ["unrecorded_mutants", "unrecorded_growth"]);
+    assert_eq!(owes(&target), ["unrecorded_mutants", "unrecorded_growth"]);
     assert_eq!(owes(&[]), [""; 0], "without it, the lower's records count");
 
-    let (code, json, _) = s.slimfit_with(&["check", "--growth"], &none);
-    assert!(code == 2 && faults(&json).contains(ONTO), "{json:#}");
+    let (code, json, _) = s.slimfit(&["check", "--growth", "--target", missing]);
+    assert!(code == 2 && faults(&json).contains(missing), "{json:#}");
 }
 
 /// A bound with room to tighten: `ratchet --dry-run` answers exactly the
@@ -1728,7 +1774,7 @@ fn python() {
     assert_eq!(run.args.iter().filter(|a| *a == "-F").count(), 1, "{:?}", run.args);
 }
 
-/// A redundant-test task walked as its steps say, in factorium (slimfit#97):
+/// A redundant-test task walked as its steps say (slimfit#97):
 /// change the tests, `slimfit ratchet`, commit, the gate. The full suite
 /// runs at most twice, once in `ratchet` and once in the gate's
 /// `slimfit check --fresh`, with no separate accept run before the gate;

@@ -25,6 +25,8 @@ pub enum Command {
     Next {
         #[serde(default)]
         more_scenarios: bool,
+        #[serde(default)]
+        plan: bool,
         all: bool,
         kind: Option<TaskKind>,
         sample: Option<usize>,
@@ -138,10 +140,10 @@ pub enum TaskKind {
     /// A test fails. Fix it first; nothing else is measured honestly.
     #[value(verbatim_doc_comment)]
     FailingTest,
-    /// The change adds source lines or removes tests and no record of its mutants: the gate's `check` fails until it does (see [what the gate holds](help:mutants-scope)). Ask a second agent to pick the listed mutants worth running, as many as the diff calls for, never yourself (see [the picker](help:picker)), run its picks, and ratchet with who picked; or record its why when none is worth one.
+    /// The change adds source lines or removes tests and no record of its mutants: the gate's `check` fails until it does (see [what the gate holds](help:mutants-scope)). Use `ringmaster start` for a second agent to [pick](help:picker) the listed mutants worth running. Run its picks and use `slimfit record-mutants` to record them or its reason for picking none.
     #[value(verbatim_doc_comment)]
     PickMutants,
-    /// The change adds more than `growth_allowance` source lines net and no complete growth record: the gate's `check` fails until it does. Cut what you can, then ask a second agent, never yourself, whether it could be smaller (see [the reviewer](help:reviewer)), do or answer what it names, and ratchet with its verdict.
+    /// The change adds more than `growth_allowance` source lines net and no complete growth record: the gate's `check` fails until it does. Cut what you can, then use `ringmaster start` for a second agent to [review](help:reviewer) the diff. Make or answer its cuts and record its verdict with `slimfit record-growth` if still due.
     #[value(verbatim_doc_comment)]
     JustifyGrowth,
     /// Lines no test runs, in any suite: a line one suite runs is tested for every suite that counts its file, and a span part of which another suite runs is proposed for the rest; lines no suite runs are proposed once, by the first suite (in `slimfit.toml`'s order) that counts them. Each suite's `uncovered_lines` stays its own. No caller: delete them. A user path needs them: test it through its module's interface, with a fast test that asserts what the lines decide; a test that only runs them is no fix. A feature nobody uses: don't delete it, escalate: that is a product decision. Lines that run only against the real host or the real program, where a fast test could only run them: keep them (`slimfit keep <file>:<start>-<end>`). `uncovered_lines` is a trend, not a bound: these tasks, not `check`, are how it falls.
@@ -156,7 +158,7 @@ pub enum TaskKind {
     /// A trend rose past its noise (first-parent commits that wrote the baseline are its landings): over the suite's last landings (at most {const:TREND_LANDINGS} back, at least {const:TREND_MIN} of them), from the first to the last; or from its reference, the median of the {const:TREND_LANDINGS} landings from {const:TREND_DAYS} days before the last (from the oldest, in a shorter history), to the median of the last ones, so a slow climb no {const:TREND_LANDINGS} landings show is one too. The noise: `uncovered_lines` as measured by more than `coverage_slack`, `test_seconds` by more than {const:TIME_NOISE} (load moves CPU time nearly that far on an unchanged tree). The baseline keeps the lowest, so no `check` sees a run of rises: this task is how it shows, and no bound holds it. `evidence.landings` and `evidence.reference_landings` name them, `evidence.reference` and `evidence.now` the medians; `evidence.spans` the uncovered spans holding a line added since the first landing read, or `evidence.tests` the tests in files changed since, slowest first. Lower it as an `uncovered` or `slow-test` task says, or judge the risen level worth what it bought and accept it (`slimfit keep <suite>:<metric> --kind rising-trend`, `evidence.keep`): the task stays away until the trend rises past that level by its noise.
     #[value(verbatim_doc_comment)]
     RisingTrend,
-    /// A mutant no test notices. Assert the behaviour through the interface with a fast test, or simplify the code away. A sampled one that is equivalent (no input tells the mutated code from the original, so no test can kill it): keep it (`slimfit keep --mutant <name>`). Its `evidence.source` says who chose it: `picker`, a second agent's pick of the change, from a `slimfit check --mutants <name>...` of this tree; `sampled`, drawn by `slimfit check --sample` from a promotion's range (see [the sample](help:sample)).
+    /// A mutant no test notices. Assert the behaviour through the interface with a fast test, or simplify the code away. A sampled one that is equivalent (no input tells the mutated code from the original, so no test can kill it): keep it (`slimfit keep --mutant <name>`). Its `evidence.source` says who chose it: `picker`, a second agent's pick of the change, from a `slimfit check --mutants <name>...` of this tree; `sampled`, drawn by `slimfit check --sample` from the specified range (see [the sample](help:sample)).
     #[value(verbatim_doc_comment)]
     SurvivingMutant,
     /// A big file that keeps changing: a proposal from size and churn, not a verdict. Load the codebase-design and improve-codebase-architecture skills and decide: design the deeper interface first, then move to it one passing step at a time; or keep it as it is (`slimfit keep <file>`).
@@ -199,7 +201,7 @@ pub enum Bound {
     /// Failing tests: none, whatever the baseline records (`init` records failing tests as they are); never loosened.
     #[value(verbatim_doc_comment)]
     Failures,
-    /// The CPU time (user + sys) the tests' own processes spent, in seconds, build excluded: each test's own process and those it starts where the test command records it (the Rust and Go presets', and the Swift preset's in a package with Swift Testing tests), otherwise the test command's process tree after the suite's `build_command`, less its start-up: the CPU spent outside the tests' reported durations, at the command's mean rate, which the suite's `startup_seconds` in `.slimfit/out/measurement.json` holds apart so no test is charged a process starting. A trend, not a bound: `check` answers it against the baseline and never fails on it, since on a host with fast and slow cores it moves with load (see [host load](help:host-load)); `slimfit ratchet` keeps the lower of the two, `slimfit report` shows it over time and `slow-test` tasks rank by it; never loosened, as there is nothing to loosen. What bounds a gate's time is the gate's own limit (see [factorium](help:factorium)).
+    /// The CPU time (user + sys) the tests' own processes spent, in seconds, build excluded: each test's own process and those it starts where the test command records it (the Rust and Go presets', and the Swift preset's in a package with Swift Testing tests), otherwise the test command's process tree after the suite's `build_command`, less its start-up: the CPU spent outside the tests' reported durations, at the command's mean rate, which the suite's `startup_seconds` in `.slimfit/out/measurement.json` holds apart so no test is charged a process starting. A trend, not a bound: `check` answers it against the baseline and never fails on it, since on a host with fast and slow cores it moves with load (see [host load](help:host-load)); `slimfit ratchet` keeps the lower of the two, `slimfit report` shows it over time and `slow-test` tasks rank by it; never loosened, as there is nothing to loosen. Set the [gate](help:gate)'s time limit in the gate itself.
     #[value(verbatim_doc_comment)]
     TestSeconds,
     /// Lines no test runs. A trend, not a bound: `check` answers it against the baseline and never fails on it, and when it rose names the uncovered spans the change adds (`new_spans`), for its author to judge: a bound would count a test that runs the lines and asserts nothing as a gain, which only a mutant can tell from a real one. `slimfit ratchet` keeps the lower of the two, a drop counting only past `coverage_slack` (by default {const:COVERAGE_SLACK}) so a line whose coverage flaps by timing is not locked in; `slimfit report` shows it over time and `uncovered` tasks list the spans; never loosened, as there is nothing to loosen.
@@ -233,7 +235,7 @@ impl KeepKind {
     }
 }
 
-/// The JSON object a command prints; its exit code follows from it.
+/// The answer to print and the source of the command's exit code.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Answer {
@@ -245,6 +247,8 @@ pub enum Answer {
         #[serde(flatten)]
         measured: Map<String, Value>,
     },
+    /// `next --plan` prints this text verbatim, including an empty plan.
+    Plan(String),
     /// Any other command's.
     Done(Value),
 }
@@ -282,7 +286,7 @@ impl Answer {
         match self {
             Answer::Refused { .. } => EXIT_ERROR,
             Answer::Checked { verdict, .. } if !verdict.ok => EXIT_VIOLATION,
-            Answer::Checked { .. } | Answer::Done(_) => EXIT_OK,
+            Answer::Checked { .. } | Answer::Plan(_) | Answer::Done(_) => EXIT_OK,
         }
     }
 }
@@ -303,7 +307,14 @@ mod tests {
             "repo": null, "command": "check", "mutants": [], "function": ["f"], "why": [], "sample": 5,
             "fresh": false, "target": "base", "growth": false,
         });
-        for text in [growth, check, json!({ "repo": null, "command": "doctor" })] {
+        let mut next = json!({
+            "repo": null, "command": "next", "all": true, "kind": "uncovered", "sample": null,
+            "fresh": false, "more_scenarios": false,
+        });
+        let old: Request = serde_json::from_value(next.clone()).unwrap();
+        assert!(matches!(old.command, Command::Next { plan: false, .. }));
+        next["plan"] = json!(true);
+        for text in [growth, check, next, json!({ "repo": null, "command": "doctor" })] {
             let request: Request = serde_json::from_value(text.clone()).unwrap();
             assert_eq!(serde_json::to_value(request).unwrap(), text);
         }
@@ -317,6 +328,8 @@ mod tests {
             (json!({ "verdict": { "ok": false, "violations": [1] }, "next": "n" }), EXIT_VIOLATION),
             (json!({ "verdict": { "ok": true, "violations": [] }, "next": "n" }), EXIT_OK),
             (json!({ "findings": [], "next": "n" }), EXIT_OK),
+            (json!("=== slimfit-uncovered-1\n\nTest the boundary.\n"), EXIT_OK),
+            (json!(""), EXIT_OK),
         ] {
             let answer: Answer = serde_json::from_value(text.clone()).unwrap();
             assert_eq!((answer.exit(), serde_json::to_value(answer).unwrap()), (code, text));

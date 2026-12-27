@@ -11,8 +11,8 @@ Judge size, not style or correctness: a cut must keep what the change does.
 
 ## How the author asks
 
-1. Cut what you can yourself first: `slimfit check`'s `landing.growth` is the source lines the change adds net; at or under the allowance no record is due.
-2. Hand a second agent exactly two things: this goal (`slimfit help reviewer`) and the diff (`git diff <landing.from>`, `landing.from` from a plain `slimfit check`). Not your summary or plan. Name it by an id its caller can give: its session id, with harness and model, e.g. `claude-code:<session>:<model>`. In factorium, as `slimfit help factorium` says.
+1. Cut what you can and run `slimfit check --growth`. If `owed` is false, no record is due.
+2. In the director's Rex pane, start a second agent with `ringmaster start --crew '<title>' --name reviewer --kind review --task-file -`. Supply only this goal (`slimfit help reviewer`) and the diff (`git diff <landing.from>` from `slimfit check --growth`) on stdin. Keep `ringmaster wait` running to receive its verdict from `ringmaster done`. Use the returned worker id for `--reviewer` and a distinct author id.
 3. It answers `as-is`: `slimfit record-growth --serves "<the issue>" --considered "<the code you weighed reusing or deleting>" --as-is "<its why>" --reviewer <its id> --author <yours>`.
 4. It answers `cut`: make the cuts, or answer each with why not. If the change then adds no more than the allowance, no record is due. Otherwise `slimfit record-growth --serves ... --considered ... --cut "<what it named>" --answer "<what you did, or why not>" --reviewer <its id> --author <yours>`.
 5. Commit `.slimfit/growth/` with the change.

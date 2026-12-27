@@ -14,6 +14,6 @@ A CLI that keeps a codebase small and its tests few, fast and strong, used by AI
 
 ## Checks
 
-- `./gate.sh` is the only gate; `./e2e.sh` runs the real toolchains (`E2E_MUTANTS=1`).
-- No gate runs mutation testing on slimfit itself (ADR 0006, 0008). Every change to source has a second agent pick mutants on its decisions, sized to the diff, from `slimfit check --mutants`, runs them with `factorium worker exclusive --background -- slimfit check --mutants <name>... --why <why>...`, then `slimfit record-mutants` (or `slimfit record-mutants --no-mutants "<why>"`, each with `--picker` and `--author`) and `slimfit ratchet`, and the commit carries the record in `.slimfit/mutants/`.
-- A surviving pick is killed, or loosened with a reason; that commit carries the ratcheted `.slimfit/baseline.json`.
+- The director uses `ringmaster` in one directory on one branch, runs `./gate.sh` once and pushes the default branch on green. File leftover work as GitHub issues. `./e2e.sh` exercises the real toolchains (`E2E_MUTANTS=1`).
+- Outside the gate (ADR 0006, 0008), list each source change's mutants with `slimfit check --mutants`. The director uses `ringmaster start` for a second agent to pick them (`slimfit help picker`). Run its picks with `nice -n 19 slimfit check --mutants <name>... --why <why>...`. Kill survivors or loosen with a reason.
+- Follow `slimfit help gate` to record the picks and ratchet. Commit the records and changed baseline. If `slimfit check --growth` requires a review, use `ringmaster start` for a second agent (`slimfit help reviewer`).

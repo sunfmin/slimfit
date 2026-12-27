@@ -24,29 +24,13 @@ pub const DIR: &str = ".slimfit/mutants";
 /// The branch a change lands on when `slimfit.toml` names none.
 pub const DEFAULT_TARGET: &str = "origin/HEAD";
 
-/// The branch factorium merges a change onto before it lands, promoted to
-/// [`DEFAULT_TARGET`] once its slow gate is green.
-pub const PROVING: &str = "origin/proving";
-
-/// The environment variable a landing's gate in factorium names the commit
-/// in that the landing was merged onto: landings are gated at once, each on
-/// the one below, before any is on [`PROVING`].
+/// Strip this retired override from suite commands that may run an older slimfit.
 pub const MERGED_ONTO: &str = "FACTORIUM_MERGED_ONTO";
 
-/// The branch HEAD lands on and where it forks from it: `[check] target`
-/// when set; otherwise, of [`DEFAULT_TARGET`] and [`PROVING`], the one HEAD
-/// forks from last, so what proving holds and the base does not yet is not
-/// the change's. `None` when no such branch shares a commit with HEAD.
+/// The target branch and its merge base with HEAD, if available.
 pub fn fork(repo: &Path, check: &CheckConfig) -> Option<(String, String)> {
-    if let Some(t) = &check.target {
-        return git::merge_base(repo, t).map(|from| (t.clone(), from));
-    }
-    let base = git::merge_base(repo, DEFAULT_TARGET).map(|from| (DEFAULT_TARGET.to_string(), from));
-    let proving = git::merge_base(repo, PROVING).map(|from| (PROVING.to_string(), from));
-    match (base, proving) {
-        (Some(b), Some(p)) if !git::is_ancestor(repo, &b.1, &p.1) => Some(b),
-        (b, p) => p.or(b),
-    }
+    let target = check.target.as_deref().unwrap_or(DEFAULT_TARGET);
+    git::merge_base(repo, target).map(|from| (target.to_string(), from))
 }
 
 /// Lines by file (repository relative): number → text.
@@ -188,7 +172,7 @@ impl Record {
             };
             return Err(fault(
                 what,
-                "ask a second agent to pick, never yourself: it reads the goal (`slimfit help picker`), the change's \
+                "ask a second agent to pick with `ringmaster start`. Give it the goal (`slimfit help picker`), the change's \
                  diff and the candidates, nothing else; then `slimfit record-mutants --picker <its id> --author <yours>`",
             ));
         }
@@ -508,9 +492,8 @@ impl Records {
 pub struct Landing {
     /// The branch it lands on, as named.
     pub target: String,
-    /// The merge base of HEAD and the target, or of HEAD and the commit
-    /// [`MERGED_ONTO`] names, or the baseline's `mutants_from` when that is
-    /// later.
+    /// The merge base of HEAD and the target, or the baseline's
+    /// `mutants_from` when that is later.
     pub from: String,
     /// The working tree, written as a tree object.
     pub to: String,
@@ -603,25 +586,10 @@ impl Tree {
     }
 }
 
-/// The landing of the working tree, from the commit [`MERGED_ONTO`] names
-/// when no target is set, else from its [`fork`], or `None` when there is
-/// neither: `[check] target` unset and no `origin/HEAD` nor
-/// `origin/proving`. A target set, or a commit named, that is not found is
-/// refused.
+/// A missing explicit target is an error. Without a default target there
+/// is no landing to measure.
 fn find(repo: &Path, check: &CheckConfig, head: &git::Head) -> Result<Option<Landing>> {
-    let mut forked = fork(repo, check);
-    if let Some(onto) = std::env::var_os(MERGED_ONTO).filter(|_| check.target.is_none()) {
-        let from = git::merge_base(repo, &onto.to_string_lossy()).ok_or_else(|| {
-            fault(
-                format!(
-                    "${MERGED_ONTO} names {onto:?}, which shares no commit with HEAD (or is not in this repository)"
-                ),
-                "fetch that commit, or unset the variable outside a landing's gate",
-            )
-        })?;
-        forked = Some((forked.map_or(MERGED_ONTO.into(), |(target, _)| target), from));
-    }
-    let Some((target, from)) = forked else {
+    let Some((target, from)) = fork(repo, check) else {
         let Some(target) = &check.target else {
             return Ok(None);
         };
@@ -748,8 +716,8 @@ impl Held {
 }
 
 /// What a [`Held`] prints, as the command pages name it.
-pub const HELD_HELP: &str = "`target` (the branch it lands on), `from` (HEAD's merge base with it, or the commit \
-     $FACTORIUM_MERGED_ONTO names, or the baseline's cut point, mutants_from, when that is later), `lines` (the source lines the change adds whose mutants can be \
+pub const HELD_HELP: &str = "`target` (the branch it lands on), `from` (HEAD's merge base with it, or the baseline's \
+     cut point, mutants_from, when that is later), `lines` (the source lines the change adds whose mutants can be \
      picked), `records` (the records of picked mutants it adds, in .slimfit/mutants/; of a range taken against [check] mutants_target, only \
      those made of a tree that holds a landing of it), `removed_tests` (per suite \
      whose mutants can be picked, the tests it removes, each as file:line: name where the change starts; absent when \

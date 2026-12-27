@@ -1,5 +1,5 @@
 #!/bin/sh
-# The fast gate: run before every commit.
+# The director runs the gate once and pushes the default branch when it passes.
 set -eu
 cd "$(dirname "$0")"
 . ./run-tmp.sh
@@ -36,7 +36,7 @@ for bad in "" v1 v1.2 1.2.3 v1.2.3.4 v1..3 v1.2.x "v1.2.3;x"; do
 done
 sh packaging/release-test.sh
 DIST=.slimfit/out/dist packaging/release.sh dry
-# Without tags (factorium's promotion clone), a build still stamps the
+# Without tags, a build still stamps the
 # development form: Cargo.toml's version + the commit count + the hash.
 tagless=$PWD/.slimfit/out/tagless
 rm -rf "$tagless"

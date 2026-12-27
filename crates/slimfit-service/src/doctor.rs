@@ -1,5 +1,5 @@
 //! `slimfit doctor`: how slimfit is set up in a repository and on this
-//! host. It reads `slimfit.toml`, the baseline, factorium's gates and the
+//! host. It reads `slimfit.toml`, the baseline, gate commands and the
 //! host, changes nothing, and answers each finding with its fix.
 
 use crate::config::{self, Suite};
@@ -22,9 +22,9 @@ pub enum Kind {
     NoBaseline,
     /// A gate runs the project's own tests and also `slimfit check`, which is a test run: the tests run twice. A cargo run of only `--test <binary>` targets that every Rust suite's `test_args` leaves out (`-E 'not binary(<binary>)'`) is a set of tests run apart, such as tests that need a program only some hosts have, and is not counted. Fix: take the project's test command out of that gate.
     TestsRunTwice,
-    /// A gate or an `[idle]` step runs mutation testing (`--mutants` or a mutation tool): in a gate it holds up every landing; idle work commits nothing, so its measurement is never recorded. Fix: take it out; the agent picks the few mutants of its own change worth running (`slimfit check --mutants` lists them) and runs them at background priority, then `slimfit ratchet`, and commits the record; the gate's plain `slimfit check` holds that it did (see [what the gate holds](help:mutants-scope)).
+    /// A gate or a recorded step runs mutation testing (`--mutants` or a mutation tool). Remove it. Use `ringmaster start` for a second agent to [pick](help:picker) from `slimfit check --mutants`. Run the picks at background priority, then use `slimfit record-mutants` and commit the record. The [gate](help:gate) runs plain `slimfit check`.
     MutantsInGate,
-    /// A command in `factorium.toml` (a gate or idle work) mutates the whole codebase: `--all-mutants`, which slimfit refuses, or a mutation tool run without slimfit and without a diff. Mutants run only on a change. Fix: take it out; the agent runs its picks of its own change's mutants, as for `mutants_in_gate`.
+    /// A command mutates the whole codebase with `--all-mutants` or a mutation tool run without a diff. Take it out and run only a second agent's picks on the change, as for `mutants_in_gate`.
     WholeCodebaseMutants,
     /// There is no branch changes land on: `slimfit.toml` sets no `[check] target` and the repository has no `origin/HEAD`, or HEAD has no merge base with the branch here, as in a shallow checkout (see "In CI" in `slimfit check --help`). `check` then cannot hold a change to a record of its mutants, and `--mutants` refuses (see [what the gate holds](help:mutants-scope)). Fix: set `target` under `[check]` to that branch, or `git remote set-head origin --auto`; in a shallow checkout, first fetch the history (`git fetch --unshallow`).
     NoTarget,
@@ -368,22 +368,33 @@ pub fn diagnose(repo: &Path, host: &Host) -> Vec<Finding> {
     out
 }
 
-/// The commands a factorium gate or idle step runs, by where they are
-/// written: each `[gate]` entry and `[idle]` step of `factorium.toml`, and the
-/// lines of each repository script it names (not the scripts those name).
+/// Check the repository's gate script even without a legacy command list.
+/// A recorded entry can name a script of its own, one level deep.
 fn gates(repo: &Path, suites: &[Suite]) -> Vec<Finding> {
-    let Ok(text) = std::fs::read_to_string(repo.join("factorium.toml")) else { return Vec::new() };
-    let Ok(t) = toml::from_str::<toml::Table>(&text) else { return Vec::new() };
+    let t = std::fs::read_to_string(repo.join("factorium.toml"))
+        .ok()
+        .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
+        .unwrap_or_default();
     let mut out = Vec::new();
     let steps = t.get("idle").and_then(|i| i.get("steps")).and_then(|s| s.as_array()).cloned().unwrap_or_default();
     for (i, step) in steps.iter().filter_map(|s| s.as_str()).enumerate() {
         let lines = run_by(repo, &format!("factorium.toml [idle] steps[{i}]"), step);
-        out.extend(mutation(&lines, "as idle work, which commits nothing, so what it measures is never recorded"));
+        out.extend(mutation(&lines, "in a legacy step outside the change"));
     }
-    let Some(toml::Value::Table(gate)) = t.get("gate") else { return out };
-    for (key, entry) in gate {
-        let Some(entry) = entry.as_str() else { continue };
-        let at = format!("factorium.toml [gate] {key}");
+    let mut gates = Vec::new();
+    if let Some(toml::Value::Table(gate)) = t.get("gate") {
+        for (key, entry) in gate {
+            if let Some(entry) = entry.as_str() {
+                gates.push((key.as_str(), format!("factorium.toml [gate] {key}"), entry));
+            }
+        }
+    }
+    if repo.join("gate.sh").is_file()
+        && !gates.iter().any(|(_, _, cmd)| cmd.split_whitespace().any(|w| w.trim_start_matches("./") == "gate.sh"))
+    {
+        gates.push(("gate.sh", "gate.sh".into(), "./gate.sh"));
+    }
+    for (key, at, entry) in gates {
         let lines = run_by(repo, &at, entry);
         out.extend(mutation(&lines, &format!("in the `{key}` gate, holding up every landing")));
         let checks = lines.iter().any(|(_, l)| l.contains("slimfit check"));
@@ -428,18 +439,12 @@ fn run_by(repo: &Path, at: &str, entry: &str) -> Vec<(String, String)> {
     lines
 }
 
-/// Where mutants run instead of a gate or idle work.
-const RUN_ON_THE_CHANGE: &str = "the agent that made a change picks the few of its mutants worth running \
-     (`slimfit check --mutants` lists them) and runs them at background priority (in factorium, `factorium worker \
-     exclusive --background -- slimfit check --mutants <name>... --why <why>...`), then `slimfit ratchet`, and commits \
-     the record with the change";
-
-/// A finding for each of `lines` (run `how`, in a gate or idle work) that
+/// A finding for each of `lines` (run `how`, in a gate or a recorded step) that
 /// runs mutants: one that mutates the whole codebase is named as that.
 fn mutation(lines: &[(String, String)], how: &str) -> Vec<Finding> {
     let mut out = Vec::new();
     for (place, line) in lines {
-        let fix = format!("take `{line}` out of {place}; {RUN_ON_THE_CHANGE}");
+        let fix = format!("take `{line}` out of {place}. Then {}", ratchet::PICK_THE_MUTANTS);
         if whole_codebase(line) {
             let what = format!("{place} mutates the whole codebase: `{line}`");
             out.push(finding(Kind::WholeCodebaseMutants, None, what, fix));
@@ -641,6 +646,18 @@ mod tests {
         assert!(f[0].what.contains(ratchet::FILE) && f[0].fix.contains("restore"), "{f:#?}");
     }
 
+    #[test]
+    fn a_gate_script_needs_no_command_list() {
+        let r = repo(&[("gate.sh", "slimfit check\n")]);
+        let tools = every_tool();
+        let host = host(&tools);
+        assert_eq!(diagnose(r.path(), &host), vec![]);
+        std::fs::write(r.path().join("gate.sh"), "cargo test\nslimfit check --mutants\n").unwrap();
+        let f = diagnose(r.path(), &host);
+        assert_eq!(kinds(&f), [Kind::MutantsInGate, Kind::TestsRunTwice]);
+        assert!(f[0].what.contains("gate.sh:2") && f[1].what.contains("gate.sh:1"), "{f:#?}");
+    }
+
     /// The gate's script runs `cargo test` and `slimfit check`: the fix
     /// names that line of the script. Comments and other gates don't count.
     #[test]
@@ -716,11 +733,14 @@ mod tests {
         use Kind::{MutantsInGate as Gate, WholeCodebaseMutants as Whole};
         assert_eq!(kinds(&f), vec![Whole, Gate, Gate, Gate, Whole], "{f:#?}");
         assert!(f[0].what.starts_with("factorium.toml [idle] steps[0] mutates the whole codebase"), "{f:#?}");
-        assert!(f[1].what.starts_with("factorium.toml [idle] steps[1] runs mutation testing as idle work"), "{f:#?}");
+        assert!(
+            f[1].what.starts_with("factorium.toml [idle] steps[1] runs mutation testing in a legacy step"),
+            "{f:#?}"
+        );
         assert!(f[2].what.contains("[gate] fast") && f[3].what.contains("slow.sh:1"), "{f:#?}");
         assert!(f[4].what.starts_with("slow.sh:2") && f[4].fix.contains("`slimfit check --mutants`"), "{f:#?}");
-        let fix = "--background -- slimfit check --mutants <name>... --why <why>...`), then `slimfit ratchet`";
-        assert!(f.iter().all(|f| f.fix.contains(fix)), "{f:#?}");
+        let fix = "nice -n 19 slimfit check --mutants <name>... --why <why>...`, then `slimfit ratchet`";
+        assert!(f.iter().all(|f| f.fix.contains(fix) && f.fix.contains("ringmaster start")), "{f:#?}");
     }
 
     /// No branch to land on: no change's lines are held to a measurement.

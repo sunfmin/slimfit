@@ -2,7 +2,7 @@ Reconsider a finished module, feature or whole repository, including quiet code 
 
 ## Discover scopes
 
-Set `auto_rethink = true` at the very top of `slimfit.toml`, before any table. Remove it or set it to `false` to stop discovery. Both changes leave declared scopes and records intact. Preview with `slimfit next --all --kind rethink`. Idle sees the same tasks last in `next --all`, sharing the limit of {const:LISTED_PER_KIND} across suites. Declared scopes lead in configuration order. A matching name, interface or a non-repository declaration covering all the production files takes precedence even after review.
+Set `auto_rethink = true` at the very top of `slimfit.toml`, before any table. Remove it or set it to `false` to stop discovery. Both changes leave declared scopes and records intact. Preview with `slimfit next --all --kind rethink`. These tasks come last in `next --all` and its `--plan` output, sharing the limit of {const:LISTED_PER_KIND} across suites. Declared scopes lead in configuration order. A matching name, interface or a non-repository declaration covering all the production files takes precedence even after review.
 
 Discovery uses the existing per-test coverage of {const:PER_TEST} and collects selected MoonBit scenarios as described below. A passing test needs a local source location and a user contract. For example, a checkout test asserts that the amount charged equals the preview, including tax. Its comments immediately above the test (before any Rust test attribute) could read
 

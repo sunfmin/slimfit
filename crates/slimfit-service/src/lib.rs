@@ -204,7 +204,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
                 "next": "commit slimfit.toml, .slimfit/baseline.json and .gitignore; then `slimfit next`",
             })))
         }
-        Command::Next { all, kind, fresh, sample, more_scenarios } => {
+        Command::Next { all, plan, kind, fresh, sample, more_scenarios } => {
             let s = Session::open(&head)?;
             let mut m = s.measure(measure::Options { fresh, ..Default::default() })?;
             if s.cfg.auto_rethink && kind.is_none_or(|k| k == tasks::TaskKind::Rethink) {
@@ -214,7 +214,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             if sample.is_some() {
                 list.sample_moved();
             }
-            Ok(list.answer(all))
+            Ok(list.answer(all, plan))
         }
         Command::Check { target, growth: true, .. } => {
             let s = Session::open(&head)?.against(target);
@@ -264,7 +264,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             }
             let s = Session::open(&head)?;
             if sample.is_some() {
-                measure::sample::refuse_outside_promotion(&repo, &s.cfg.check, target.as_deref())?;
+                measure::sample::check_target(&repo, &s.cfg.check, target.as_deref())?;
             }
             let s = s.against(target);
             let scope = measure::Mutants::of(mutants.unwrap_or_default(), why)?;
@@ -1360,12 +1360,10 @@ preserve = "Signed amounts"
         assert_eq!(report["history"][0]["growth_records"], report["growth_records"]);
     }
 
-    /// A landing is charged only its own lines while proving is ahead of the
-    /// default branch: base B, proving P = B + 45 lines of
-    /// other changes, a branch of +9 on P. Without proving it is charged
-    /// all 54; once proving holds it (promotion's gate), nothing.
+    /// A stale remote ref must not hide any of the 54 added lines.
+    /// Only an explicit target at the intermediate commit gives 9.
     #[test]
-    fn growth_is_taken_against_the_proving_tip() {
+    fn growth_ignores_a_stale_proving_tip_unless_targeted() {
         let (dir, cfg) = sample_repo();
         let repo = dir.path();
         std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
@@ -1390,36 +1388,35 @@ preserve = "Signed amounts"
         )
         .unwrap();
         commit(15..18, "the change: 9 lines");
-        let landing = || {
-            let (_, v, out) = unrecorded_growth(repo, "");
+        let landing = |args| {
+            let (_, v, out) = unrecorded_growth(repo, args);
             (out["landing"]["growth"].as_i64().unwrap(), v.is_some(), out["landing"].clone())
         };
-        let (growth, due, l) = landing();
+        let (growth, due, l) = landing("");
+        assert_eq!((growth, due, l["target"].as_str()), (54, true, Some("origin/HEAD")), "{l:#}");
+        let explicit = " --target origin/proving";
+        let (growth, due, l) = landing(explicit);
         assert_eq!((growth, due), (9, false), "{l:#}");
         assert_eq!((l["target"].as_str(), l["from"].as_str()), (Some("origin/proving"), Some(p.trim())), "{l:#}");
-        // Merged onto P, as factorium's gate on proving runs it: the same.
+        // The same explicit target also works after a merge.
         git(repo, &["checkout", "-q", "--detach", "origin/proving"]);
         git(repo, &["merge", "-q", "--no-ff", "--no-edit", "@{-1}"]);
-        assert_eq!(landing().0, 9);
-        // Promoted: proving holds it, and what it adds is out of the change.
+        assert_eq!(landing(explicit).0, 9);
         git(repo, &["update-ref", "refs/remotes/origin/proving", "HEAD"]);
-        assert_eq!(landing().0, 0);
-        // Proving behind the base, or none: taken against origin/HEAD, as ever.
+        assert_eq!(landing(explicit).0, 0);
+        assert_eq!(landing("").0, 54);
         for stale in [
             &["update-ref", "refs/remotes/origin/proving", "origin/main~1"][..],
             &["update-ref", "-d", "refs/remotes/origin/proving"],
         ] {
             git(repo, stale);
-            let (growth, due, l) = landing();
+            let (growth, due, l) = landing("");
             assert_eq!((growth, due, l["target"].as_str()), (54, true, Some("origin/HEAD")), "{l:#}");
         }
     }
 
-    /// Just after a promotion, proving is main, which holds the record of
-    /// mutants: a branch merged onto proving past its allowance still owes a
-    /// growth record, to plain `check` and to `check --growth`, the
-    /// landing's branch named or not; only `--target
-    /// origin/main`, the promotion's range, holds no growth of its own.
+    /// Naming the usual target explicitly still holds growth when it
+    /// shares a commit with the configured mutants range and a stale ref.
     #[test]
     fn a_landing_owes_its_growth_while_proving_is_main() {
         let (dir, mut cfg) = sample_repo();
@@ -1439,21 +1436,20 @@ preserve = "Signed amounts"
         let text = std::fs::read_to_string(&lib).unwrap();
         std::fs::write(&lib, text + "\npub fn one() -> u8 {\n    1\n}\npub fn two() -> u8 {\n    2\n}\n").unwrap();
         git(repo, &["commit", "-qam", "the change: 6 lines"]);
-        // Another landing, promoted: proving and main are one commit.
+        // Move the refs together while the change is in progress.
         git(repo, &["checkout", "-qb", "other", "origin/main"]);
         std::fs::write(repo.join("NOTES"), "x\n").unwrap();
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "other"]);
         git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
         git(repo, &["update-ref", "refs/remotes/origin/proving", "HEAD"]);
-        // HEAD a merge of proving, as a worker's branch is.
         git(repo, &["checkout", "-q", "grow"]);
-        git(repo, &["merge", "-q", "--no-ff", "--no-edit", "origin/proving"]);
+        git(repo, &["merge", "-q", "--no-ff", "--no-edit", "origin/HEAD"]);
         let plain = unrecorded_growth(repo, "").1.expect("plain check owes a growth record");
         assert!(plain["fix"].as_str().unwrap().contains("adds 6 source line(s) net"), "{plain:#}");
-        let (owes, named, _) = unrecorded_growth(repo, " --target origin/proving");
+        let (owes, named, _) = unrecorded_growth(repo, " --target origin/HEAD");
         assert_eq!((owes["owed"].as_bool(), &owes["fix"], named.as_ref()), (Some(true), &plain["fix"], Some(&plain)));
-        assert_eq!(unrecorded_growth(repo, " --target origin/main").1, None, "the promotion's range");
+        assert_eq!(unrecorded_growth(repo, " --target origin/main").1, None, "the configured mutants range");
     }
 
     /// Code from before the rule is not charged: the baseline's

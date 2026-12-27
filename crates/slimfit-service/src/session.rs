@@ -35,14 +35,10 @@ impl Session {
         Ok(Session { repo: head.top.clone(), cfg, base, tree: landing::Tree::read(head)? })
     }
 
-    /// The session with its change taken against `target` (`--target`), in
-    /// place of `[check] target`, when given. A target `[check]
-    /// mutants_target` holds (that branch by any name, or its base once a
-    /// promotion moved it past) is a promotion's range: held there, as
-    /// one record and with no growth of its own. But the branch plain
-    /// `check` lands on, named as it names it, is that landing whatever
-    /// commit it shares with `mutants_target` (just after a promotion,
-    /// proving is main): `--target` naming it changes nothing.
+    /// `--target` overrides `[check] target`. A ref at or behind
+    /// `mutants_target` selects the range held as one mutants record,
+    /// with no growth of its own. Naming the usual landing branch explicitly
+    /// still checks growth, even if the two refs share a commit.
     pub fn against(mut self, target: Option<String>) -> Session {
         let Some(t) = target else { return self };
         let check = &mut self.cfg.check;

@@ -115,7 +115,7 @@ esac
 EOF
 # Time is $FAKE_GH.clock: sleep moves it and date reads it, so the cut waits
 # its real limits in no time. TERM comes in the first sleep that ends at
-# $FAKE_GH.term or later, to the sleep and the script both, as factorium sends it.
+# $FAKE_GH.term or later, to both the sleep and the script.
 echo 1000 >"$t/gh.clock"
 cat >"$t/bin/sleep" <<'EOS'
 #!/bin/sh
@@ -202,7 +202,7 @@ run_cut "completed success" || fail "a run that succeeds fails the cut"
 grep -qx "workflow run release.yml -R sunfmin/homebrew-tap -f repo=slimfit -f tag=v1.2.3" "$t/gh.calls" \
     || fail "the cut ran '$(cat "$t/gh.calls")'"
 [ -z "$(tagged)" ] || fail "the tag the cut pushed is still on origin"
-[ -z "$(git tag)" ] || fail "the cut left a tag here: factorium's own tag step would fail"
+[ -z "$(git tag)" ] || fail "the cut left a local tag"
 
 if run_cut "completed failure"; then fail "a run that fails passes the cut"; fi
 grep -q "the run's failed log" "$t/out" || fail "a failed run's log is not printed"
@@ -235,8 +235,7 @@ again() {
 # fresh: the next run is run 1, and no call is recorded yet.
 fresh() { echo 0 >"$t/gh.n"; : >"$t/gh.calls"; : >"$t/gh.lists"; }
 # exits <code> <what> <mode> <RUN_ENDS>: that part of the cut, its runs numbered
-# from 1, ends with that exit code: 75 tells factorium GitHub had no runner, and
-# to cut again by itself; 1, that something is wrong.
+# from 1, ends with that exit code. Only a missing runner warrants 75.
 exits() {
     fresh
     got=0
@@ -358,8 +357,7 @@ refused "a binary for one arch" "lipo -archs says 'arm64'" ARCHS=arm64
 refused "a binary another identity signed" "Authority=Apple Development" "AUTHORITY=Apple Development: T"
 refused "a signature that does not verify" "not a universal binary signed" BROKEN=yes
 
-# The cut's two parts, as factorium.toml's [cut] runs them. prepare, its step,
-# builds, and neither tags nor dispatches.
+# Test the two parts separately. Prepare builds without tagging or dispatching.
 builds() { grep -c '^build ' "$t/cargo.calls" || true; }
 fresh
 : >"$t/cargo.calls"
@@ -367,13 +365,13 @@ run_mode prepare v1.2.3 "completed success" || fail "prepare fails"
 [ "$(builds)" = 2 ] || fail "prepare ran $(builds) builds, not one for each target"
 again 0 prepare
 
-# publish, its wait, builds nothing, and its limit counts from its own start.
+# Publish builds nothing and its limit counts from its own start.
 echo $(($(cat "$t/gh.clock") + 9000)) >"$t/gh.clock"
 : >"$t/cargo.calls"
 (LOST=2; run_mode publish v1.2.3 "completed success") || fail "publish fails after prepare"
 [ ! -s "$t/cargo.calls" ] || fail "publish ran cargo: $(cat "$t/cargo.calls")"
 again 3 "publish, two lost runs, then a green one"
-# It hands factorium the 75 itself.
+# A missing runner also gives exit 75 when publishing separately.
 (LOST=99 LIMIT=45; exits 75 "every run lost" publish "completed success")
 again 3 "publish, every run lost"
 
@@ -421,8 +419,7 @@ again 0 "TERM before a run"
 if PATH=/usr/bin:/bin HOME="$t" packaging/release.sh cut v1.2.3 >"$t/out" 2>&1; then fail "a host without gh passes the cut"; fi
 grep -q "brew install gh" "$t/out" || fail "the cut does not say how to install gh"
 
-# factorium's tag step, after the cut: it tags HEAD and pushes the tag. Then a
-# cut run again finds it there, and leaves it.
+# A cut with a preexisting tag at HEAD leaves it on origin.
 git tag -a v1.2.3 -m v1.2.3
 git push -q origin refs/tags/v1.2.3
 git tag -d v1.2.3 >/dev/null

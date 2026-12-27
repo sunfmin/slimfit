@@ -10,7 +10,7 @@ scope = "module"
 name = "task list"
 interface = "tasks::next and TaskList::answer"
 files = ["crates/slimfit-service/src/tasks.rs", "crates/slimfit-core/src/request.rs"]
-problem = "An agent needs to choose the next useful improvement to a codebase, or hand a bounded batch to idle workers."
+problem = "An agent needs to choose the next useful improvement to a codebase, or give the director a bounded batch of tasks to assign."
 constraints = "Work from available measurements. Do not run extra tests, mutants or models to rank work."
 preserve = "Give failures priority, explain each action and how to verify it, and distinguish all outstanding work from the part shown."
 

@@ -409,12 +409,11 @@ pub const UNCOVERED: &str = "uncovered_lines is a trend, not a bound: `slimfit c
      nothing needs them; a test that only runs them is no fix (`slimfit next --all --kind uncovered` lists them)";
 
 /// What clears `unrecorded_mutants`: the rule of every change to source.
-pub const PICK_THE_MUTANTS: &str = "list the change's mutants (`slimfit check --mutants`) and ask a second agent \
-     to pick, never yourself: give it the goal (`slimfit help picker`), the change's diff and the candidates, nothing \
-     of your reasoning; run its picks at background priority, never in a gate: `factorium worker exclusive \
-     --background -- slimfit check --mutants <name>... --why <why>...` (outside factorium, `nice -n 19 slimfit check \
-     ...`), then `slimfit record-mutants --picker <its id> --author <yours>`; or, when it says nothing in the change is worth \
-     a mutant, `slimfit record-mutants --no-mutants \"<its why>\" --picker <its id> --author <yours>`; then commit \
+pub const PICK_THE_MUTANTS: &str = "list the change's mutants (`slimfit check --mutants`). Use `ringmaster start` \
+     for a second agent to pick, giving it only the goal (`slimfit help picker`), the diff and the candidates. \
+     Outside the gate run `nice -n 19 slimfit check --mutants <name>... --why <why>...`, then `slimfit ratchet` \
+     and `slimfit record-mutants --picker <its id> --author <yours>`. If none is worth running, use \
+     `slimfit record-mutants --no-mutants \"<its why>\" --picker <its id> --author <yours>`. Commit \
      .slimfit/mutants/ with the change";
 
 /// What times a tree's tests after `--mutants` ran them (`untimed`).
@@ -1027,6 +1026,11 @@ mod t {
         assert_eq!(again, next);
         let never = ratchet(&b, &Baseline::default(), &two, &cfg, &[Bound::UnrecordedMutants], Some("x")).unwrap_err();
         let f = crate::fault::of(never);
-        assert!(f.iter().any(|f| f.fault.contains("never loosened") && f.fix.contains("--background")), "{f:?}");
+        assert!(
+            f.iter().any(|f| f.fault.contains("never loosened")
+                && f.fix.contains("`ringmaster start`")
+                && f.fix.contains("nice -n 19 slimfit check --mutants <name>... --why <why>...")),
+            "{f:?}"
+        );
     }
 }

@@ -6,10 +6,10 @@ What each command costs, and how to measure that before placing slimfit in a rep
 | `slimfit record-rethink` | reads the scopes and their records without a build or test run |
 | `slimfit keep` | the measurement of this tree, cached or one instrumented test run, as above; no mutant |
 | `slimfit report --lines-only` | no test run and no build: it reads HEAD's files, and those of the history's points, from git |
-| `slimfit doctor` | no test run and no build: it reads `slimfit.toml`, the baseline and factorium's gates, and finds the tools by name |
+| `slimfit doctor` | no test run and no build: it reads `slimfit.toml`, the baseline and available gate commands, and finds the tools by name |
 | `slimfit init` | one instrumented test run, always; no mutant |
 | `slimfit check --mutants` (no name) | no test run and no build: the mutation tool lists the change's mutants from its diff (under a second on slimfit), in a Rust suite after its own names for the files (1.0s more on a large workspace); a change that removes tests also measures the tree it starts from, once (one instrumented test run, its build cold, in a tree made for it and removed once measured), then reuses that measurement |
-| `slimfit check --sample <N> --target <mutants_target>` | the check's run, plus the mutation tool's listing of the promotion's range, its first build, and a build and a test run per drawn mutant it builds, N viable ones of {const:SAMPLE_DRAWN} × N drawn, in one run: at a promotion only, at background priority (see [the sample](help:sample)); on slimfit, {const:SAMPLE_COST} |
+| `slimfit check --sample <N> --target <mutants_target>` | the check's run, plus the mutation tool's listing of the specified range, its first build, and a build and a test run per drawn mutant it builds, N viable ones of {const:SAMPLE_DRAWN} × N drawn, in one run at background priority (see [the sample](help:sample)); on slimfit, {const:SAMPLE_COST} |
 | `slimfit check --mutants <name>...` | the test run (none when this tree's test run is cached), plus the mutation tool's first build, then a build and a test run per pick, as many as the picker sized to the change ({const:DIFF_LIMITED}); a suite whose tool cannot run a mutant by name is left out (see [mutants scope](help:mutants-scope)). {const:REACHED}: the test run is only the tests that ran the mutant's function, none when no test did, and the mutation tool runs no unmutated baseline first. The first build is the one cost that does not follow the number of picks (see below) |
 
 `next`, `ratchet`, `report` and `keep` run no mutant: they read the cached `check --mutants <name>...` of the same tree, which is the one way mutants run. `next` lists the change's mutants for a pick-mutants task, as `check --mutants` with no name does.
@@ -24,7 +24,7 @@ A suite's test run is its `build_command`, then its `test_command`, once each ([
 
 {const:CACHE_PITFALL}
 
-Neither file names the directory it was measured in. So a gate's measurement stands for idle work's, or any other run's, in another worktree or clone of the same files:
+Neither file names the directory it was measured in. A gate's measurement also works in another checkout of the same files.
 
 - Copy `.slimfit/out/timed.json` alone. It is reused wherever every file git does not ignore, `.slimfit/` left out, has the same path, contents and mode, and `slimfit.toml` (one of them) so names the same suites; the commit may differ. `next`, `check`, `ratchet` and `report` then run no test. It brings no mutants: those are in `measurement.json`, which needs the same HEAD too.
 - Copy it out after the gate is green, and in before the command that would measure. A `timed.json` of other files is passed over and the tests run, so a copy of another tree costs time, not a wrong answer.
@@ -82,8 +82,8 @@ A mutant that allocates as it loops could take the host's memory before its time
 
 ## Before adopting slimfit on a repo
 
-Time `slimfit init` (one instrumented test run; it runs no mutant). Then place slimfit from that number: `slimfit check` in the gate in place of the project's own test run; `slimfit check --mutants <name>...` run by the agent on its picks of its own change, at background priority, before it ratchets; never in a gate, not as idle work (see [mutants scope](help:mutants-scope)). A change's picks cost the first build plus their count (the picker's, sized to the diff: see [the picker](help:picker)) × one build and one test run (a test run is at most `test_seconds`, and only the tests that ran the mutant's function). [Setting up in factorium](help:factorium) shows one such placement.
+Time `slimfit init` (one instrumented test run; it runs no mutant). Then place slimfit from that number: `slimfit check` in the gate in place of the project's own test run; `slimfit check --mutants <name>...` run by the agent on its picks of its own change, at background priority, before it ratchets, always outside the gate (see [mutants scope](help:mutants-scope)). A change's picks cost the first build plus their count (the picker's, sized to the diff: see [the picker](help:picker)) × one build and one test run (a test run is at most `test_seconds`, and only the tests that ran the mutant's function). [Setting up the gate](help:gate) shows how.
 
 ## Don't compete with other heavy work
 
-Measure on a quiet host, or at background priority (`nice -n 19 slimfit ...`; in factorium, `factorium worker exclusive --background -- slimfit ...`) so builds, gates and other projects' mutants go first. See [host load](help:host-load).
+Measure on a quiet host, or at background priority (`nice -n 19 slimfit ...`) so builds, gates and other projects' mutants go first. See [host load](help:host-load).
