@@ -32,9 +32,9 @@ members = ["crates/slimfit-core", "crates/slimfit-service"]
 # from: `brew info sunfmin/tap/flux-toolchain` names it. Spec crates from another revision fail in
 # ways that look like the crate's own bug. All three are empty under a plain `cargo build`.
 [workspace.dependencies]
-flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "94a22733fc198adc88b5f84855c2846dea4874d6" }
-flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "94a22733fc198adc88b5f84855c2846dea4874d6" }
-flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "94a22733fc198adc88b5f84855c2846dea4874d6" }
+flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "9f00f61850cda11a25f0c98f412a9a9d08246112" }
+flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "9f00f61850cda11a25f0c98f412a9a9d08246112" }
+flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "9f00f61850cda11a25f0c98f412a9a9d08246112" }
 # What more than one crate takes.
 agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "2cc2fbf922dd068a28ad36d0bf6fb981b5dcfb27" }
 clap = { version = "4.6.8", features = ["derive", "wrap_help"] }
