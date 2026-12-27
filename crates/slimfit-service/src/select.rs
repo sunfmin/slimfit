@@ -13,9 +13,10 @@
 //! real nextest on only those. Whatever it cannot tell (no file differs, a
 //! line in no listed function, a function no profile names) runs every
 //! test: never fewer tests than a mutant may need. When they fail, it asks
-//! which of them pass there with no mutant ([`unmutated`]): only those
-//! catch it. A MoonBit or a Go mutant's tests are asked the same ([`moon`],
-//! [`go`]). Each shim bounds the memory of the tests it runs ([`memory`]).
+//! which of them fail again on it, and pass there with no mutant
+//! ([`unmutated`]): only those catch it. A MoonBit or a Go mutant's tests
+//! are asked the same ([`moon`], [`go`]). Each shim bounds the memory of the
+//! tests it runs ([`memory`]).
 
 pub mod go;
 pub mod memory;
@@ -31,7 +32,7 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use unmutated::{Code, Known, Ran, Test, Tests};
+use unmutated::{Code, Known, Ran, Test, Tests, Verdict};
 
 /// The environment variable naming the plan the shim reads.
 pub const PLAN_ENV: &str = "SLIMFIT_SELECT";
@@ -57,7 +58,12 @@ const SETUP_SCRIPT: &str = "@setup-script:";
 /// The cargo configuration of a mutant's test run, beside the plan.
 const CARGO_CONFIG: &str = "cargo.toml";
 
-/// What the shim found of the tests with no mutant, beside the plan.
+/// Before the tests that killed a mutant, a JSON array (empty: none did, or
+/// none is named), on the last line a shim prints of it: in a Rust mutant's
+/// own log.
+const KILLED_BY: &str = "slimfit: killed by: ";
+
+/// What the shim found of the tests, beside the plan.
 const UNMUTATED: &str = "unmutated.json";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -480,7 +486,7 @@ fn tested(path: &Path, dir: &Path, args: &[OsString], nextest: impl Fn(&[OsStrin
         ran(exit, cases.flatten().collect())
     };
     let Some(mutant) = mutant else { return Ok(run(Tests::But(&BTreeSet::new())).exit) };
-    Ok(judged_in_copy(path, dir, &mutant, |_, tests| Ok(run(tests)))?.0)
+    Ok(judged_in_copy(path, dir, &mutant, |_, tests| Ok(run(tests)))?.0.exit)
 }
 
 /// How a nextest run ended, from its exit and its report's `cases`.
@@ -501,18 +507,29 @@ fn read_plan(path: &Path) -> Result<Plan> {
     serde_json::from_str(&text).with_context(|| format!("reading {}", path.display()))
 }
 
-/// The exit of a mutant's test run, as [`unmutated::judge`] answers it:
+/// What a mutant's tests come to, as [`unmutated::judge`] answers it:
 /// `run` runs the tests asked on the code it names. What the run finds of
-/// its tests with no mutant is answered, and kept beside the plan at `path`.
-fn judged(path: &Path, run: impl FnMut(Code, Tests) -> Result<Ran>) -> Result<(i32, Known)> {
+/// its tests is answered, and kept beside the plan at `path`.
+fn judged(path: &Path, run: impl FnMut(Code, Tests) -> Result<Ran>) -> Result<(Verdict, Known)> {
     let found = path.with_file_name(UNMUTATED);
     let mut known = known(&found);
-    let exit = unmutated::judge(&mut known, run)?;
+    let verdict = unmutated::judge(&mut known, run)?;
     for t in known.named() {
         eprintln!("slimfit: fails here with no mutant, so it catches none: {t}");
     }
     std::fs::write(&found, serde_json::to_string_pretty(&known)?)?;
-    Ok((exit, known))
+    eprintln!("{KILLED_BY}{}", serde_json::json!(ids(&verdict.killed_by)));
+    Ok((verdict, known))
+}
+
+fn ids(tests: &BTreeSet<Test>) -> Vec<String> {
+    tests.iter().map(Test::id).collect()
+}
+
+/// The tests a mutant's `log` says killed it; none where no shim ran.
+pub fn killed_by(log: &str) -> Vec<String> {
+    let said = log.lines().rev().find_map(|l| l.strip_prefix(KILLED_BY));
+    said.and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default()
 }
 
 /// [`judged`], of `mutant`, applied in build directory `dir`: the code `run`
@@ -522,7 +539,7 @@ fn judged_in_copy(
     dir: &Path,
     mutant: &Applied,
     mut run: impl FnMut(Code, Tests) -> Result<Ran>,
-) -> Result<(i32, Known)> {
+) -> Result<(Verdict, Known)> {
     let at = dir.join(mutant.file);
     let put = |text: &str| std::fs::write(&at, text).with_context(|| format!("writing {}", at.display()));
     judged(path, |code, tests| {
@@ -591,6 +608,12 @@ fn known(path: &Path) -> Known {
 /// mutant: they caught none.
 pub fn failing_unmutated(shim_dir: &Path) -> Vec<String> {
     known(&shim_dir.join(UNMUTATED)).named()
+}
+
+/// The tests the run whose shim is in `shim_dir` found to fail on a mutant
+/// and pass when run again on it.
+pub fn failed_once(shim_dir: &Path) -> Vec<String> {
+    ids(&known(&shim_dir.join(UNMUTATED)).failed_once)
 }
 
 /// What let no test run with no mutant in the run whose shim is in
@@ -866,9 +889,9 @@ mod tests {
             (exit.unwrap(), ran.take().join(", "))
         };
         let plus = judged("const WEEK: u64 = 7 + 86_400;\n");
-        assert_eq!(plus, (0, "needs_git +, needs_git *, asserts +".into()));
+        assert_eq!(plus, (0, "needs_git +, needs_git +, needs_git *, asserts +".into()));
         assert_eq!(failing_unmutated(plans.path()), ["calc::needs_git"]);
-        assert_eq!(judged("const WEEK: u64 = 7 - 86_400;\n"), (100, "asserts -, asserts *".into()));
+        assert_eq!(judged("const WEEK: u64 = 7 - 86_400;\n"), (100, "asserts -, asserts -, asserts *".into()));
         // Of a function's own tests, too, the one left out does not run;
         // with none but it, nextest does not.
         let reached_by = |tests: &[u32]| {
@@ -879,7 +902,7 @@ mod tests {
             std::fs::write(&path, serde_json::to_string(&plan).unwrap()).unwrap();
             judged("const WEEK: u64 = 7 - 86_400;\n")
         };
-        assert_eq!(reached_by(&[0, 1]), (100, "asserts -".into()));
+        assert_eq!(reached_by(&[0, 1]), (100, "asserts -, asserts -".into()));
         assert_eq!(reached_by(&[0]), (0, String::new()));
     }
 }

@@ -421,6 +421,7 @@ fn every_preset_through_its_standins() {
     rust_test_args();
     rust_keeps_a_test_out_of_mutant_runs();
     rust_kills_no_mutant_by_a_test_that_fails_unmutated();
+    rust_runs_failed_tests_again_on_the_mutant();
     rust_names_a_setup_script_that_fails_unmutated();
     rust_runs_every_test_whatever_fails();
     rust_mutates_a_file_its_crate_climbs_to();
@@ -1181,6 +1182,35 @@ fn rust_kills_no_mutant_by_a_test_that_fails_unmutated() {
     assert_eq!(mutants.args.iter().filter(|a| *a == "-F").count(), 2, "{mutants:?}");
 }
 
+/// A test that fails once on a mutant and passes when run again on it kills
+/// none: the mutant no other catches survives, and the one `adds` catches
+/// each time, behind such a test, is killed by `adds` alone.
+fn rust_runs_failed_tests_again_on_the_mutant() {
+    let s = Sample::new(&RUST);
+    let toml = "[[suite]]\nname = \"rust\"\npreset = \"rust\"\nmutants_tests = \"all\"\n";
+    std::fs::write(s.repo.join("slimfit.toml"), toml).unwrap();
+    s.ok(&["init"]);
+    git(&s.repo, &["add", "-A"]);
+    git(&s.repo, &["commit", "-qm", "slimfit"]);
+    let lib = s.repo.join("src/lib.rs");
+    let text = std::fs::read_to_string(&lib).unwrap();
+    std::fs::write(&lib, text.replacen("a + b", "a + b // c", 1).replacen("x * 2;", "x * 2; // c", 1)).unwrap();
+    s.copy_fails(&[
+        ("tests::adds", "a - "),
+        ("tests::adds_again", "once:a - "),
+        ("tests::triples", "once:    0 /* ~ changed"),
+    ]);
+    let (code, check, stderr) =
+        s.slimfit(&["check", "--mutants", PICK_KILLED, PICK_MISSED, "--why", "the sum", "the result"]);
+    let mutated = &check["mutated"]["rust"];
+    let picks: Vec<(&Value, &Value)> =
+        mutated["picks"].as_array().unwrap().iter().map(|p| (&p["outcome"], &p["killed_by"])).collect();
+    let want = [(&json!("killed"), &json!(["calc::tests::adds"])), (&json!("survived"), &Value::Null)];
+    assert_eq!((code, picks.as_slice()), (1, &want[..]), "{check:#}\n{stderr}");
+    assert_eq!(mutated["failed_once"], json!(["calc::tests::adds_again", "calc::tests::triples"]), "{check:#}");
+    assert_eq!(mutated["failing_unmutated"], Value::Null, "{check:#}");
+}
+
 /// A nextest setup script that fails where the mutants run whatever the
 /// code lets no test run: after one run of the tests on the first mutant
 /// and one without it, the check fails naming the script, and no mutant is
@@ -1507,8 +1537,9 @@ fn rust_runs_every_test_whatever_fails() {
     assert!(!run.unwrap().args.iter().any(|a| a == "--no-fail-fast"), "{run:?}");
     let log = s.read(".slimfit/out/rust/mutants.log");
     let runs: Vec<&str> = log.lines().filter_map(|l| l.strip_prefix("standin nextest: runs calc ")).collect();
-    // Then again, alone, without the mutant: it passes there, so it caught it.
-    assert_eq!(runs, ["tests::adds_again", "tests::adds_again"], "{log}");
+    // Then again, alone, on the mutant, where it fails again, and without it,
+    // where it passes: it caught it.
+    assert_eq!(runs, ["tests::adds_again"; 3], "{log}");
     assert!(log.contains("warning: 2/3 tests were not run due to test failure"), "{log}");
 
     let s = measured("--no-fail-fast");

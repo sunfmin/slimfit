@@ -30,9 +30,11 @@
 #                               the same pick survives, the test still measured
 # and (E2E_MUTANTS=1) a const no test asserts, a test that needs `.git`, which
 # cargo-mutants' copy has not, and one that fails if an instrumented program
-# leaves a file in the directory it runs in:
-#   check --mutants <2 picks> → the const's survives, `add`'s is killed, and
-#                               `failing_unmutated` names the first test alone
+# leaves a file in the directory it runs in, and one that fails the first time
+# it runs on a mutant:
+#   check --mutants <2 picks> → the const's survives, `add`'s is killed,
+#                               `killed_by` set, `failing_unmutated` names the
+#                               first test alone, `failed_once` the last
 # then, with a nextest setup script that fails under a `RUSTC_WRAPPER`:
 #   check --mutants <a pick>  → killed: the coverage wrapper does not reach it
 # and once it fails wherever `$SLIMFIT_MUTANT` is set:
@@ -357,14 +359,22 @@ fn leaves_no_file() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(left, 0);
 }
+
+#[test]
+fn fails_once() {
+    let once = std::env::var("E2E_ONCE").unwrap();
+    assert!(std::env::var("SLIMFIT_MUTANT").is_err() || std::fs::File::create_new(once).is_err());
+}
 RUST
+        export E2E_ONCE="$out/failed-once"
         "$bin" check --mutants >"$out/copy-list.json" 2>"$out/copy.log" || { tail -20 "$out/copy.log"; exit 1; }
         named() { json "[c['name'] for c in d['candidates']['rust'] if c['function'] == '$1' and c['name'].endswith('$2')][0]" <"$out/copy-list.json"; }
         week=$(named "" "replace * with +") add=$(named add "replace + with - in add")
         "$bin" check --mutants "$week" "$add" --why "its value" "its sum" >"$out/copy.json" 2>>"$out/copy.log" || :
-        json "[p['outcome'] for p in d['mutated']['rust']['picks']], d['mutated']['rust'].get('failing_unmutated')" <"$out/copy.json" \
-          | grep -qxF "['survived', 'killed'] ['calc::needs_git']" \
-          || { echo "e2e rust: a test that fails with no mutant killed one, or is not named" >&2; cat "$out/copy.json"; tail -20 "$out/copy.log"; exit 1; }
+        json "[p['outcome'] for p in d['mutated']['rust']['picks']], d['mutated']['rust'].get('failing_unmutated'), d['mutated']['rust'].get('failed_once')" <"$out/copy.json" \
+          | grep -qxF "['survived', 'killed'] ['calc::needs_git'] ['calc::fails_once']" \
+          && json "len(d['mutated']['rust']['picks'][1].get('killed_by', []))" <"$out/copy.json" | grep -qx '[1-9]' \
+          || { echo "e2e rust: a test that fails with no mutant, or once on one, killed one, or is not named" >&2; cat "$out/copy.json"; tail -20 "$out/copy.log"; exit 1; }
         cat >> src/lib.rs <<'RUST'
 
 pub fn grow(n: i64) -> usize {

@@ -12,6 +12,9 @@ pub const ENV: &str = "SLIMFIT_STANDIN_STATE";
 /// The setup script of the real report `setup-script.junit.xml`, as it names it.
 pub const SETUP_SCRIPT: &str = "@setup-script:workers";
 
+/// Before a text of [`State::copy_fails`]: the test fails once, then passes.
+pub const ONCE: &str = "once:";
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct State {
     /// The real reports a stand-in copies, as `testdata/<language>/reports`
@@ -24,7 +27,8 @@ pub struct State {
     /// mutants, each while the source there (`src/lib.rs`, `calc/calc.mbt`,
     /// `calc.go`) holds its text (the empty text: always). With any, a mutant's outcome is its
     /// test phase's, not the real report's. One named [`SETUP_SCRIPT`] is
-    /// no test but nextest's setup script, before every test.
+    /// no test but nextest's setup script, before every test. A text after
+    /// [`ONCE`] fails its test the first time alone.
     #[serde(default)]
     pub copy_fails: BTreeMap<String, String>,
     #[serde(default)]
@@ -57,6 +61,15 @@ pub struct Call {
 }
 
 impl State {
+    /// Whether `test`, asked to run on `code`, fails as `copy_fails` says.
+    pub fn fails(copy_fails: &BTreeMap<String, String>, test: &str, code: &str) -> bool {
+        let Some(text) = copy_fails.get(test) else { return false };
+        let Some(text) = text.strip_prefix(ONCE) else { return code.contains(text.as_str()) };
+        // Beside the state: that it failed.
+        let failed = PathBuf::from(std::env::var(ENV).unwrap()).with_file_name(format!("failed-{test}"));
+        code.contains(text) && std::fs::File::create_new(failed).is_ok()
+    }
+
     pub fn load(path: &Path) -> State {
         let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("standin state {}: {e}", path.display()));
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("standin state {}: {e}", path.display()))
