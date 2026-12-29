@@ -69,19 +69,25 @@ check = ["test plans_each_listed_functions_tests, chooses_the_tests_of_the_mutat
 [[promise]]
 name = "a-removed-tests-lines-are-the-changes"
 says = "the lines it ran are the change's, and their mutants run against the tests left"
-source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:24"
+source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:26"
 check = ["test a_change_that_removes_tests_owes_picks_over_their_lines"]
 
 [[promise]]
 name = "the-gate-reads-only-two-ids"
 says = "The gate reads only the record's two ids"
-source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:32"
+source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:33"
 check = ["test a_record_counts_only_when_it_names_a_picker_other_than_its_author, a_landing_passes_only_with_a_record_of_its_mutants"]
+
+[[promise]]
+name = "nothing-to-pick-needs-no-record"
+says = "A failed listing, or one that left out mutants it cannot run alone, is not empty."
+source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:38"
+check = ["test a_change_with_nothing_to_pick_needs_no_record"]
 
 [[promise]]
 name = "tests-alone-need-no-record"
 says = "or only adds or edits tests, needs no record."
-source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:50"
+source = "docs/adr/0008-a-second-agent-picks-the-mutants-the-gate-holds-a-record.md:55"
 check = ["test an_empty_listing_says_whether_a_record_is_due"]
 
 [[promise]]

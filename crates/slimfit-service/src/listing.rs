@@ -206,14 +206,17 @@ fn cost(item: &impl Serialize) -> usize {
 impl Listing<'_> {
     /// The answer's `next`: with no candidate, what that means (in the
     /// functions named, or in the change); else how to have them picked,
-    /// after how to read the listing when it is grouped.
-    pub fn next(&self) -> String {
+    /// after how to read the listing when it is grouped. `owed`: whether
+    /// the change still owes a record of its mutants.
+    pub fn next(&self, owed: bool) -> String {
         let none = self.candidates.values().all(Vec::is_empty);
         let then = if none && self.named {
             "no candidate in those functions: name each as a grouped listing's `functions` does, `<file>: <function>`"
+        } else if none && !owed {
+            "no mutant of the change to pick, and no record owed: `slimfit check`"
         } else if none {
-            "no mutant of the change to pick: when `landing` names source lines or removed tests, use `ringmaster start` \
-             for a second agent to say why. Run `slimfit record-mutants --no-mutants \"<its why>\" --picker <its id> --author <yours>`, then \
+            "no mutant of the change to pick, but a record is owed (`landing` names removed tests, or `notes` mutants \
+             left out): use `ringmaster start` for a second agent to say why. Run `slimfit record-mutants --no-mutants \"<its why>\" --picker <its id> --author <yours>`, then \
              commit .slimfit/"
         } else {
             "ask a second agent to pick with `ringmaster start`. Give it only the goal (`slimfit help picker`), the diff \
@@ -346,7 +349,7 @@ mod tests {
         let listing = of(&deep, &BTreeMap::new(), &[], 0);
         assert_eq!((listing.functions["rust"].len(), listing.candidates["rust"].len()), (3, 3 * EXAMPLES));
         assert!(listing.left_out.is_empty(), "every function is named");
-        let then = listing.next();
+        let then = listing.next(true);
         assert!(then.starts_with(&format!("the listing passes {BUDGET} bytes, so it is grouped")), "{then}");
         assert!(then.contains(EXPAND) && then.contains("Then ask a second agent to pick"), "{then}");
         let part = listing.of_suite("rust");
@@ -423,7 +426,7 @@ mod tests {
         assert!(functions.len() > 500 && functions[1..].iter().all(|f| f.added == 0));
         let unnamed = 3_001 - functions.len();
         assert_eq!(listing.left_out["rust"], LeftOut { functions: unnamed, mutants: 2 * unnamed });
-        let whole = size(&listing) + beside + listing.next().len();
+        let whole = size(&listing) + beside + listing.next(true).len();
         assert!((BUDGET - NEXT..=BUDGET).contains(&whole), "{whole}");
         let part = listing.of_suite("rust");
         assert_eq!(part["left_out"]["functions"], unnamed);
@@ -448,12 +451,14 @@ mod tests {
         let candidates = BTreeMap::from([("rust".to_string(), listed)]);
         let listing = of(&candidates, &BTreeMap::from([("rust".to_string(), tests.clone())]), &[], 0);
         assert!(listing.functions.is_empty());
-        assert!(listing.next().starts_with("ask a second agent to pick with `ringmaster start`"));
-        assert!(listing.next().contains("nice -n 19 slimfit check --mutants <name>... --why <why>..."));
-        let none = |functions: &[String]| of(&candidates, &BTreeMap::new(), functions, 0).next();
+        assert!(listing.next(true).starts_with("ask a second agent to pick with `ringmaster start`"));
+        assert!(listing.next(true).contains("nice -n 19 slimfit check --mutants <name>... --why <why>..."));
+        let none = |functions: &[String]| of(&candidates, &BTreeMap::new(), functions, 0).next(true);
         assert!(none(&["src/c.rs: h".to_string()]).starts_with("no candidate in those functions"));
         let empty = BTreeMap::from([("rust".to_string(), vec![])]);
-        assert!(of(&empty, &BTreeMap::new(), &[], 0).next().starts_with("no mutant of the change to pick"));
+        let next = |owed| of(&empty, &BTreeMap::new(), &[], 0).next(owed);
+        assert!(next(true).contains("record-mutants --no-mutants"));
+        assert_eq!(next(false), "no mutant of the change to pick, and no record owed: `slimfit check`");
         let removed: Vec<&[usize]> = listing.candidates["rust"].iter().map(|e| &e.removed[..]).collect();
         assert_eq!(removed, [&[1][..], &[1], &[]]);
         assert_eq!(listing.removed_tests["rust"], tests);

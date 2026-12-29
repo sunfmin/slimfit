@@ -7,7 +7,7 @@ use crate::config::{CheckConfig, Config, Suite};
 use crate::fault::fault;
 use crate::git;
 use crate::loc::{Classifier, FileLines, Kind, Totals};
-use crate::measure::Resolver;
+use crate::measure::{Candidates, Resolver};
 use crate::model::{Measurement, MutantStatus, Pick};
 use crate::test_shape::fnv;
 use anyhow::Result;
@@ -687,7 +687,18 @@ pub struct Held {
     /// that holds them: what `unrecorded_mutants` measures. Not printed.
     #[serde(skip)]
     pub unrecorded: BTreeMap<String, Unrecorded>,
+    /// [`NOTHING_TO_PICK`], when that is why it needs no record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_record_needed: Option<&'static str>,
+    /// Why a listing with no candidate does not show there is nothing to
+    /// pick. Not printed.
+    #[serde(skip)]
+    pub unsure: Option<String>,
 }
+
+/// Why a change that adds source lines needs no record of its mutants.
+pub const NOTHING_TO_PICK: &str =
+    "the listing of the change's mutants is empty and it removes no test: nothing to pick";
 
 /// The source lines a suite adds and the tests it removes that no record holds.
 #[derive(Debug, Clone, PartialEq)]
@@ -713,6 +724,26 @@ impl Held {
     pub fn growth_due(&self, allowance: u64) -> bool {
         slimfit_core::growth_due(self.growth_held, self.growth, allowance, self.growth_reviewed)
     }
+
+    /// Holds a change that owes a record to what its tools list of it: with
+    /// nothing to pick it needs none (ADR 0008). That is certain only when
+    /// it removes no test, and the listing succeeded, has no candidate and
+    /// left out no mutant a test could kill; `unsure` says what else kept
+    /// an empty one from showing it.
+    pub fn weigh(&mut self, listing: &Result<Candidates>) {
+        if self.unrecorded.is_empty() || !self.removed_tests.is_empty() {
+            return;
+        }
+        match listing {
+            Err(e) => self.unsure = Some(format!("{e:#}")),
+            Ok(c) if c.by_suite.values().any(|c| !c.is_empty()) => {}
+            Ok(c) if !c.not_alone.is_empty() => self.unsure = Some(c.not_alone.join("; ")),
+            Ok(_) => {
+                self.unrecorded.clear();
+                self.no_record_needed = Some(NOTHING_TO_PICK);
+            }
+        }
+    }
 }
 
 /// What a [`Held`] prints, as the command pages name it.
@@ -724,7 +755,8 @@ pub const HELD_HELP: &str = "`target` (the branch it lands on), `from` (HEAD's m
      none), `growth` (the source lines it \
      adds net, in all suites: in the files it touches, their lines now less their lines where the change starts), `growth_records` (the \
      growth record files it adds in .slimfit/growth/, including invalid ones) and `mutants_held_at` (the branch [check] mutants_target names, when the \
-     change is not taken against it: no record of its mutants is held here; absent otherwise)";
+     change is not taken against it: no record of its mutants is held here; absent otherwise) and `no_record_needed` (why a \
+     change that adds source lines and no record passes: its listing is empty; absent otherwise)";
 
 /// Holds the landing to its records: its growth (ADR 0012), and its
 /// mutants: per suite that adds source lines or removes tests, it
@@ -789,7 +821,19 @@ pub fn hold(repo: &Path, cfg: &Config, tree: &Tree, picked: bool) -> Result<Opti
         grown,
         added: l.added.clone(),
         unrecorded,
+        ..Held::default()
     }))
+}
+
+/// [`hold`], as the gate asks it: only a change that would owe a record of
+/// its mutants, for source lines alone, has them listed ([`Held::weigh`]).
+/// The listing builds and tests nothing.
+pub fn hold_listed(repo: &Path, cfg: &Config, tree: &Tree, picked: bool) -> Result<Option<Held>> {
+    let mut held = hold(repo, cfg, tree, picked)?;
+    if let Some(h) = held.as_mut().filter(|h| !h.unrecorded.is_empty() && h.removed_tests.is_empty()) {
+        h.weigh(&crate::measure::candidates(repo, cfg, tree));
+    }
+    Ok(held)
 }
 
 /// The lines each file gains in a unified diff (new-side numbers, with

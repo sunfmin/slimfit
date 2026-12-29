@@ -412,8 +412,10 @@ fn fix_unrecorded(s: &SuiteMeasurement, held: Option<&Held>) -> String {
         (0, t) => format!("removes {t} test(s)"),
         (n, t) => format!("adds {n} source line(s) and removes {t} test(s)"),
     };
+    let unsure = h.unsure.as_ref().map(|why| format!(" (its listing does not show there is nothing to pick: {why})"));
+    let unsure = unsure.unwrap_or_default();
     format!(
-        "the change {what} since {} ({}), the first at {}, and {missing}: {PICK_THE_MUTANTS}",
+        "the change {what} since {} ({}), the first at {}, and {missing}{unsure}: {PICK_THE_MUTANTS}",
         h.from, h.target, u.first
     )
 }

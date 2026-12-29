@@ -198,8 +198,8 @@ fn ringmaster_plan(tasks: &[Task]) -> String {
 }
 
 fn all(repo: &Path, tree: &Tree, cfg: &Config, m: &Measurement, base: &Baseline) -> Result<Vec<Task>> {
-    let held = crate::landing::hold(repo, cfg, tree, m.with_mutants)?;
-    let mut out = pick_mutants(repo, tree, cfg, held.as_ref())?;
+    let mut held = crate::landing::hold(repo, cfg, tree, m.with_mutants)?;
+    let mut out = pick_mutants(repo, tree, cfg, held.as_mut())?;
     out.extend(held.as_ref().and_then(|h| justify_growth(h, cfg.check.growth_allowance)));
     let landed = landed(repo);
     for (sc, s) in cfg.suites.iter().zip(&m.suites) {
@@ -237,15 +237,16 @@ fn failing(s: &SuiteMeasurement) -> Vec<Task> {
 
 /// A task per suite whose change adds source lines or removes tests and no
 /// record of its mutants (none due once `picked` ran: `ratchet` records
-/// them), with what its tool lists of the change to pick from.
-fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&crate::landing::Held>) -> Result<Vec<Task>> {
-    let unrecorded = held.map(|h| h.unrecorded.clone()).unwrap_or_default();
-    if unrecorded.is_empty() {
-        return Ok(vec![]);
-    }
-    let (mut candidates, _) = crate::measure::candidates(repo, cfg, tree)?;
-    let removed = held.map(|h| h.removed_tests.clone()).unwrap_or_default();
-    Ok(unrecorded
+/// them), with what its tool lists of the change to pick from; none when
+/// that shows nothing to pick ([`crate::landing::Held::weigh`]).
+fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&mut crate::landing::Held>) -> Result<Vec<Task>> {
+    let Some(held) = held.filter(|h| !h.unrecorded.is_empty()) else { return Ok(vec![]) };
+    let listing = crate::measure::candidates(repo, cfg, tree);
+    held.weigh(&listing);
+    let mut candidates = listing?.by_suite;
+    let unsure = held.unsure.as_ref().map(|why| format!(" ({why})")).unwrap_or_default();
+    let removed = held.removed_tests.clone();
+    Ok(std::mem::take(&mut held.unrecorded)
         .into_iter()
         .map(|(suite, u)| {
             let lines = u.lines as f64;
@@ -261,7 +262,7 @@ fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&crate::lan
             Task {
                 kind: TaskKind::PickMutants,
                 summary: format!(
-                    "the change {what} and no record of its mutants: have a second agent pick the few worth running, of {count}"
+                    "the change {what} and no record of its mutants: have a second agent pick the few worth running, of {count}{unsure}"
                 ),
                 suite,
                 files: files.into_iter().collect(),

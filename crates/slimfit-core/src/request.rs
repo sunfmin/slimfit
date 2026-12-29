@@ -140,7 +140,7 @@ pub enum TaskKind {
     /// A test fails. Fix it first; nothing else is measured honestly.
     #[value(verbatim_doc_comment)]
     FailingTest,
-    /// The change adds source lines or removes tests and no record of its mutants: the gate's `check` fails until it does (see [what the gate holds](help:mutants-scope)). Use `ringmaster start` for a second agent to [pick](help:picker) the listed mutants worth running. Run its picks and use `slimfit record-mutants` to record them or its reason for picking none.
+    /// The change has mutants to pick or removes tests, and adds no record of its mutants: the gate's `check` fails until it does (see [what the gate holds](help:mutants-scope)). Use `ringmaster start` for a second agent to [pick](help:picker) the listed mutants worth running. Run its picks and use `slimfit record-mutants` to record them or its reason for picking none.
     #[value(verbatim_doc_comment)]
     PickMutants,
     /// The change adds more than `growth_allowance` source lines net and no complete growth record: the gate's `check` fails until it does. Cut what you can, then use `ringmaster start` for a second agent to [review](help:reviewer) the diff. Make or answer its cuts and record its verdict with `slimfit record-growth` if still due.
@@ -173,7 +173,7 @@ impl TaskKind {
     /// The command that must pass after a task of this kind is done.
     pub fn accept(self) -> &'static str {
         // Every kind's: the change it makes then picks its own mutants, as
-        // any change that adds source lines does (a pick-mutants task).
+        // any change with mutants to pick does (a pick-mutants task).
         "slimfit check"
     }
 
@@ -210,7 +210,7 @@ pub enum Bound {
     /// Picked mutants of the change no test kills: none, checked only with `--mutants <name>...` (see [mutants scope](help:mutants-scope)). No baseline keeps a count.
     #[value(verbatim_doc_comment)]
     SurvivedMutants,
-    /// Source lines the change adds while it adds no record of its mutants (picks, or a reason none is worth one) that names a picker other than its author: none, checked by every `check`, plain ones too, though no mutant runs there (see [what the gate holds](help:mutants-scope)); never loosened.
+    /// Source lines the change adds and tests it removes, when it has mutants to pick or removes tests and adds no record of its mutants (picks, or a reason none is worth one) that names a picker other than its author: none, checked by every `check`, plain ones too, though no mutant runs there (see [what the gate holds](help:mutants-scope)); never loosened.
     #[value(verbatim_doc_comment)]
     UnrecordedMutants,
     /// Source lines the change adds net, in all suites, past `growth_allowance` under `[check]` (by default {const:GROWTH_ALLOWANCE}), while it adds no complete growth record from a second agent: checked by every `check`, of the change as a whole; never on the number alone, and never loosened (see [the reviewer](help:reviewer)). Its `limit` is the allowance and `suite` names the suites that grew.

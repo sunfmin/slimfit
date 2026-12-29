@@ -245,10 +245,16 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
                     "give each pick's name to `--mutants`, in the order of `--why`",
                 ));
             }
-            let (candidates, notes) = measure::candidates(&repo, &s.cfg, &s.tree)?;
-            let mut answer = json!({ "landing": landing::hold(&repo, &s.cfg, &s.tree, false)?, "notes": notes });
-            let listing = listing::of(&candidates, &Default::default(), &function, listing::size(&answer));
-            answer["next"] = listing.next().into();
+            let candidates = measure::candidates(&repo, &s.cfg, &s.tree);
+            let mut landing = landing::hold(&repo, &s.cfg, &s.tree, false)?;
+            if let Some(h) = &mut landing {
+                h.weigh(&candidates);
+            }
+            let measure::Candidates { by_suite, not_alone, left_out } = candidates?;
+            let notes = [not_alone, left_out].concat();
+            let mut answer = json!({ "landing": landing, "notes": notes });
+            let listing = listing::of(&by_suite, &Default::default(), &function, listing::size(&answer));
+            answer["next"] = listing.next(landing.is_some_and(|h| !h.unrecorded.is_empty())).into();
             answer.as_object_mut().unwrap().extend(serde_json::to_value(&listing)?.as_object().unwrap().clone());
             Ok(answer)
         }
@@ -275,7 +281,7 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             if m.with_mutants {
                 landing::remember_firsts(&repo, s.tree.wt.head.commit.as_deref(), &m)?;
             }
-            let landing = landing::hold(&repo, &s.cfg, &s.tree, m.with_mutants)?;
+            let landing = landing::hold_listed(&repo, &s.cfg, &s.tree, m.with_mutants)?;
             let mut v = ratchet::check(&s.base, &m, &s.cfg.check, landing.as_ref());
             v.read_landings(&tasks::landed(&repo));
             let sampled = match sample {
@@ -1310,6 +1316,7 @@ preserve = "Signed amounts"
 
         std::fs::write(&lib, &source).unwrap();
         slimfit(repo, "record-mutants --no-mutants w --picker p --author a").unwrap();
+        git(repo, &["add", "-A"]);
         let (out, code) = slimfit(repo, "check").unwrap();
         assert_eq!((code, out["landing"].get("no_record_needed")), (slimfit_core::EXIT_OK, None), "{out:#}");
         assert!(!asked.exists(), "a change that carries its record lists nothing");
@@ -2582,6 +2589,7 @@ mod manual_tests {
         let held = crate::landing::Held {
             removed_tests: removed.clone().into(),
             mutants_held_at: Some("base".into()),
+            no_record_needed: Some(crate::landing::NOTHING_TO_PICK),
             ..Default::default()
         };
         assert_eq!(named(crate::landing::HELD_HELP), keys(&held));

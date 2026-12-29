@@ -130,17 +130,37 @@ impl Climbing {
     }
 }
 
-/// The candidates of each suite.
-pub type BySuite = BTreeMap<String, Vec<Candidate>>;
+/// The candidates the agent picks from: what `check --mutants` with no
+/// names answers.
+pub struct Candidates {
+    /// Per suite whose tool can pick, those that run alone ([`Listed::alone`]).
+    pub by_suite: BTreeMap<String, Vec<Candidate>>,
+    /// The notes on those a test could kill that are left out all the same,
+    /// as none of them runs alone: with any, no candidate is not no mutant.
+    pub not_alone: Vec<String>,
+    /// The notes on the others left out: no test can kill one, or no command
+    /// runs one.
+    pub left_out: Vec<String>,
+}
 
-/// The candidates the agent picks from, per suite whose tool can pick:
-/// what `check --mutants` with no names answers, those that run alone
-/// ([`Listed::alone`]); and the notes on those left out. Nothing builds.
-pub fn candidates(repo: &Path, cfg: &Config, tree: &landing::Tree) -> Result<(BySuite, Vec<String>)> {
+/// The change's [`Candidates`]. Nothing builds.
+pub fn candidates(repo: &Path, cfg: &Config, tree: &landing::Tree) -> Result<Candidates> {
     let scratch = Scratch::new(repo, false)?;
     let listed = listed(repo, cfg, tree, &scratch.0)?;
-    let notes = left_out(cfg, &listed, "listed");
-    Ok((listed.into_iter().map(|(s, l)| (s, l.alone())).collect(), notes))
+    let left_out = left_out(cfg, &listed, "listed");
+    let (mut by_suite, mut not_alone) = (BTreeMap::new(), Vec::new());
+    for (suite, l) in listed {
+        let alone = l.alone();
+        let n = l.candidates.len() - alone.len();
+        if n > 0 {
+            not_alone.push(format!(
+                "{n} mutant(s) not listed in suite {suite}: none of them runs alone, each on a line of a field \
+                 deletion it cannot run without"
+            ));
+        }
+        by_suite.insert(suite, alone);
+    }
+    Ok(Candidates { by_suite, not_alone, left_out })
 }
 
 /// Takes the mutants inside a proof clause of MoonBit source, in the

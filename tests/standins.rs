@@ -669,6 +669,9 @@ fn a_stacked_landing_holds_its_own_change() {
             write(".slimfit/mutants/l.json", r#"{"picker": "p", "author": "a", "none": "constants"}"#);
             let growth = r#"{"tree": "t", "lines": 33, "serves": "s", "considered": "c", "reviewer": "r", "author": "a", "as_is": "w"}"#;
             write(".slimfit/growth/l.json", growth);
+        } else {
+            // A line with mutants to pick: constants alone owe no record of theirs.
+            write("calc.go", &s.read("calc.go").replace("return a + b\n", "return a + b // the sum\n"));
         }
         git(&s.repo, &["add", "-A"]);
         git(&s.repo, &["commit", "-qm", name]);
@@ -991,6 +994,7 @@ fn rust(s: &Sample, printed: &mut Vec<(&'static str, Value)>) {
     nested("crates/e/src/main.rs");
     let none = run("check", &["--mutants"], 0);
     assert_eq!(none["candidates"], serde_json::json!({"rust": []}), "{none:#}");
+    assert!(none["landing"]["no_record_needed"].is_string(), "{none:#}");
     std::fs::remove_dir_all(s.repo.join("crates")).unwrap();
     let lib = s.repo.join("src/lib.rs");
     let text = std::fs::read_to_string(&lib).unwrap();
