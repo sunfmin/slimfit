@@ -202,12 +202,27 @@ pub struct Verdict {
     pub uncovered_lines: Vec<Trend>,
 }
 
-/// A metric shown against the baseline, which fails nothing.
+impl Verdict {
+    /// Sets beside each trend what the `landings` measured of it.
+    pub fn read_landings(&mut self, landings: &crate::tasks::Landings) {
+        let time = self.test_seconds.iter_mut().map(|t| ("test_seconds", t));
+        let lines = self.uncovered_lines.iter_mut().map(|t| ("uncovered_lines", t));
+        for (metric, t) in time.chain(lines) {
+            (t.last, t.reference) = landings.compared(&t.suite, metric);
+        }
+    }
+}
+
+/// A metric shown against the baseline and recent landings, which fails nothing.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Trend {
     pub suite: String,
     /// None for a suite new to the baseline.
     pub baseline: Option<f64>,
+    /// The last landing's level and the reference (ADR 0019), which
+    /// [`Verdict::read_landings`] sets; None where no landing measured it.
+    pub last: Option<f64>,
+    pub reference: Option<f64>,
     pub current: f64,
     /// For `uncovered_lines` that rose: the uncovered spans holding a line
     /// the change adds.
@@ -217,7 +232,7 @@ pub struct Trend {
 
 impl Trend {
     fn of(suite: &str, baseline: Option<f64>, current: f64) -> Self {
-        Trend { suite: suite.into(), baseline, current, new_spans: vec![] }
+        Trend { suite: suite.into(), baseline, last: None, reference: None, current, new_spans: vec![] }
     }
 
     fn rose(&self) -> bool {
@@ -226,10 +241,14 @@ impl Trend {
 }
 
 /// What a [`Trend`] prints, as the command pages name it.
-pub const TREND_HELP: &str = "each with `suite`, `baseline` (`null` for a suite with no baseline yet) and `current`";
+pub const TREND_HELP: &str = "each with `suite`, `baseline` (the best ever ratcheted, so a repo that grew reads above \
+     it; `null` for a suite with no baseline yet), `last` (as the last landing measured it: compare `current` with \
+     this for what changed since; once the change's own ratchet is committed, that is the last landing), `reference` \
+     (the median of the landings two weeks back that `slimfit report`'s `trends` reads; `last` and `reference` are \
+     `null` where no landing read measured it) and `current`";
 
 /// What `uncovered_lines`' trend prints besides.
-pub const NEW_SPANS_HELP: &str = "where it rose, `new_spans`: each uncovered span that holds a line the change \
+pub const NEW_SPANS_HELP: &str = "where it rose past `baseline`, `new_spans`: each uncovered span that holds a line the change \
      adds since `landing.from`, with `file`, `start`, `end`, `lines`, `function`, when known, and `hash`, of its lines' text (none without a landing)";
 
 impl Trend {

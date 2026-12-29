@@ -31,6 +31,11 @@ no `test_seconds` task (`git log --first-parent -- .slimfit/baseline.json`).
   against the higher of their start and that level: the task comes back
   once the trend rises past it by its noise.
 - **`slimfit report` shows the reference** beside `measured`: `trends`.
+- **`slimfit check` compares with it too** (the owner, 2026-12-29: 「按照你的推荐改。」,
+  to 「趋势改成和上一次比」). Each trend of its verdict carries `last`, the last
+  landing's level, and `reference`, beside `baseline` and `current`: the
+  ratcheted best is always passed in a repo that grew, which hides a real
+  change. Neither fails a check (ADR 0009).
 
 ## Options not taken
 

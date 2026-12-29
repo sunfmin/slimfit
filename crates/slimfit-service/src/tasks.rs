@@ -655,14 +655,14 @@ impl Landed {
 /// [`TREND_LANDINGS`] that measured from the last one [`TREND_DAYS`] before
 /// the newest (from the oldest, when none is that old).
 #[derive(Default)]
-struct Landings {
+pub struct Landings {
     recent: Vec<Landed>,
     reference: Vec<Landed>,
 }
 
 /// HEAD's [`Landings`], each landing's baseline read from git only when it
 /// is one of them.
-fn landed(repo: &Path) -> Landings {
+pub fn landed(repo: &Path) -> Landings {
     let args = ["log", "--first-parent", "--format=%H%x09%ct%x09%cs%x09%s", "--", crate::ratchet::FILE];
     let log = git::run(repo, &args).unwrap_or_default();
     let log: Vec<(&str, i64, &str, &str)> = log
@@ -684,6 +684,16 @@ fn landed(repo: &Path) -> Landings {
     let back = log.iter().position(|l| l.1 <= newest - TREND_DAYS * 86_400).unwrap_or(log.len() - 1);
     let reference = log[..=back].iter().rev().filter_map(read).take(TREND_LANDINGS).collect();
     Landings { recent, reference }
+}
+
+impl Landings {
+    /// What `metric` in `suite` is compared with beside the baseline: the
+    /// last landing's value and the reference (ADR 0019), each `None` when
+    /// no landing read for it measured the metric.
+    pub fn compared(&self, suite: &str, metric: &'static str) -> (Option<f64>, Option<f64>) {
+        let read = Read::of(self, suite, metric, &[]);
+        (read.last(), read.then)
+    }
 }
 
 /// The median of `values`, `None` when there are none.
@@ -718,6 +728,11 @@ impl<'a> Read<'a> {
         Read { metric, recent, reference, now, then, accepted: KeptLevel::of(kept, suite, metric) }
     }
 
+    /// The last landing's value, of those that measured the metric.
+    fn last(&self) -> Option<f64> {
+        self.recent.last().map(|r| r.1)
+    }
+
     /// What a value read against `from` must pass to be a rise: past the
     /// noise of the higher of `from` and an accepted level.
     fn past(&self, check: &crate::config::CheckConfig, from: f64) -> f64 {
@@ -732,7 +747,7 @@ impl<'a> Read<'a> {
 pub fn level(repo: &Path, suite: &str, metric: &'static str) -> Option<f64> {
     let landings = landed(repo);
     let read = Read::of(&landings, suite, metric, &[]);
-    Some(read.now.max(read.recent.last()?.1))
+    Some(read.now.max(read.last()?))
 }
 
 /// Each trend of each suite as `report` shows it beside `measured`: the

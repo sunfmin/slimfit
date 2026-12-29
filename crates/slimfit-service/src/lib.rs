@@ -276,7 +276,8 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
                 landing::remember_firsts(&repo, s.tree.wt.head.commit.as_deref(), &m)?;
             }
             let landing = landing::hold(&repo, &s.cfg, &s.tree, m.with_mutants)?;
-            let v = ratchet::check(&s.base, &m, &s.cfg.check, landing.as_ref());
+            let mut v = ratchet::check(&s.base, &m, &s.cfg.check, landing.as_ref());
+            v.read_landings(&tasks::landed(&repo));
             let sampled = match sample {
                 Some(n) => Some(sampled_of(&s, &m, n)?),
                 None => None,
@@ -1198,9 +1199,9 @@ preserve = "Signed amounts"
         assert_eq!(code, slimfit_core::EXIT_OK, "{out:#}");
     }
 
-    /// The no-name listing answers the landing as `check` does, from git
-    /// alone: a change of tests owes no record, one adding a source line the
-    /// tool lists no mutant of still does. Nothing is measured.
+    /// The no-name listing answers the landing as `check` does: a change of
+    /// tests adds no line, and one adding a source line the tool lists no
+    /// mutant of needs no record, and says so. Nothing is measured.
     #[test]
     fn an_empty_listing_says_whether_a_record_is_due() {
         let (dir, mut cfg) = sample_repo();
@@ -1226,7 +1227,92 @@ preserve = "Signed amounts"
         assert_eq!((tests_only["lines"].as_u64(), tests_only.get("removed_tests")), (Some(0), None), "{tests_only:#}");
         let source = listed(original.clone() + "\npub const ONE: u8 = 1;\n");
         assert!(source["lines"].as_u64() >= Some(1), "{source:#}");
+        assert_eq!(source["no_record_needed"], crate::landing::NOTHING_TO_PICK, "{source:#}");
         assert!(!repo.join(crate::measure::OUT).join("measurement.json").exists(), "a listing measures nothing");
+    }
+
+    /// Plain `check` asks the listing before it wants a record of a change
+    /// that adds source lines (ADR 0008): an empty one passes, and the answer
+    /// says why. One candidate, a mutant that cannot run alone, a tool that
+    /// fails, or a removed test leaves the violation, which says what the
+    /// listing could not. `next` agrees, and a change with its record lists
+    /// nothing.
+    #[test]
+    fn a_change_with_nothing_to_pick_needs_no_record() {
+        let (dir, mut cfg) = sample_repo();
+        let repo = dir.path();
+        // The tool lists what `tool/list.json` holds, and fails without it.
+        let tool = tempfile::tempdir().unwrap();
+        let (list, asked) = (tool.path().join("list.json"), tool.path().join("asked"));
+        cfg.suites[0].overrides.mutants_command = Some(format!(
+            "f() {{ case \" $* \" in *\" --list-files \"*) ;; *) touch {}; cat {};; esac; }}; f",
+            asked.display(),
+            list.display()
+        ));
+        cfg.check.target = Some("target".into());
+        std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
+        std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
+        slimfit(repo, "ratchet").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "adopt"]);
+        git(repo, &["branch", "target"]);
+        let lib = repo.join("src/lib.rs");
+        let original = std::fs::read_to_string(&lib).unwrap();
+        let source = original.clone() + "\npub const ONE: u8 = 1;\n";
+        std::fs::write(&lib, &source).unwrap();
+        let mutant = |column: u32, genre: &str| {
+            json!({
+                "name": format!("src/lib.rs:2:{column}: a mutant"),
+                "file": "src/lib.rs",
+                "span": { "start": { "line": 2 }, "end": { "line": 2 } },
+                "genre": genre,
+            })
+        };
+        let check = || {
+            let (out, code) = slimfit(repo, "check").unwrap();
+            let v = out["verdict"]["violations"].as_array().unwrap().clone();
+            let metrics: Vec<&str> = v.iter().map(|v| v["metric"].as_str().unwrap()).collect();
+            assert_eq!(code == slimfit_core::EXIT_OK, metrics.is_empty(), "{out:#}");
+            assert!(metrics.iter().all(|m| *m == "unrecorded_mutants"), "{out:#}");
+            assert_eq!(out["landing"].get("no_record_needed").is_some(), metrics.is_empty(), "{out:#}");
+            v.first().map(|v| v["fix"].as_str().unwrap().to_string())
+        };
+        let tasks = || slimfit(repo, "next --all --kind pick-mutants").unwrap().0["tasks"].as_array().unwrap().len();
+        let says = |fix: Option<String>, what: &str| assert!(fix.as_ref().unwrap().contains(what), "{fix:?}");
+
+        std::fs::write(&list, "[]").unwrap();
+        assert_eq!((check(), tasks()), (None, 0));
+
+        std::fs::write(&list, json!([mutant(1, "FnValue")]).to_string()).unwrap();
+        says(check(), "and no record of its mutants: list the change's mutants");
+        assert_eq!(tasks(), 1);
+
+        // Two field deletions on one line: neither runs without the other, so the listing holds neither.
+        let fields: Vec<Value> = [1, 2].map(|c| mutant(c, "StructField")).into();
+        std::fs::write(&list, Value::from(fields).to_string()).unwrap();
+        let left_out = "2 mutant(s) not listed in suite rust: none of them runs alone";
+        says(check(), left_out);
+        assert_eq!(tasks(), 1);
+        let (listed, _) = slimfit(repo, "check --mutants").unwrap();
+        assert_eq!((&listed["candidates"]["rust"], listed["landing"].get("no_record_needed")), (&json!([]), None));
+        assert!(listed["notes"][0].as_str().unwrap().starts_with(left_out), "{listed:#}");
+        assert!(listed["next"].as_str().unwrap().contains("record-mutants --no-mutants"), "{listed:#}");
+
+        std::fs::remove_file(&list).unwrap();
+        says(check(), "suite rust: its mutation tool listed no mutants of the change");
+
+        // A removed test owes its record whatever is listed, so nothing is asked.
+        std::fs::write(&list, "[]").unwrap();
+        std::fs::write(&lib, source.replacen("fn adult()", "fn renamed_and_changed() {}\n    fn was()", 1)).unwrap();
+        std::fs::remove_file(&asked).unwrap();
+        says(check(), "removes 1 test(s)");
+        assert!(!asked.exists());
+
+        std::fs::write(&lib, &source).unwrap();
+        slimfit(repo, "record-mutants --no-mutants w --picker p --author a").unwrap();
+        let (out, code) = slimfit(repo, "check").unwrap();
+        assert_eq!((code, out["landing"].get("no_record_needed")), (slimfit_core::EXIT_OK, None), "{out:#}");
+        assert!(!asked.exists(), "a change that carries its record lists nothing");
     }
 
     /// A change past `growth_allowance` net fails every `check` as
@@ -2129,6 +2215,16 @@ preserve = "Signed amounts"
         std::fs::write(&lib, text.replace(body, "")).unwrap();
         let f = faults(repo, "keep rust:uncovered_lines --kind rising-trend --reason r");
         assert!(f[0].fault.starts_with("no landing's baseline measured uncovered_lines"), "{f:?}");
+        // With no landing to read, `check`'s trends say so.
+        let (fresh, _) = slimfit(repo, "check").unwrap();
+        for metric in ["uncovered_lines", "test_seconds"] {
+            let trend = &fresh["verdict"][metric][0];
+            assert_eq!(
+                (trend.get("last"), trend.get("reference")),
+                (Some(&Value::Null), Some(&Value::Null)),
+                "{trend:#}"
+            );
+        }
         slimfit(repo, "ratchet").unwrap();
         let measured = crate::ratchet::load(repo).unwrap().measured["rust"].uncovered_lines;
         // Each landing as its ratchet would have written it, two lines more uncovered each time.
@@ -2196,9 +2292,18 @@ preserve = "Signed amounts"
         let accepted = |metric: &str| report["trends"]["rust"][metric]["accepted"].as_f64();
         let seconds = b.measured["rust"].test_seconds;
         assert_eq!((accepted("uncovered_lines"), accepted("test_seconds")), (Some(last as f64), seconds), "{report:#}");
-        // A task, never a bound.
+        // A task, never a bound: `check` answers each trend beside the last landing and the same reference.
         let (held, code) = slimfit(repo, "check").unwrap();
         assert_eq!((code, held["verdict"]["ok"].as_bool()), (slimfit_core::EXIT_OK, Some(true)), "{held:#}");
+        let trend = &held["verdict"]["uncovered_lines"][0];
+        assert_eq!(
+            ["baseline", "last", "reference", "current"].map(|k| trend[k].as_f64()),
+            [measured, last, measured - 2, last].map(|n| Some(n as f64)),
+            "{held:#}"
+        );
+        let time = &held["verdict"]["test_seconds"][0];
+        assert_eq!(time["last"].as_f64(), seconds, "{held:#}");
+        assert_eq!(time["reference"], report["trends"]["rust"]["test_seconds"]["reference"], "{held:#}");
     }
 
     /// `report --lines-only` runs no test, and answers `by` only when asked;
