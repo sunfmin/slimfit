@@ -127,10 +127,10 @@ source = "docs/adr/0012-growth-past-an-allowance-carries-a-reviewed-record.md:18
 check = ["test only_complete_growth_records_count"]
 
 [[promise]]
-name = "only-the-tap-signs"
-says = "only its `release` workflow signs"
-source = "docs/adr/0028-sendoff-releases-slimfit.md:28"
-kept = "Where the identity and the notary key live is how the repos and their secrets are set up: no check in slimfit can read the tap's secrets"
+name = "holds-no-signing-secret"
+says = "slimfit's repository never holds a signing secret."
+source = "docs/adr/0028-sendoff-releases-slimfit.md:27"
+kept = "Which secrets a repository holds is set on GitHub, where no check in slimfit can read it."
 kept_forever = true
 
 [[promise]]

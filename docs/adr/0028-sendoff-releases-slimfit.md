@@ -24,7 +24,9 @@ editing `Cargo.toml` and writes the universal macOS binary and formula.
 The gate runs `sendoff check` against that entry point. It also runs the
 script's `check` for both macOS targets and `dry` for the development version.
 
-The Developer ID identity and notary key stay in sunfmin/homebrew-tap,
-and only its `release` workflow signs. The tap notarizes the macOS binary
-and uses [fit.yml](https://github.com/sunfmin/homebrew-tap/blob/main/.github/workflows/fit.yml)
+Invariant: **slimfit's repository never holds a signing secret.**
+The tap's `release` workflow has the macOS binary signed and notarized, and
+publishes it. Who signs, and where the keys are, is in
+[the tap's README](https://github.com/sunfmin/homebrew-tap/blob/main/.github/workflows/README.md).
+The tap uses [fit.yml](https://github.com/sunfmin/homebrew-tap/blob/main/.github/workflows/fit.yml)
 to build Linux and Windows archives from the same tag.

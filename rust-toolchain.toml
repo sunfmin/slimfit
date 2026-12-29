@@ -1,5 +1,5 @@
-# The toolchain the gate passes on is the one a cut builds with: the tap's
-# release workflow builds what the host's gate built (slimfit#101).
+# The toolchain the gate passes on is the one a cut builds with: a release
+# builds what the host's gate built (slimfit#101).
 [toolchain]
 channel = "nightly-2026-10-22"
 components = ["rustfmt", "clippy", "llvm-tools"]
