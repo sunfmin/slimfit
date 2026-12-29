@@ -725,13 +725,19 @@ impl Held {
         slimfit_core::growth_due(self.growth_held, self.growth, allowance, self.growth_reviewed)
     }
 
+    /// Whether a listing can show it needs no record: it owes one, and for
+    /// the source lines it adds alone.
+    pub fn listing_decides(&self) -> bool {
+        !self.unrecorded.is_empty() && self.removed_tests.is_empty()
+    }
+
     /// Holds a change that owes a record to what its tools list of it: with
     /// nothing to pick it needs none (ADR 0008). That is certain only when
     /// it removes no test, and the listing succeeded, has no candidate and
     /// left out no mutant a test could kill; `unsure` says what else kept
     /// an empty one from showing it.
     pub fn weigh(&mut self, listing: &Result<Candidates>) {
-        if self.unrecorded.is_empty() || !self.removed_tests.is_empty() {
+        if !self.listing_decides() {
             return;
         }
         match listing {
@@ -823,17 +829,6 @@ pub fn hold(repo: &Path, cfg: &Config, tree: &Tree, picked: bool) -> Result<Opti
         unrecorded,
         ..Held::default()
     }))
-}
-
-/// [`hold`], as the gate asks it: only a change that would owe a record of
-/// its mutants, for source lines alone, has them listed ([`Held::weigh`]).
-/// The listing builds and tests nothing.
-pub fn hold_listed(repo: &Path, cfg: &Config, tree: &Tree, picked: bool) -> Result<Option<Held>> {
-    let mut held = hold(repo, cfg, tree, picked)?;
-    if let Some(h) = held.as_mut().filter(|h| !h.unrecorded.is_empty() && h.removed_tests.is_empty()) {
-        h.weigh(&crate::measure::candidates(repo, cfg, tree));
-    }
-    Ok(held)
 }
 
 /// The lines each file gains in a unified diff (new-side numbers, with

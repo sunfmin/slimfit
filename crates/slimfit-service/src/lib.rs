@@ -281,9 +281,12 @@ fn run(Request { repo, command }: Request) -> Result<Value> {
             if m.with_mutants {
                 landing::remember_firsts(&repo, s.tree.wt.head.commit.as_deref(), &m)?;
             }
-            let landing = landing::hold_listed(&repo, &s.cfg, &s.tree, m.with_mutants)?;
+            let mut landing = landing::hold(&repo, &s.cfg, &s.tree, m.with_mutants)?;
+            if let Some(h) = landing.as_mut().filter(|h| h.listing_decides()) {
+                h.weigh(&measure::candidates(&repo, &s.cfg, &s.tree));
+            }
             let mut v = ratchet::check(&s.base, &m, &s.cfg.check, landing.as_ref());
-            v.read_landings(&tasks::landed(&repo));
+            tasks::read_landings(&repo, &mut v);
             let sampled = match sample {
                 Some(n) => Some(sampled_of(&s, &m, n)?),
                 None => None,
@@ -1205,14 +1208,12 @@ preserve = "Signed amounts"
         assert_eq!(code, slimfit_core::EXIT_OK, "{out:#}");
     }
 
-    /// The no-name listing answers the landing as `check` does: a change of
-    /// tests adds no line, and one adding a source line the tool lists no
-    /// mutant of needs no record, and says so. Nothing is measured.
-    #[test]
-    fn an_empty_listing_says_whether_a_record_is_due() {
+    /// The sample, its mutation tool `mutants_command`, adopted at `target`,
+    /// with its source's path and text.
+    fn adopted(mutants_command: String) -> (tempfile::TempDir, std::path::PathBuf, String) {
         let (dir, mut cfg) = sample_repo();
         let repo = dir.path();
-        cfg.suites[0].overrides.mutants_command = Some("true".into());
+        cfg.suites[0].overrides.mutants_command = Some(mutants_command);
         cfg.check.target = Some("target".into());
         std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
         std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
@@ -1220,9 +1221,19 @@ preserve = "Signed amounts"
         git(repo, &["add", "-A"]);
         git(repo, &["commit", "-qm", "adopt"]);
         git(repo, &["branch", "target"]);
-        std::fs::remove_dir_all(repo.join(crate::measure::OUT)).unwrap();
         let lib = repo.join("src/lib.rs");
         let original = std::fs::read_to_string(&lib).unwrap();
+        (dir, lib, original)
+    }
+
+    /// The no-name listing answers the landing as `check` does: a change of
+    /// tests adds no line, and one adding a source line the tool lists no
+    /// mutant of needs no record, and says so. Nothing is measured.
+    #[test]
+    fn an_empty_listing_says_whether_a_record_is_due() {
+        let (dir, lib, original) = adopted("true".into());
+        let repo = dir.path();
+        std::fs::remove_dir_all(repo.join(crate::measure::OUT)).unwrap();
         let listed = |text: String| {
             std::fs::write(&lib, text).unwrap();
             let (out, code) = slimfit(repo, "check --mutants").unwrap();
@@ -1231,6 +1242,7 @@ preserve = "Signed amounts"
         };
         let tests_only = listed(original.replacen("mod tests {\n", "mod tests {\n    #[test]\n    fn more() {}\n", 1));
         assert_eq!((tests_only["lines"].as_u64(), tests_only.get("removed_tests")), (Some(0), None), "{tests_only:#}");
+        assert_eq!(tests_only.get("no_record_needed"), None, "none was owed: {tests_only:#}");
         let source = listed(original.clone() + "\npub const ONE: u8 = 1;\n");
         assert!(source["lines"].as_u64() >= Some(1), "{source:#}");
         assert_eq!(source["no_record_needed"], crate::landing::NOTHING_TO_PICK, "{source:#}");
@@ -1245,34 +1257,23 @@ preserve = "Signed amounts"
     /// nothing.
     #[test]
     fn a_change_with_nothing_to_pick_needs_no_record() {
-        let (dir, mut cfg) = sample_repo();
-        let repo = dir.path();
         // The tool lists what `tool/list.json` holds, and fails without it.
         let tool = tempfile::tempdir().unwrap();
         let (list, asked) = (tool.path().join("list.json"), tool.path().join("asked"));
-        cfg.suites[0].overrides.mutants_command = Some(format!(
+        let (dir, lib, original) = adopted(format!(
             "f() {{ case \" $* \" in *\" --list-files \"*) ;; *) touch {}; cat {};; esac; }}; f",
             asked.display(),
             list.display()
         ));
-        cfg.check.target = Some("target".into());
-        std::fs::write(repo.join("slimfit.toml"), toml::to_string(&cfg).unwrap()).unwrap();
-        std::fs::write(repo.join(".gitignore"), ".slimfit/out\n").unwrap();
-        slimfit(repo, "ratchet").unwrap();
-        git(repo, &["add", "-A"]);
-        git(repo, &["commit", "-qm", "adopt"]);
-        git(repo, &["branch", "target"]);
-        let lib = repo.join("src/lib.rs");
-        let original = std::fs::read_to_string(&lib).unwrap();
-        let source = original.clone() + "\npub const ONE: u8 = 1;\n";
+        let repo = dir.path();
+        let source = original + "\npub const ONE: u8 = 1;\n";
         std::fs::write(&lib, &source).unwrap();
-        let mutant = |column: u32, genre: &str| {
-            json!({
-                "name": format!("src/lib.rs:2:{column}: a mutant"),
-                "file": "src/lib.rs",
-                "span": { "start": { "line": 2 }, "end": { "line": 2 } },
-                "genre": genre,
-            })
+        // The real tool's mutants of `genre` in `function`, listed alone.
+        let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/rust-fields/reports/mutants.list.json");
+        let real: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(real).unwrap()).unwrap();
+        let lists = |genre: &str, function: &str| {
+            let of = |m: &&Value| m["genre"] == genre && m["function"]["function_name"] == function;
+            std::fs::write(&list, json!(real.iter().filter(of).collect::<Vec<_>>()).to_string()).unwrap();
         };
         let check = || {
             let (out, code) = slimfit(repo, "check").unwrap();
@@ -1289,13 +1290,14 @@ preserve = "Signed amounts"
         std::fs::write(&list, "[]").unwrap();
         assert_eq!((check(), tasks()), (None, 0));
 
-        std::fs::write(&list, json!([mutant(1, "FnValue")]).to_string()).unwrap();
+        lists("FnValue", "corner");
         says(check(), "and no record of its mutants: list the change's mutants");
         assert_eq!(tasks(), 1);
+        let (listed, _) = slimfit(repo, "check --mutants").unwrap();
+        assert_eq!((listed["candidates"]["rust"].as_array().unwrap().len(), &listed["notes"]), (1, &json!([])));
 
         // Two field deletions on one line: neither runs without the other, so the listing holds neither.
-        let fields: Vec<Value> = [1, 2].map(|c| mutant(c, "StructField")).into();
-        std::fs::write(&list, Value::from(fields).to_string()).unwrap();
+        lists("StructField", "shifted");
         let left_out = "2 mutant(s) not listed in suite rust: none of them runs alone";
         says(check(), left_out);
         assert_eq!(tasks(), 1);
@@ -1320,6 +1322,10 @@ preserve = "Signed amounts"
         let (out, code) = slimfit(repo, "check").unwrap();
         assert_eq!((code, out["landing"].get("no_record_needed")), (slimfit_core::EXIT_OK, None), "{out:#}");
         assert!(!asked.exists(), "a change that carries its record lists nothing");
+        // Asked for all the same, the listing says what to do with a candidate.
+        lists("FnValue", "corner");
+        let (listed, _) = slimfit(repo, "check --mutants").unwrap();
+        assert!(listed["next"].as_str().unwrap().starts_with("ask a second agent"), "{listed:#}");
     }
 
     /// A change past `growth_allowance` net fails every `check` as

@@ -245,7 +245,7 @@ fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&mut crate:
     held.weigh(&listing);
     let mut candidates = listing?.by_suite;
     let unsure = held.unsure.as_ref().map(|why| format!(" ({why})")).unwrap_or_default();
-    let removed = held.removed_tests.clone();
+    let removed = &held.removed_tests;
     Ok(std::mem::take(&mut held.unrecorded)
         .into_iter()
         .map(|(suite, u)| {
@@ -253,7 +253,7 @@ fn pick_mutants(repo: &Path, tree: &Tree, cfg: &Config, held: Option<&mut crate:
             let listed = BTreeMap::from([(suite.clone(), candidates.remove(&suite).unwrap_or_default())]);
             let files: BTreeSet<String> = listed[&suite].iter().map(|c| c.file.clone()).collect();
             let count = listed[&suite].len();
-            let mut evidence = crate::listing::of(&listed, &removed, &[], 0).of_suite(&suite);
+            let mut evidence = crate::listing::of(&listed, removed, &[], 0).of_suite(&suite);
             evidence["lines"] = json!(lines);
             let what = match u.tests {
                 0 => format!("adds {lines} source line(s)"),
@@ -656,14 +656,14 @@ impl Landed {
 /// [`TREND_LANDINGS`] that measured from the last one [`TREND_DAYS`] before
 /// the newest (from the oldest, when none is that old).
 #[derive(Default)]
-pub struct Landings {
+struct Landings {
     recent: Vec<Landed>,
     reference: Vec<Landed>,
 }
 
 /// HEAD's [`Landings`], each landing's baseline read from git only when it
 /// is one of them.
-pub fn landed(repo: &Path) -> Landings {
+fn landed(repo: &Path) -> Landings {
     let args = ["log", "--first-parent", "--format=%H%x09%ct%x09%cs%x09%s", "--", crate::ratchet::FILE];
     let log = git::run(repo, &args).unwrap_or_default();
     let log: Vec<(&str, i64, &str, &str)> = log
@@ -687,13 +687,15 @@ pub fn landed(repo: &Path) -> Landings {
     Landings { recent, reference }
 }
 
-impl Landings {
-    /// What `metric` in `suite` is compared with beside the baseline: the
-    /// last landing's value and the reference (ADR 0019), each `None` when
-    /// no landing read for it measured the metric.
-    pub fn compared(&self, suite: &str, metric: &'static str) -> (Option<f64>, Option<f64>) {
-        let read = Read::of(self, suite, metric, &[]);
-        (read.last(), read.then)
+/// Sets beside each trend of `v` the last landing's level and the reference
+/// (ADR 0019), each `None` when no landing read for it measured the metric.
+pub fn read_landings(repo: &Path, v: &mut crate::ratchet::Verdict) {
+    let landings = landed(repo);
+    let time = v.test_seconds.iter_mut().map(|t| ("test_seconds", t));
+    let lines = v.uncovered_lines.iter_mut().map(|t| ("uncovered_lines", t));
+    for (metric, t) in time.chain(lines) {
+        let read = Read::of(&landings, &t.suite, metric, &[]);
+        (t.last, t.reference) = (read.last(), read.then);
     }
 }
 

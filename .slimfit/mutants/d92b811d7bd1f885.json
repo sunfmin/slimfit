@@ -1,0 +1,47 @@
+{
+  "tree": "95287783667d9a91e6d0c28b9929ab473ac12345+4898093326d4564c",
+  "picker": "118",
+  "author": "117",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/slimfit-service/src/landing.rs:731:37: replace && with || in Held::listing_decides",
+        "why": "the picked `||` of Held::weigh, now this guard: `check --mutants` calls weigh unfiltered, so a tests-only or already-recorded change with an empty listing would claim `no_record_needed`, and a removed test with a record owed could be waved through by `next`.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "slimfit-service::answer_tests::a_change_with_nothing_to_pick_needs_no_record",
+          "slimfit-service::answer_tests::an_empty_listing_says_whether_a_record_is_due",
+          "slimfit::standins::every_preset_through_its_standins"
+        ]
+      },
+      {
+        "name": "crates/slimfit-service/src/listing.rs:215:24: replace && with || in Listing<'_>::next",
+        "why": "with candidates listed and no record owed, `next` would wrongly say there is nothing to pick; the unit tests pass `owed = false` only for an empty listing.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "slimfit-service::answer_tests::a_change_with_nothing_to_pick_needs_no_record"
+        ]
+      },
+      {
+        "name": "crates/slimfit-service/src/measure/mutants.rs:154:36: replace - with + in candidates",
+        "why": "every suite with candidates would gain a false \"none of them runs alone\" note, and no test seen in the diff asserts `notes` empty when candidates are listed.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "slimfit-service::answer_tests::a_change_with_nothing_to_pick_needs_no_record",
+          "slimfit::standins::every_preset_through_its_standins"
+        ]
+      },
+      {
+        "name": "crates/slimfit-service/src/landing.rs:734:39: replace || with && in Held::weigh",
+        "why": "`check --mutants` calls weigh unfiltered, so a tests-only or already-recorded change with an empty listing would claim `no_record_needed`, and a removed test with a record owed could be waved through by `next`; the new test seems to check neither path.",
+        "outcome": null,
+        "first_outcome": "survived",
+        "gone": true
+      }
+    ]
+  },
+  "added_lines": 106
+}

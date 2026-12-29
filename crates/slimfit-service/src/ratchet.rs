@@ -202,17 +202,6 @@ pub struct Verdict {
     pub uncovered_lines: Vec<Trend>,
 }
 
-impl Verdict {
-    /// Sets beside each trend what the `landings` measured of it.
-    pub fn read_landings(&mut self, landings: &crate::tasks::Landings) {
-        let time = self.test_seconds.iter_mut().map(|t| ("test_seconds", t));
-        let lines = self.uncovered_lines.iter_mut().map(|t| ("uncovered_lines", t));
-        for (metric, t) in time.chain(lines) {
-            (t.last, t.reference) = landings.compared(&t.suite, metric);
-        }
-    }
-}
-
 /// A metric shown against the baseline and recent landings, which fails nothing.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Trend {
@@ -220,7 +209,7 @@ pub struct Trend {
     /// None for a suite new to the baseline.
     pub baseline: Option<f64>,
     /// The last landing's level and the reference (ADR 0019), which
-    /// [`Verdict::read_landings`] sets; None where no landing measured it.
+    /// [`crate::tasks::read_landings`] sets; None where no landing measured it.
     pub last: Option<f64>,
     pub reference: Option<f64>,
     pub current: f64,

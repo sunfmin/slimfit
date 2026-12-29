@@ -1,0 +1,10 @@
+{
+  "tree": "95287783667d9a91e6d0c28b9929ab473ac12345+4898093326d4564c",
+  "lines": 73,
+  "serves": "The owner, 2026-12-29: no second agent when there is nothing to pick, and trends read against the last landing",
+  "considered": "Reused the listing of check --mutants, landing::hold and the Read of report's trends; weighed clearing the violation in the gate alone, rejected because next and check --mutants would then state another rule than check",
+  "reviewer": "119",
+  "author": "117",
+  "cut": "In crates/slimfit-service/src, move ratchet.rs's read_landings loop into tasks.rs and use Read::of, read.last() and read.then directly, deleting Landings::compared. In landing.rs and lib.rs inline hold_listed in plain check and share its eligibility guard with Held::weigh. In tasks.rs borrow held.removed_tests in pick_mutants. In lib.rs share the two empty-listing tests' target setup and replace the mutant builder with the single FnValue and paired shifted fields from testdata/rust-fields/reports/mutants.list.json.",
+  "answer": "Made every cut: read_landings is in tasks.rs and Landings::compared is gone; hold_listed is inlined in check, its guard shared as Held::listing_decides; removed_tests is borrowed; the two tests share one setup and use the real listing. 80 net lines became 73: the rest is the rule, its reasons and the two trend levels"
+}
