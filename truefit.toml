@@ -173,15 +173,21 @@ source = "docs/adr/0018-go-mutants-are-slimfits-own-token-swaps.md:26"
 check = ["test a_go_test_that_fails_unmutated_kills_no_mutant"]
 
 [[promise]]
+name = "check-carries-the-last-landing-and-the-reference"
+says = "Each trend of its verdict carries `last`, the last landing's level, and `reference`, beside `baseline` and `current`"
+source = "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:34"
+check = ["test a_run_of_rises_shows_in_report_and_is_a_task"]
+
+[[promise]]
 name = "a-slow-climb-is-a-task"
 says = "A slow climb is a task within 14 days, naming the reference landings."
-source = "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:45"
+source = "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:50"
 check = ["test a_slow_climb_is_a_task_until_its_level_is_accepted"]
 
 [[promise]]
 name = "an-accepted-level-never-expires"
 says = "An accepted level never expires"
-source = "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:46"
+source = "docs/adr/0019-a-trend-is-read-against-two-weeks-back.md:51"
 check = ["test a_slow_climb_is_a_task_until_its_level_is_accepted"]
 
 [[promise]]
